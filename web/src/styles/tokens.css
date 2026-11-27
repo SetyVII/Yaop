@@ -1,0 +1,187 @@
+/* YAOP · ElevenLabs UI tokens (docs/design/yaop-elevenlabs.figcraft, Página 2).
+   One place for colour, radius, shadow and type. Components never hardcode a hex. */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #ffffff;
+  --bg-sidebar: #fafafa;
+  --bg-subtle: #f5f4f1;
+  --bg-active: #efece7;
+  --bg-elevated: #ffffff;
+  --bg-scrim: rgba(12, 10, 9, 0.38);
+  --bg-floating: #161413;
+  --fg-floating: #fafaf9;
+
+  /* Lines */
+  --border: #e7e5e4;
+  --border-subtle: #f0eeec;
+  --border-strong: #d6d3d1;
+
+  /* Ink */
+  --ink-primary: #0c0a09;
+  --ink-body: #292524;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --ink-inverse: #ffffff;
+
+  /* Actions */
+  --cta-bg: #0c0a09;
+  --cta-fg: #ffffff;
+  --cta-bg-hover: #292524;
+
+  /* Semantic */
+  --ok: #047857;
+  --ok-soft: #ecfdf5;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --accent: #0c0a09;
+
+  /* Type palette (10 names of spec/text.md §Spans, used by tags and options) */
+  --pal-blue: #dbeafe;
+  --pal-blue-ink: #1d4ed8;
+  --pal-red: #fee2e2;
+  --pal-red-ink: #b91c1c;
+  --pal-orange: #ffedd5;
+  --pal-orange-ink: #c2410c;
+  --pal-yellow: #fef3c7;
+  --pal-yellow-ink: #a16207;
+  --pal-green: #dcfce7;
+  --pal-green-ink: #15803d;
+  --pal-teal: #ccfbf1;
+  --pal-teal-ink: #0f766e;
+  --pal-cyan: #cffafe;
+  --pal-cyan-ink: #0e7490;
+  --pal-purple: #ede9fe;
+  --pal-purple-ink: #6d28d9;
+  --pal-pink: #fce7f3;
+  --pal-pink-ink: #be185d;
+  --pal-gray: #f1f0ee;
+  --pal-gray-ink: #57534e;
+
+  /* Orbes pastel por tipo (radial) */
+  --orb-journal: radial-gradient(120% 120% at 20% 15%, #a7f3d0 0%, #38bdf8 100%);
+  --orb-project: radial-gradient(120% 120% at 20% 15%, #fde68a 0%, #fb923c 100%);
+  --orb-book: radial-gradient(120% 120% at 20% 15%, #ddd6fe 0%, #818cf8 100%);
+  --orb-audio: radial-gradient(120% 120% at 20% 15%, #fbcfe8 0%, #a78bfa 100%);
+  --orb-person: radial-gradient(120% 120% at 20% 15%, #fed7aa 0%, #f472b6 100%);
+  --orb-web: radial-gradient(120% 120% at 20% 15%, #ccfbf1 0%, #2dd4bf 100%);
+  --orb-note: radial-gradient(120% 120% at 20% 15%, #e2e8f0 0%, #64748b 100%);
+
+  /* Radius */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  /* Shadow: soft, warm, never coloured */
+  --shadow-sm: 0 1px 2px rgba(12, 10, 9, 0.05);
+  --shadow-md: 0 6px 16px -8px rgba(12, 10, 9, 0.16), 0 2px 6px rgba(12, 10, 9, 0.05);
+  --shadow-lg: 0 24px 60px -24px rgba(12, 10, 9, 0.28), 0 8px 24px -12px rgba(12, 10, 9, 0.16);
+
+  /* Type */
+  --font-display: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', monospace;
+
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+  --fs-3xl: 36px;
+  --fs-title: clamp(30px, 3.2vw, 44px);
+
+  --lh-tight: 1.14;
+  --lh-snug: 1.35;
+  --lh-body: 1.65;
+
+  /* Spacing */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+
+  /* Layout */
+  --sidebar-w: 268px;
+  --inspector-w: 312px;
+  --tabbar-h: 52px;
+  --content-max: 760px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-base: 160ms;
+  --dur-slow: 220ms;
+
+  --focus-ring: 2px solid #0c0a09;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: #0f0e0d;
+  --bg-sidebar: #151413;
+  --bg-subtle: #1c1a18;
+  --bg-active: #24211e;
+  --bg-elevated: #1a1816;
+  --bg-scrim: rgba(0, 0, 0, 0.55);
+  --bg-floating: #fafaf9;
+  --fg-floating: #0c0a09;
+
+  --border: #292624;
+  --border-subtle: #262320;
+  --border-strong: #3a3633;
+
+  --ink-primary: #f5f5f4;
+  --ink-body: #d6d3d1;
+  --ink-secondary: #a8a29e;
+  --ink-muted: #78716c;
+  --ink-inverse: #0c0a09;
+
+  --cta-bg: #ffffff;
+  --cta-fg: #0c0a09;
+  --cta-bg-hover: #e7e5e4;
+
+  --ok: #34d399;
+  --ok-soft: rgba(16, 185, 129, 0.16);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --pal-blue: rgba(96, 165, 250, 0.18);
+  --pal-blue-ink: #93c5fd;
+  --pal-red: rgba(248, 113, 113, 0.18);
+  --pal-red-ink: #fca5a5;
+  --pal-orange: rgba(251, 146, 60, 0.18);
+  --pal-orange-ink: #fdba74;
+  --pal-yellow: rgba(250, 204, 21, 0.18);
+  --pal-yellow-ink: #fde047;
+  --pal-green: rgba(52, 211, 153, 0.18);
+  --pal-green-ink: #86efac;
+  --pal-teal: rgba(45, 212, 191, 0.18);
+  --pal-teal-ink: #5eead4;
+  --pal-cyan: rgba(34, 211, 238, 0.18);
+  --pal-cyan-ink: #67e8f9;
+  --pal-purple: rgba(167, 139, 250, 0.18);
+  --pal-purple-ink: #c4b5fd;
+  --pal-pink: rgba(244, 114, 182, 0.18);
+  --pal-pink-ink: #f9a8d4;
+  --pal-gray: rgba(168, 162, 158, 0.14);
+  --pal-gray-ink: #d6d3d1;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 8px 20px -10px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+
+  --focus-ring: 2px solid #f5f5f4;
+}

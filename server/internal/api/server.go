@@ -33,6 +33,7 @@ type Server struct {
 	devices        *deviceRegistry
 	limiter        *authLimiter
 	rate           *rateLimiter
+	webRoot        string
 }
 
 func NewServer(
@@ -133,6 +134,14 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+
+		// Optional web client (disabled unless -serve-web was given): the static bundle owns
+		// every path that is not the API. It is served without a token — it is public code,
+		// the vault key never leaves the browser.
+		if s.webRoot != "" && r.URL.Path != "/health" && !strings.HasPrefix(r.URL.Path, "/v1/") {
+			s.serveWeb(w, r)
+			return
+		}
 
 		// CORS handling
 		origin := r.Header.Get("Origin")

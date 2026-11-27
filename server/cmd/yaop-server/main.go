@@ -36,6 +36,7 @@ type cliConfig struct {
 	runHealth      bool
 	printSetup     bool
 	publicURL      string
+	webDir         string
 }
 
 // registerFlags declares the command line of the BLIND server: everything the
@@ -52,6 +53,7 @@ func registerFlags(fs *flag.FlagSet) *cliConfig {
 	fs.BoolVar(&c.runHealth, "healthcheck", false, "Perform local HTTP health check and exit")
 	fs.BoolVar(&c.printSetup, "print-setup", false, "Print the first-device setup QR payload (pipe it to qrencode -t ansiutf8) and exit")
 	fs.StringVar(&c.publicURL, "public-url", envString("YAOP_PUBLIC_URL", ""), "URL devices use to reach this server (for -print-setup)")
+	fs.StringVar(&c.webDir, "serve-web", envString("YAOP_SERVE_WEB", ""), "Serve the web client from this directory (empty: disabled). Intended for LAN or VPN")
 	return c
 }
 
@@ -148,6 +150,17 @@ func main() {
 
 	// 7. API Server & HTTP Router
 	srv := api.NewServer(st, identity.ID, bearerToken, origins, tlsFingerprint)
+	if cfg.webDir != "" {
+		info, err := os.Stat(cfg.webDir)
+		if err != nil || !info.IsDir() {
+			log.Fatalf("Fatal: -serve-web %q is not a directory", cfg.webDir)
+		}
+		if _, err := os.Stat(filepath.Join(cfg.webDir, "index.html")); err != nil {
+			log.Fatalf("Fatal: -serve-web %q has no index.html (build the web client first)", cfg.webDir)
+		}
+		srv.SetWebRoot(cfg.webDir)
+		log.Printf("  Web client:     serving %s", cfg.webDir)
+	}
 
 	// Retention housekeeping: 30-day snapshot purge + expired pairings.
 	srv.StartMaintenance(15 * time.Minute)
