@@ -11,6 +11,7 @@ Rectangle {
     id: sidebar
 
     property string currentPage: "calendar"
+    property string libraryType: "all"   // the library's filter: marks Objects, Trash or a type
     signal navigate(string page)
     signal typeSelected(string typeId)
     signal searchRequested()
@@ -163,14 +164,14 @@ Rectangle {
                 spacing: 2
 
                 ShellNavRow {
-                    label: qsTr("Today"); icon: "journal"; shortcutHint: "D"
+                    label: qsTr("Today"); icon: "journal"; keyId: "today"
                     active: sidebar.currentPage === "calendar"
                     onClicked: sidebar.navigate("calendar")
                 }
                 ShellNavRow {
-                    label: qsTr("Objects"); icon: "layout-grid"; shortcutHint: "O"
-                    active: sidebar.currentPage === "library"
-                    onClicked: sidebar.navigate("library")
+                    label: qsTr("Objects"); icon: "layout-grid"; keyId: "page.library"
+                    active: sidebar.currentPage === "library" && sidebar.libraryType === "all"
+                    onClicked: sidebar.typeSelected("all")   // all objects, not the last type picked
                 }
                 ShellNavRow {
                     label: qsTr("To review"); icon: "inbox"
@@ -179,22 +180,22 @@ Rectangle {
                     onClicked: sidebar.navigate("inbox")
                 }
                 ShellNavRow {
-                    label: qsTr("Types"); icon: "shape"; shortcutHint: "T"
+                    label: qsTr("Types"); icon: "shape"; keyId: "page.types"
                     active: sidebar.currentPage === "types"
                     onClicked: sidebar.navigate("types")
                 }
                 ShellNavRow {
-                    label: qsTr("Queries"); icon: "filter"; shortcutHint: "Q"
+                    label: qsTr("Sets"); icon: "filter"
                     active: sidebar.currentPage === "sets"
                     onClicked: sidebar.navigate("sets")
                 }
                 ShellNavRow {
-                    label: qsTr("Graph"); icon: "graph"; shortcutHint: "G"
+                    label: qsTr("Graph"); icon: "graph"; keyId: "page.graph"
                     active: sidebar.currentPage === "graph"
                     onClicked: sidebar.navigate("graph")
                 }
                 ShellNavRow {
-                    label: qsTr("Tasks"); icon: "task"
+                    label: qsTr("Tasks"); icon: "task"; keyId: "page.tasks"
                     count: {
                         sidebar.dataRev
                         const n = ws ? ws.tasksFor("today").length + ws.tasksFor("upcoming").length : 0
@@ -209,13 +210,13 @@ Rectangle {
                     onClicked: sidebar.navigate("habits")
                 }
                 ShellNavRow {
-                    label: qsTr("Whiteboards"); icon: "whiteboard"
+                    label: qsTr("Whiteboards"); icon: "whiteboard"; keyId: "page.whiteboard"
                     active: sidebar.currentPage === "whiteboard"
                     onClicked: sidebar.navigate("whiteboard")
                 }
                 ShellNavRow {
                     label: qsTr("Trash"); icon: "trash"
-                    active: false
+                    active: sidebar.currentPage === "library" && sidebar.libraryType === "trash"
                     onClicked: sidebar.typeSelected("trash")
                 }
 
@@ -270,7 +271,8 @@ Rectangle {
                         readonly property bool builtIn: Theme.typeIcon(modelData.id) !== "shape"
                         readonly property string rawIcon: modelData.icon ? String(modelData.icon) : ""
                         visible: (n > 0 || modelData.id === "tag") && modelData.id !== "task"
-                        active: modelData.id === "tag" && sidebar.currentPage === "tags"
+                        active: modelData.id === "tag" ? sidebar.currentPage === "tags"
+                              : sidebar.currentPage === "library" && sidebar.libraryType === modelData.id
                         label: modelData.name
                         icon: (!builtIn && rawIcon && /^[a-z0-9-]+$/i.test(rawIcon)) ? rawIcon : Theme.typeIcon(modelData.id)
                         emoji: (!builtIn && rawIcon && /[^\x00-\x7F]/.test(rawIcon)) ? rawIcon : ""

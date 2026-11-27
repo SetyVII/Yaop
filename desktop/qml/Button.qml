@@ -29,7 +29,11 @@ Rectangle {
     Text {
         id: label
         anchors.centerIn: parent
-        text: Theme.noir ? root.text : (Theme.slate ? Theme.caps(root.text) : root.text.toUpperCase())
+        // noir buttons are sentence case in the body font; a label written in caps for the
+        // mono themes ("WRITE TODAY") reads like the others ("Open daily") there too
+        text: Theme.noir ? (root.text === root.text.toUpperCase() && root.text !== root.text.toLowerCase()
+                            ? Theme.sentence(root.text) : root.text)
+                         : (Theme.slate ? Theme.caps(root.text) : root.text.toUpperCase())
         color: root.primary ? Theme.accentInk : (root.danger ? Theme.danger : Theme.text)
         font.family: Theme.noir ? Theme.body : Theme.mono
         font.pixelSize: Theme.noir ? (root.small ? 12 : 13) : (Theme.slate ? (root.small ? 12 : 13) : (root.small ? 10.5 : 12))

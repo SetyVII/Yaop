@@ -43,7 +43,7 @@ the same through keys and clicks only (`YAOP_DRIVE_DAILY=1`: in today's daily no
 | All shortcuts and how to move | `Ctrl+/` or `F1` |
 | Today's note / command palette / quick capture | `Ctrl+J` / `Ctrl+K` / `Ctrl+N` |
 | Move between items / areas (sidebar, tabs, page, pane) | arrows, `Enter` / `F6`, `Shift+F6` |
-| Bold, italic, underline, code, highlight | `Ctrl+B` `Ctrl+I` `Ctrl+U` `Ctrl+E` `Ctrl+Shift+H` |
+| Bold, italic, underline, code | `Ctrl+B` `Ctrl+I` `Ctrl+U` `Ctrl+E` (highlight: format bar; `Ctrl+Shift+H` is privacy) |
 | Indent / outdent block | `Tab` / `Shift+Tab` |
 | Duplicate block | `Ctrl+D` |
 | Lock (when the lock is enabled) | `Ctrl+Shift+L` |

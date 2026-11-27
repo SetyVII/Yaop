@@ -192,20 +192,11 @@ Item {
                     spacing: 16
                     Repeater {
                         model: habitsPanel.due
-                        delegate: Column {
-                            id: hd
+                        delegate: HabitTile {
                             required property var modelData
-                            spacing: 4
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                readonly property real p: content.habitRev >= 0 ? HabitMath.progress(hd.modelData, habitsPanel.day) : 0
-                                color: p >= 1 ? Theme.ok : Qt.rgba(1, 1, 1, 0.1)
-                                border.width: p > 0 && p < 1 ? 3 : 0
-                                border.color: Theme.ok
-                                Text { anchors.centerIn: parent; text: hd.modelData.emoji || "🌱"; font.pixelSize: 17 }
-                                MouseArea { anchors.fill: parent; onClicked: HabitMath.tap(hd.modelData, habitsPanel.day) }
-                            }
-                            Text { width: 56; text: hd.modelData.title; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter; color: Theme.dim; font.pixelSize: 11 }
+                            habit: modelData
+                            day: habitsPanel.day
+                            rev: content.habitRev
                         }
                     }
                 }

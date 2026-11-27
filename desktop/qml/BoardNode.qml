@@ -47,15 +47,6 @@ Rectangle {
                 font.letterSpacing: Theme.track(1.1)
             }
 
-            Item { Layout.fillWidth: true }
-
-            Text {
-                text: root.node.tag || ""
-                visible: text.length > 0
-                color: Theme.muted
-                font.family: Theme.mono
-                font.pixelSize: 7
-            }
         }
 
         Text {
@@ -126,7 +117,7 @@ Rectangle {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "S"
+                    text: String(root.node.title || "?").charAt(0).toUpperCase()
                     color: Theme.text
                     font.family: Theme.mono
                     font.pixelSize: 11
@@ -192,6 +183,7 @@ Rectangle {
         Item { Layout.fillHeight: true }
 
         RowLayout {
+            visible: !!root.node.foot || root.node.kind === "sticky"
             Layout.fillWidth: true
             spacing: 4
 

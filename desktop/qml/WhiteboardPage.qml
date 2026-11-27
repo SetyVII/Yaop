@@ -108,14 +108,14 @@ Item {
         },
         {
             x: 680, y: 150, w: 270, h: 160,
-            kind: "note", type: "note", tag: "NOTE",
+            kind: "note", type: "note",
             title: "Onboarding flow",
             body: "1. Capture → 2. Connect → 3. Sync",
             foot: "3 STEPS / 2 OPEN"
         },
         {
             x: 120, y: 360, w: 280, h: 190,
-            kind: "task", type: "task", tag: "TASK",
+            kind: "task", type: "task",
             title: "Open questions",
             items: [
                 { title: "Can sync be invisible?", done: true },
@@ -128,12 +128,11 @@ Item {
             x: 720, y: 380, w: 190, h: 90,
             kind: "person", type: "person",
             title: "Ada",
-            body: "facilitator",
-            foot: "PERSON"
+            body: "facilitator"
         },
         {
             x: 450, y: 400, w: 240, h: 170,
-            kind: "media", type: "image", tag: "IMAGE",
+            kind: "media", type: "image",
             title: "Whiteboard sketch",
             body: "Nov 8 · 2048 × 1365",
             foot: "FROM PRODUCT THINKING"
@@ -182,7 +181,7 @@ Item {
                     }
 
                     Text {
-                        text: page.nodes.length + " NODES"
+                        text: Theme.caps(qsTr("%1 NODES").arg(page.nodes.length))
                         color: Theme.muted
                         font.family: Theme.mono
                         font.pixelSize: 11
@@ -193,18 +192,9 @@ Item {
                 }
             }
 
+            // no Share / options here: this board is a sample with nothing to share yet, and a
+            // "link copied" toast that copied nothing was a lie
             Item { Layout.fillWidth: true }
-
-            Button {
-                text: "SHARE"
-                small: true
-                onClicked: appWindow.showToast("Board link copied.")
-            }
-
-            IconButton {
-                icon: "dots"
-                onClicked: appWindow.showToast("Board options.")
-            }
         }
 
         // Board
@@ -350,7 +340,7 @@ Item {
                     anchors.left: parent.left
                     anchors.bottom: parent.bottom
                     anchors.margins: 16
-                    text: "DRAG TO PAN / SCROLL TO ZOOM"
+                    text: Theme.caps(qsTr("DRAG TO PAN / SCROLL TO ZOOM"))
                     color: Theme.muted
                     font.family: Theme.mono
                     font.pixelSize: 11

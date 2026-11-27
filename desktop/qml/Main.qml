@@ -176,7 +176,7 @@ ApplicationWindow {
         case "inbox": return "inbox"
         case "tasks": return "circle-check"
         case "habits": return "circle-check"
-        case "library": return "layout-grid"
+        case "library": return libraryType === "trash" ? "trash" : libraryType !== "all" ? Theme.typeIcon(libraryType) : "layout-grid"
         case "sets": return "filter"
         case "graph": return "graph"
         case "types": return "shape"
@@ -196,8 +196,14 @@ ApplicationWindow {
         case "inbox": return qsTr("To review")
         case "tasks": return qsTr("Tasks")
         case "habits": return qsTr("Habits")
-        case "library": return qsTr("Objects")
-        case "sets": return qsTr("Queries")
+        case "library":   // the tab names what the library shows, like its header
+            if (libraryType === "trash") return qsTr("Trash")
+            if (libraryType !== "all") {
+                const t = ws ? ws.typeInfo(libraryType) : null
+                return t && t.name ? t.name : Theme.typeName(libraryType)
+            }
+            return qsTr("Objects")
+        case "sets": return qsTr("Sets")
         case "graph": return qsTr("Graph")
         case "types": return qsTr("Types")
         case "tags": return qsTr("Tags")
@@ -587,43 +593,66 @@ ApplicationWindow {
                     ToolTip.visible: railLogoH.hovered; ToolTip.text: qsTr("Expand sidebar (Ctrl+B)"); ToolTip.delay: 300
                 }
 
-                Repeater {
-                    model: [
-                        { key: "calendar", icon: "journal", label: qsTr("Today") },
-                        { key: "search", icon: "search", label: qsTr("Search (Ctrl+K)") },
-                        { key: "library", icon: "layout-grid", label: qsTr("Objects") },
-                        { key: "inbox", icon: "inbox", label: qsTr("To review") },
-                        { key: "types", icon: "shape", label: qsTr("Types") },
-                        { key: "tags", icon: "tag", label: qsTr("Tags") },
-                        { key: "graph", icon: "graph", label: qsTr("Graph") },
-                        { key: "tasks", icon: "task", label: qsTr("Tasks") },
-                        { key: "habits", icon: "habit", label: qsTr("Habits") },
-                        { key: "whiteboard", icon: "whiteboard", label: qsTr("Whiteboards") }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool on: app.editorObjectId.length === 0 && app.page === modelData.key
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 44; Layout.preferredHeight: 42
-                        color: on ? Theme.accent : railBtnH.hovered ? Theme.panel2 : "transparent"
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
-                        TintedIcon {
-                            anchors.centerIn: parent
-                            name: modelData.icon; size: 18
-                            color: on ? Theme.accentInk : railBtnH.hovered ? Theme.text : Theme.label
-                        }
-                        HoverHandler { id: railBtnH; cursorShape: Qt.PointingHandCursor }
-                        TapHandler {
-                            onTapped: {
-                                if (modelData.key === "search") app.paletteOpen = true
-                                else app.navigate(modelData.key)
+                // Same places as the open sidebar; scrolls when the window is short, so New and
+                // Settings stay on screen.
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentHeight: railCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ColumnLayout {
+                        id: railCol
+                        width: parent.width
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                { key: "calendar", icon: "journal", label: qsTr("Today") },
+                                { key: "search", icon: "search", label: qsTr("Search (Ctrl+K)") },
+                                { key: "library", icon: "layout-grid", label: qsTr("Objects") },
+                                { key: "inbox", icon: "inbox", label: qsTr("To review") },
+                                { key: "types", icon: "shape", label: qsTr("Types") },
+                                { key: "tags", icon: "tag", label: qsTr("Tags") },
+                                { key: "sets", icon: "filter", label: qsTr("Sets") },
+                                { key: "graph", icon: "graph", label: qsTr("Graph") },
+                                { key: "tasks", icon: "task", label: qsTr("Tasks") },
+                                { key: "habits", icon: "habit", label: qsTr("Habits") },
+                                { key: "whiteboard", icon: "whiteboard", label: qsTr("Whiteboards") },
+                                { key: "trash", icon: "trash", label: qsTr("Trash") }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool on: app.editorObjectId.length === 0 && (
+                                    modelData.key === "library" ? app.page === "library" && app.libraryType === "all"
+                                  : modelData.key === "trash" ? app.page === "library" && app.libraryType === "trash"
+                                  : app.page === modelData.key)
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 44; Layout.preferredHeight: 40
+                                color: on ? Theme.accent : railBtnH.hovered ? Theme.panel2 : "transparent"
+                                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                                TintedIcon {
+                                    anchors.centerIn: parent
+                                    name: modelData.icon; size: 18
+                                    color: on ? Theme.accentInk : railBtnH.hovered ? Theme.text : Theme.label
+                                }
+                                HoverHandler { id: railBtnH; cursorShape: Qt.PointingHandCursor }
+                                TapHandler {
+                                    onTapped: {
+                                        if (modelData.key === "search") { app.paletteOpen = true; return }
+                                        if (modelData.key === "library" || modelData.key === "trash") {
+                                            app.libraryType = modelData.key === "trash" ? "trash" : "all"
+                                            app.editorObjectId = ""
+                                            app.page = "library"
+                                            return
+                                        }
+                                        app.navigate(modelData.key)
+                                    }
+                                }
+                                ToolTip.visible: railBtnH.hovered; ToolTip.text: modelData.label; ToolTip.delay: 300
                             }
                         }
-                        ToolTip.visible: railBtnH.hovered; ToolTip.text: modelData.label; ToolTip.delay: 300
                     }
                 }
-
-                Item { Layout.fillHeight: true }
 
                 IconButton {
                     Layout.alignment: Qt.AlignHCenter
@@ -666,6 +695,7 @@ ApplicationWindow {
                 width: Theme.sidebarW
                 height: parent.height
                 currentPage: app.editorObjectId.length > 0 ? "editor" : app.page
+                libraryType: app.libraryType
                 onNavigate: (target) => app.navigate(target)
                 onTypeSelected: (typeId) => {
                     if (typeId === "tag") {

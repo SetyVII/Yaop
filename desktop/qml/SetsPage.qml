@@ -606,7 +606,7 @@ Item {
 
                 Text {
                     visible: setsPage.items.length === 0
-                    text: setsPage.error.length > 0 ? qsTr("query error: %1").arg(setsPage.error) : qsTr("no objects match this set")
+                    text: setsPage.error.length > 0 ? qsTr("Query error: %1").arg(setsPage.error) : qsTr("No objects match this set.")
                     color: setsPage.error.length > 0 ? Theme.danger : Theme.faint
                     font.family: Theme.mono
                     font.pixelSize: 11

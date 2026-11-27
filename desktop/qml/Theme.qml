@@ -97,8 +97,17 @@ QtObject {
     // Interface labels: uppercase mono in noir & sky; sentence case in slate.
     function caps(s) {
         s = String(s)
-        if (!slate) return s.toUpperCase()
-        return s.toLowerCase().replace(/[a-z]/, c => c.toUpperCase())
+        return slate ? sentence(s) : s.toUpperCase()
+    }
+    // "SAVE & RESYNC" → "Save & resync": first letter up (accents too: "ÉXITO" → "Éxito"), known
+    // acronyms and key names kept.
+    function sentence(s) {
+        s = String(s).toLowerCase()
+        for (let i = 0; i < s.length; ++i) {
+            const c = s.charAt(i)
+            if (c.toUpperCase() !== c) { s = s.substring(0, i) + c.toUpperCase() + s.substring(i + 1); break }
+        }
+        return s
             .replace(/\bctrl[ +]([a-z0-9])\b/g, (m, k) => "Ctrl+" + k.toUpperCase())
             .replace(/\bctrl\b/g, "Ctrl").replace(/\bshift\b/g, "Shift").replace(/\bpin\b/g, "PIN")
             .replace(/\be2ee\b/g, "E2EE").replace(/\bpdf\b/g, "PDF").replace(/\burl\b/g, "URL")
@@ -213,7 +222,7 @@ QtObject {
         case "image": return "IMAGE"
         case "tag": return "TAG"
         case "habit": return "HABIT"
-        case "set": return "QUERY"
+        case "set": return "SET"
         default: return String(t).toUpperCase()
         }
     }

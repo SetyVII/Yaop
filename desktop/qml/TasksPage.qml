@@ -71,9 +71,9 @@ Item {
             Repeater {
                 id: sectionsRepeater
                 model: [
-                    { key: "today", label: Theme.caps(qsTr("TODAY")), emptyText: qsTr("nothing due today") },
-                    { key: "upcoming", label: Theme.caps(qsTr("UPCOMING")), emptyText: qsTr("nothing upcoming") },
-                    { key: "done", label: Theme.caps(qsTr("DONE")), emptyText: qsTr("nothing completed") }
+                    { key: "today", label: Theme.caps(qsTr("TODAY")), emptyText: qsTr("Nothing due today.") },
+                    { key: "upcoming", label: Theme.caps(qsTr("UPCOMING")), emptyText: qsTr("Nothing upcoming.") },
+                    { key: "done", label: Theme.caps(qsTr("DONE")), emptyText: qsTr("Nothing completed.") }
                 ]
 
                 delegate: ColumnLayout {

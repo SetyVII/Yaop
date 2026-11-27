@@ -4,7 +4,8 @@ import QtQuick.Layouts
 import "."
 
 // Sidebar navigation row: in noir (AppDesktop.dc.html), full-row Theme.accent fill + #000 text
-// when active, subtle 5% white hover, 7px square indicator for pinned/type items, mono right badge.
+// when active, subtle 5% white hover, 7px square indicator for pinned/type items, mono right count.
+// The right column only ever holds a count; the row's shortcut (keyId) shows in its tooltip.
 Rectangle {
     id: root
     property string icon: "home"
@@ -13,7 +14,7 @@ Rectangle {
     property string emoji: ""
     property string label: ""
     property string count: ""
-    property string shortcutHint: ""
+    property string keyId: ""   // keymap id of the shortcut that opens this place
     property bool active: false
     signal clicked()
 
@@ -80,10 +81,9 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        text: root.count.length > 0 ? root.count : root.shortcutHint
+        text: root.count
         visible: text.length > 0
         color: root.active ? (Theme.noir ? Theme.accentInk : Theme.muted) : Theme.label
-        opacity: root.count.length > 0 ? 1.0 : 0.65
         font.family: Theme.mono
         font.pixelSize: 11
         property int last: Number(root.count) || 0
@@ -102,4 +102,9 @@ Rectangle {
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: root.clicked() }
+
+    readonly property string keysText: keyId.length > 0 && typeof keymap !== "undefined" ? keymap.keysText(keyId) : ""
+    ToolTip.visible: hover.hovered && keysText.length > 0
+    ToolTip.text: qsTr("%1 (%2)").arg(label).arg(keysText)
+    ToolTip.delay: 600
 }

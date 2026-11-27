@@ -355,10 +355,13 @@ Item {
             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.line }
 
             RowLayout {
+                id: headRow
+                // under ~1000 px the count goes and the filter shrinks, so + New stays in view
+                readonly property bool narrow: library.width < 1000
                 anchors.fill: parent
-                anchors.leftMargin: 32
-                anchors.rightMargin: 32
-                spacing: 14
+                anchors.leftMargin: narrow ? 20 : 32
+                anchors.rightMargin: narrow ? 20 : 32
+                spacing: narrow ? 8 : 14
 
                 TintedIcon {
                     name: library.filterType === "all" ? "layout-grid"
@@ -374,6 +377,12 @@ Item {
                     text: library.filterType === "all" ? qsTr("Objects")
                         : library.filterType === "trash" ? qsTr("Trash")
                         : (library.currentTypeInfo && library.currentTypeInfo.name ? library.currentTypeInfo.name : Theme.typeName(library.filterType))
+                    id: headTitle
+                    // shrinks (elides) only when the row is really short of room
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Math.ceil(headTitleMetrics.advanceWidth) + 2
+                    elide: Text.ElideRight
+                    TextMetrics { id: headTitleMetrics; font: headTitle.font; text: headTitle.text }
                     color: Theme.text
                     font.family: Theme.display
                     font.pixelSize: 22
@@ -381,6 +390,7 @@ Item {
                 }
 
                 Text {
+                    visible: !headRow.narrow
                     text: Theme.caps(qsTr("%1 OF %2").arg(library.items.length).arg(library.allTypeItems.length))
                     color: Theme.label
                     font.family: Theme.mono
@@ -391,7 +401,7 @@ Item {
 
                 // Compact search input
                 Rectangle {
-                    Layout.preferredWidth: 200
+                    Layout.preferredWidth: headRow.narrow ? 140 : 200
                     Layout.preferredHeight: 36
                     color: "transparent"
                     border.width: 1
@@ -604,7 +614,13 @@ Item {
                                 typeId: modelData.id !== "all" && modelData.id !== "trash" ? modelData.id : ""
                                 icon: modelData.id === "all" ? "layout-grid" : modelData.id === "trash" ? "trash" : ""
                                 active: library.filterType === modelData.id
-                                onClicked: library.filterType = modelData.id
+                                // the app keeps the type too: the sidebar marks it, and picking the
+                                // same type there again after a chip still switches back to it
+                                onClicked: {
+                                    if (library.appWindow && library.appWindow.libraryType !== undefined)
+                                        library.appWindow.libraryType = modelData.id
+                                    library.filterType = modelData.id
+                                }
                             }
                         }
                     }
@@ -1068,7 +1084,8 @@ Item {
             Text {
                 visible: library.items.length === 0
                 anchors.centerIn: parent
-                text: searchQuery.length > 0 ? qsTr("No matches for this filter.") : qsTr("No objects yet.")
+                text: searchQuery.length > 0 ? qsTr("No matches for this filter.")
+                    : library.filterType === "trash" ? qsTr("Trash is empty.") : qsTr("No objects yet.")
                 color: Theme.label; font.family: Theme.body; font.pixelSize: 14
             }
         }

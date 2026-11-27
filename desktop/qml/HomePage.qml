@@ -19,27 +19,7 @@ Item {
     Connections { target: ws; function onObjectPropertiesChanged() { home.habitRev++ } }
     readonly property var todayHabits: {
         dataRev; habitRev
-        if (!ws) return []
-        const k = home.todayIso, d = new Date()
-        const code = ["sun","mon","tue","wed","thu","fri","sat"][d.getDay()]
-        return ws.habits().filter(h => (h.state || "active") === "active"
-            && (!h.start || k >= String(h.start).substring(0, 10))
-            && ((h.freq || "daily") !== "weekdays" || (h.days || []).indexOf(code) >= 0))
-    }
-    function habitDone(h) {
-        const v = h.rec[todayIso]
-        if (v === undefined || v === null || v === false) return 0
-        if (v === "skip" || (h.kind || "check") === "check") return 1
-        return Math.min(1, Number(v) / Math.max(1, Number(h.goal || 1)))
-    }
-    function habitTap(h) {
-        const p = habitDone(h)
-        if ((h.kind || "check") === "check")
-            ws.setHabitDay(h.id, todayIso, p >= 1 ? null : true)
-        else {
-            const cur = Number(h.rec[todayIso] || 0)
-            ws.setHabitDay(h.id, todayIso, cur >= Math.max(1, Number(h.goal || 1)) ? null : cur + 1)
-        }
+        return ws ? ws.habits().filter(h => HabitMath.isDue(h, new Date())) : []
     }
 
     readonly property int dataRev: (visible && ws) ? ws.listRevision : 0
@@ -173,55 +153,21 @@ Item {
             }
 
             // ---------------- habits today ----------------
-            Rectangle {
+            Panel {
                 visible: home.todayHabits.length > 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: habitsCol.implicitHeight + 28
-                radius: Theme.radius
-                color: Theme.panel
-                border.width: Theme.noir ? 1 : 0
-                border.color: Theme.line
-                ColumnLayout {
-                    id: habitsCol
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 10
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text { text: qsTr("Today's habits"); color: Theme.dim; font.pixelSize: 13; Layout.fillWidth: true }
-                        Text {
-                            text: qsTr("See all"); color: Theme.ice; font.pixelSize: 13
-                            MouseArea { anchors.fill: parent; onClicked: home.pageRequested("habits") }
-                        }
-                    }
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 16
-                        Repeater {
-                            model: home.todayHabits
-                            delegate: Column {
-                                id: hc
-                                required property var modelData
-                                spacing: 4
-                                readonly property real p: home.habitRev >= 0 ? home.habitDone(modelData) : 0
-                                Rectangle {
-                                    width: 44; height: 44; radius: Theme.noir ? 0 : 22
-                                    color: Theme.noir
-                                        ? (hc.p >= 1 ? Theme.accent : "transparent")
-                                        : (hc.p >= 1 ? Theme.ok : Qt.rgba(1, 1, 1, 0.1))
-                                    border.width: Theme.noir ? 1 : (hc.p > 0 && hc.p < 1 ? 3 : 0)
-                                    border.color: Theme.noir ? (hc.p >= 1 ? Theme.accent : Theme.line2) : Theme.ok
-                                    Behavior on color { ColorAnimation { duration: 200 * Theme.motion } }
-                                    Text { anchors.centerIn: parent; text: hc.modelData.emoji || "🌱"; font.pixelSize: 18 }
-                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                    MouseArea { anchors.fill: parent; onClicked: home.habitTap(hc.modelData) }
-                                }
-                                Text {
-                                    width: 56; text: hc.modelData.title; elide: Text.ElideRight
-                                    horizontalAlignment: Text.AlignHCenter
-                                    color: Theme.dim; font.pixelSize: 11
-                                }
-                            }
+                label: Theme.caps(qsTr("TODAY'S HABITS"))
+                action: Theme.caps(qsTr("SEE ALL"))
+                onActionClicked: home.pageRequested("habits")
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 16
+                    Repeater {
+                        model: home.todayHabits
+                        delegate: HabitTile {
+                            required property var modelData
+                            habit: modelData
+                            rev: home.habitRev
                         }
                     }
                 }
@@ -246,7 +192,7 @@ Item {
                     Text {
                         visible: home.todayTasks.length === 0
                         Layout.margins: 10
-                        text: qsTr("nothing due today")
+                        text: qsTr("Nothing due today.")
                         color: Theme.muted
                         font.family: Theme.body
                         font.pixelSize: 13
