@@ -441,7 +441,7 @@ QVariantList Workspace::objectsCreatedOn(const QString &isoDate) const
             matches.append(&o);
     }
     std::sort(matches.begin(), matches.end(), [](const Object *a, const Object *b) {
-        return a->createdAt > b->createdAt;
+        return a->createdAt != b->createdAt ? a->createdAt > b->createdAt : a->id < b->id;
     });
     QVariantList out;
     out.reserve(matches.size());

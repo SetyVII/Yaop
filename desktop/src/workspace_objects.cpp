@@ -52,6 +52,19 @@ namespace pkm {
 
 using namespace detail;
 
+namespace {
+
+// m_objects is a QHash: its order changes from run to run. Lists shown to people go through
+// this, oldest first, so rows and prev/next keep their place between launches.
+void sortByCreated(QVector<const Object *> &list)
+{
+    std::sort(list.begin(), list.end(), [](const Object *a, const Object *b) {
+        return a->createdAt != b->createdAt ? a->createdAt < b->createdAt : a->id < b->id;
+    });
+}
+
+} // namespace
+
 // ---------------------------------------------------------------------------
 // Object CRUD
 // ---------------------------------------------------------------------------
@@ -767,13 +780,16 @@ QVariantList Workspace::recentObjects(int limit) const
 
 QVariantList Workspace::pinnedObjects(int limit) const
 {
+    QVector<const Object *> found;
+    for (const Object &o : m_objects)
+        if (o.trashedAt.isEmpty() && o.isPinned())
+            found.append(&o);
+    sortByCreated(found);
     QVariantList out;
-    for (const Object &o : m_objects) {
+    for (const Object *o : found) {
         if (out.size() >= limit)
             break;
-        if (!o.trashedAt.isEmpty() || !o.isPinned())
-            continue;
-        out.append(objectToVariant(o, viewFor(o), QString()));
+        out.append(objectToVariant(*o, viewFor(*o), QString()));
     }
     return out;
 }
@@ -797,13 +813,18 @@ QVariantList Workspace::trashedObjects() const
 
 QVariantList Workspace::objectsByType(const QString &typeId, int limit) const
 {
-    QVariantList out;
+    QVector<const Object *> found;
     for (const Object &o : m_objects) {
-        if (limit > 0 && out.size() >= limit)
-            break;
         if (!o.trashedAt.isEmpty() || o.typeId != typeId || o.isTemplate())
             continue; // templates live in their own tab (templatesFor), like queries skip them
-        out.append(objectToVariant(o, viewFor(o), QString()));
+        found.append(&o);
+    }
+    sortByCreated(found);
+    QVariantList out;
+    for (const Object *o : found) {
+        if (limit > 0 && out.size() >= limit)
+            break;
+        out.append(objectToVariant(*o, viewFor(*o), QString()));
     }
     return out;
 }
@@ -1464,8 +1485,10 @@ QVariantList Workspace::inbox() const
         out.append(m);
     }
     std::sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value(QStringLiteral("updatedAt")).toString()
-             > b.toMap().value(QStringLiteral("updatedAt")).toString();
+        const QVariantMap ma = a.toMap(), mb = b.toMap();
+        const QString ua = ma.value(QStringLiteral("updatedAt")).toString();
+        const QString ub = mb.value(QStringLiteral("updatedAt")).toString();
+        return ua != ub ? ua > ub : ma.value(QStringLiteral("id")).toString() < mb.value(QStringLiteral("id")).toString();
     });
     return out;
 }
@@ -1486,8 +1509,10 @@ QVariantList Workspace::reviewedItems(int limit) const
         out.append(m);
     }
     std::sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value(QStringLiteral("updatedAt")).toString()
-             > b.toMap().value(QStringLiteral("updatedAt")).toString();
+        const QVariantMap ma = a.toMap(), mb = b.toMap();
+        const QString ua = ma.value(QStringLiteral("updatedAt")).toString();
+        const QString ub = mb.value(QStringLiteral("updatedAt")).toString();
+        return ua != ub ? ua > ub : ma.value(QStringLiteral("id")).toString() < mb.value(QStringLiteral("id")).toString();
     });
     if (limit > 0 && out.size() > limit)
         out = out.mid(0, limit);
@@ -1642,10 +1667,14 @@ void Workspace::markReviewed(const QString &id)
 
 QVariantList Workspace::habits() const
 {
+    QVector<const Object *> found;
+    for (const Object &o : m_objects)
+        if (o.typeId == QLatin1String("habit") && o.trashedAt.isEmpty() && !o.isTemplate())
+            found.append(&o);
+    sortByCreated(found);
     QVariantList out;
-    for (const Object &o : m_objects) {
-        if (o.typeId != QLatin1String("habit") || !o.trashedAt.isEmpty() || o.isTemplate())
-            continue;
+    for (const Object *op : found) {
+        const Object &o = *op;
         QVariantMap h;
         h.insert(QStringLiteral("id"), o.id);
         h.insert(QStringLiteral("title"), o.title);
@@ -1691,22 +1720,37 @@ void Workspace::setHabitDay(const QString &habitId, const QString &isoDate, cons
 
 QVariantList Workspace::tasksFor(const QString &scope) const
 {
-    QVariantList out;
     const QString today = todayIso();
+    const bool done = scope == QLatin1String("done");
+    struct Row { const Object *o; ObjectView v; };
+    QVector<Row> rows;
     for (const Object &o : m_objects) {
         if (o.typeId != TypeId::Task || !o.trashedAt.isEmpty())
             continue;
-        const ObjectView v = viewFor(o);
-        if (scope == QLatin1String("done") && !v.taskDone)
-            continue;
-        if (scope != QLatin1String("done") && v.taskDone)
+        ObjectView v = viewFor(o);
+        if (done != v.taskDone)
             continue;
         if (scope == QLatin1String("today") && v.dueDate > today)
             continue;
         if (scope == QLatin1String("upcoming") && v.dueDate <= today)
             continue;
-        out.append(objectToVariant(o, v, QString()));
+        rows.append({ &o, std::move(v) });
     }
+    // Open tasks: soonest due first, undated last, then oldest. Done: last finished first.
+    std::sort(rows.begin(), rows.end(), [done](const Row &a, const Row &b) {
+        if (done && a.o->updatedAt != b.o->updatedAt)
+            return a.o->updatedAt > b.o->updatedAt;
+        if (!done && a.v.dueDate != b.v.dueDate) {
+            if (a.v.dueDate.isEmpty() || b.v.dueDate.isEmpty())
+                return b.v.dueDate.isEmpty();
+            return a.v.dueDate < b.v.dueDate;
+        }
+        return a.o->createdAt != b.o->createdAt ? a.o->createdAt < b.o->createdAt : a.o->id < b.o->id;
+    });
+    QVariantList out;
+    out.reserve(rows.size());
+    for (const Row &r : rows)
+        out.append(objectToVariant(*r.o, r.v, QString()));
     return out;
 }
 

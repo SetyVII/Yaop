@@ -1547,6 +1547,52 @@ static void testWorkspaceWebLinkEnrichment()
     restoreEnv();
 }
 
+// Lists read from the object hash come out in a fixed order: tasks by due date (undated last),
+// objects of a type oldest first. A QHash's order changes from run to run.
+static void testStableListOrder()
+{
+    QTemporaryDir tmp;
+    const QByteArray oldData = qgetenv("XDG_DATA_HOME"), oldCfg = qgetenv("XDG_CONFIG_HOME"),
+                     oldSvc = qgetenv("YAOP_KEYCHAIN_SERVICE"), oldPass = qgetenv("YAOP_VAULT_PASSPHRASE");
+    struct Restore {
+        std::function<void()> f;
+        ~Restore() { f(); }
+    } restore{ [&] {
+        auto put = [](const char *k, const QByteArray &v) { if (v.isEmpty()) qunsetenv(k); else qputenv(k, v); };
+        put("XDG_DATA_HOME", oldData); put("XDG_CONFIG_HOME", oldCfg);
+        put("YAOP_KEYCHAIN_SERVICE", oldSvc); put("YAOP_VAULT_PASSPHRASE", oldPass);
+    } };
+    qputenv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    qputenv("XDG_CONFIG_HOME", tmp.filePath(QStringLiteral("cfg")).toUtf8());
+    qputenv("YAOP_KEYCHAIN_SERVICE", "YAOP-selftest-order");
+    qputenv("YAOP_VAULT_PASSPHRASE", "selftest-passphrase");
+    Workspace ws;
+    ws.initialize();
+    const QString undated = ws.createObject(QStringLiteral("task"), QStringLiteral("undated"));
+    const QString late = ws.createObject(QStringLiteral("task"), QStringLiteral("late"));
+    const QString soon = ws.createObject(QStringLiteral("task"), QStringLiteral("soon"));
+    ws.setObjectProperty(late, QStringLiteral("due_date"), QStringLiteral("2026-01-05"));
+    ws.setObjectProperty(soon, QStringLiteral("due_date"), QStringLiteral("2026-01-02"));
+    QStringList order;
+    for (const QVariant &v : ws.tasksFor(QStringLiteral("today")))
+        order << v.toMap().value(QStringLiteral("id")).toString();
+    CHECK(order == (QStringList{ soon, late, undated }), "tasks today: soonest due first, undated last");
+
+    QStringList notes;
+    for (int i = 0; i < 6; ++i)
+        notes << ws.createObject(QStringLiteral("note"), QStringLiteral("n%1").arg(i));
+    QStringList listed;
+    for (const QVariant &v : ws.objectsByType(QStringLiteral("note"), 0))
+        listed << v.toMap().value(QStringLiteral("id")).toString();
+    bool ordered = listed.size() == notes.size();
+    for (int i = 1; ordered && i < listed.size(); ++i) {
+        const QString a = ws.objectSummary(listed[i - 1]).value(QStringLiteral("createdAt")).toString();
+        const QString b = ws.objectSummary(listed[i]).value(QStringLiteral("createdAt")).toString();
+        ordered = a < b || (a == b && listed[i - 1] < listed[i]);
+    }
+    CHECK(ordered, "objectsByType: oldest first, ties by id");
+}
+
 int runAll()
 {
     std::printf("== desktop app ==\n");
@@ -1574,6 +1620,7 @@ int runAll()
     testLinkPreviewParsing();
     testLinkPreviewPipelines();
     testWorkspaceWebLinkEnrichment();
+    testStableListOrder();
     if (failures == 0)
         std::printf("SELFTEST OK (0 failures)\n");
     else
