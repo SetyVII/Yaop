@@ -1,6 +1,7 @@
 #include "standardtypes.h"
 
 #include <QFile>
+#include <QHash>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
@@ -82,21 +83,63 @@ QJsonArray standardPropertyDefs(const QString &typeId, const QString &lang)
     return out;
 }
 
+// Standard options first, then the extra ones whose id is not taken (spec/types.md rule 5).
+static QJsonArray mergeOptions(const QJsonArray &standard, const QJsonArray &extra)
+{
+    QJsonArray out = standard;
+    QSet<QString> ids;
+    for (const QJsonValue &v : standard)
+        ids.insert(v.toObject().value(QLatin1String("id")).toString());
+    for (const QJsonValue &v : extra) {
+        const QString id = v.toObject().value(QLatin1String("id")).toString();
+        if (id.isEmpty() || ids.contains(id))
+            continue;
+        ids.insert(id);
+        out.append(v);
+    }
+    return out;
+}
+
 QJsonArray mergeStandardPropertyDefs(const QJsonArray &standard, const QJsonArray &extra)
 {
     QJsonArray out = standard;
-    QSet<QString> keys;
-    for (const QJsonValue &v : standard)
-        keys.insert(v.toObject().value(QLatin1String("key")).toString());
+    QHash<QString, int> index;
+    for (int i = 0; i < standard.size(); ++i)
+        index.insert(standard.at(i).toObject().value(QLatin1String("key")).toString(), i);
     for (const QJsonValue &v : extra) {
         const QJsonObject o = v.toObject();
         const QString key = o.value(QLatin1String("key")).toString(o.value(QLatin1String("id")).toString());
-        if (key.isEmpty() || keys.contains(key))
+        if (key.isEmpty())
             continue;
-        keys.insert(key);
-        out.append(o);
+        const auto it = index.constFind(key);
+        if (it == index.constEnd()) {
+            index.insert(key, int(out.size()));
+            out.append(o);
+            continue;
+        }
+        QJsonObject def = out.at(*it).toObject();
+        const QString kind = def.value(QLatin1String("kind")).toString();
+        if (kind != QLatin1String("select") && kind != QLatin1String("multi_select"))
+            continue;
+        def.insert(QStringLiteral("options"), mergeOptions(def.value(QLatin1String("options")).toArray(),
+                                                           o.value(QLatin1String("options")).toArray()));
+        out.replace(*it, def);
     }
     return out;
+}
+
+bool isStandardOption(const QString &typeId, const QString &key, const QString &optionId)
+{
+    for (const QJsonValue &pv : typeEntry(typeId).value(QLatin1String("properties")).toArray()) {
+        const QJsonObject p = pv.toObject();
+        if (p.value(QLatin1String("key")).toString() != key)
+            continue;
+        for (const QJsonValue &ov : p.value(QLatin1String("options")).toArray())
+            if (ov.toObject().value(QLatin1String("id")).toString() == optionId)
+                return true;
+        return false;
+    }
+    return false;
 }
 
 QStringList validateStandardTypes(const QJsonObject &doc)

@@ -23,8 +23,12 @@ QString standardTypeLabel(const QString &typeId, const QString &lang);
 QJsonArray standardPropertyDefs(const QString &typeId, const QString &lang);
 
 // Standard definitions first, then the `extra` ones (e.g. a synced copy of the type) whose key is
-// not a standard key (spec/types.md rule 5).
+// not a standard key; a standard select key also gets the extra options whose id is new
+// (spec/types.md rule 5).
 QJsonArray mergeStandardPropertyDefs(const QJsonArray &standard, const QJsonArray &extra);
+
+// True when `optionId` is one of the file's options for `typeId`.`key` (those cannot be removed).
+bool isStandardOption(const QString &typeId, const QString &key, const QString &optionId);
 
 // Checks spec/types.md rules 1–3 on a parsed file. Returns the problems found (empty = valid).
 QStringList validateStandardTypes(const QJsonObject &doc);

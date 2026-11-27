@@ -659,7 +659,7 @@ Item {
                                                     color: Theme.dim; font.family: Theme.body; font.pixelSize: 13
                                                 }
                                                 Text {
-                                                    visible: optChipHov.hovered
+                                                    visible: optChipHov.hovered && !optChip.modelData.standard
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "×"
                                                     color: Theme.label; font.pixelSize: 13

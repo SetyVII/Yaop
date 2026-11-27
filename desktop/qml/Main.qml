@@ -154,6 +154,17 @@ ApplicationWindow {
         Qt.callLater(() => { if (calendarLoader.item) calendarLoader.item.openDay(d) })
     }
 
+    // The Types page showing one type, where its properties and select options are edited.
+    function openTypeSettings(typeId) {
+        editorObjectId = ""
+        page = "types"
+        Qt.callLater(() => {
+            if (!typesLoader.item) return
+            typesLoader.item.creating = false
+            if (typeId) typesLoader.item.selectedTypeId = typeId
+        })
+    }
+
     // Where a place is, for the tabs.
     function placeIcon(loc) {
         if (loc.startsWith("o:")) {

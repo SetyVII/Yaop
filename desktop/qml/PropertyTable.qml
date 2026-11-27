@@ -693,6 +693,22 @@ Item {
                         color: Theme.faint
                         font.family: Theme.body; font.pixelSize: 12
                     }
+                    // Options are added in the type's settings (TypesPage), not here.
+                    Text {
+                        Layout.margins: 8
+                        text: qsTr("Edit options in Types…")
+                        color: editOptsH.hovered ? Theme.text : Theme.muted
+                        font.family: Theme.body; font.pixelSize: 12
+                        font.underline: editOptsH.hovered
+                        HoverHandler { id: editOptsH; cursorShape: Qt.PointingHandCursor }
+                        TapHandler {
+                            onTapped: {
+                                optPopup.close()
+                                const w = table.Window.window
+                                if (w && w.openTypeSettings) w.openTypeSettings(table.objectTypeId)
+                            }
+                        }
+                    }
                 }
             }
         }

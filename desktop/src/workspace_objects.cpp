@@ -11,6 +11,7 @@
 #include "remoteops.h"
 #include "bootstrapsnapshot.h"
 #include "nodeops.h"
+#include "standardtypes.h"
 #include <QSaveFile>
 #include <QRegularExpression>
 #include <QImage>
@@ -1008,7 +1009,8 @@ bool Workspace::removeOptionFromProperty(const QString &typeId, const QString &p
     const QString norm = normalizeTypeId(typeId);
     const QString cleanKey = normalizePropertyKey(propKey);
     const QString cleanOpt = optionId.trimmed();
-    if (cleanKey.isEmpty() || cleanOpt.isEmpty() || !m_types.contains(norm))
+    if (cleanKey.isEmpty() || cleanOpt.isEmpty() || !m_types.contains(norm)
+        || isStandardOption(norm, cleanKey, cleanOpt))
         return false;
     ObjectType t = m_types.value(norm);
     bool changed = false;
@@ -1196,7 +1198,13 @@ QVariantList Workspace::typeProperties(const QString &typeId) const
         m.insert("name", o.value(QLatin1String("name")).toString(key));
         m.insert("kind", o.value(QLatin1String("kind")).toString(QStringLiteral("text")));
         m.insert("system", o.value(QLatin1String("system")).toBool());
-        m.insert("options", o.value(QLatin1String("options")).toArray().toVariantList());
+        QVariantList opts;
+        for (const QJsonValue &ov : o.value(QLatin1String("options")).toArray()) {
+            QVariantMap om = ov.toObject().toVariantMap();
+            om.insert("standard", isStandardOption(t.id, key, om.value("id").toString()));
+            opts.append(om);
+        }
+        m.insert("options", opts);
         out.append(m);
     }
     return out;

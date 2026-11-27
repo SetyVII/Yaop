@@ -794,6 +794,23 @@ static void testStandardTypes()
     const QJsonArray merged = pkm::mergeStandardPropertyDefs(es, extra);
     CHECK(merged.size() == es.size() + 1 && merged.last().toObject().value("key").toString() == "my_prop",
           "synced type extends the standard definitions");
+
+    // Rule 5: a synced copy adds options to a standard select; standard ones keep the file's label.
+    const QJsonArray person = pkm::standardPropertyDefs(QStringLiteral("person"), QStringLiteral("en"));
+    const QJsonArray personExtra{ QJsonObject{ { "key", "category" }, { "kind", "select" }, { "options", QJsonArray{
+        QJsonObject{ { "id", "friend" }, { "label", "Renamed" }, { "color", "red" } },
+        QJsonObject{ { "id", "cosplayer" }, { "label", "Cosplayer" }, { "color", "pink" } } } } } };
+    QJsonArray stdCat, mergedCat;
+    for (const QJsonValue &v : person) if (v.toObject().value("key").toString() == "category") stdCat = v.toObject().value("options").toArray();
+    for (const QJsonValue &v : pkm::mergeStandardPropertyDefs(person, personExtra))
+        if (v.toObject().value("key").toString() == "category") mergedCat = v.toObject().value("options").toArray();
+    CHECK(mergedCat.size() == stdCat.size() + 1
+              && mergedCat.last().toObject().value("id").toString() == "cosplayer"
+              && mergedCat.first().toObject() == stdCat.first().toObject(),
+          "synced options extend a standard select after the standard ones");
+    CHECK(pkm::isStandardOption("person", "category", stdCat.first().toObject().value("id").toString())
+              && !pkm::isStandardOption("person", "category", "cosplayer"),
+          "standard options are known");
 }
 
 

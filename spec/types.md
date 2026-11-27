@@ -50,7 +50,10 @@ with the rules below (`tools/check.sh`).
 4. The order in the file is the display order.
 5. A synced type with the same `id` as a standard type (a user who added a property) **extends**
    it: the client shows the standard properties first, then the synced ones whose `key` is not a
-   standard key. The standard definitions themselves always come from this file.
+   standard key. The standard definitions themselves always come from this file. For a standard
+   `select` / `multi_select` key, the synced copy may add options: the standard options come
+   first (label and color from this file), then the synced ones whose `id` is not a standard id.
+   Standard options cannot be removed.
 6. Custom types carry their property definitions in the type op (`{id, key, name, kind,
    options?: [{id, label, color}]}`), with the same value rules.
 

@@ -723,7 +723,18 @@ static void testStandardTypeSeeding()
     syncedBook.name = QStringLiteral("My books");
     syncedBook.propertyDefs = QJsonArray{ QJsonObject{ { "key", "shelf" }, { "name", "Shelf" }, { "kind", "text" } } };
     types.insert(syncedBook.id, syncedBook);
+    ObjectType syncedPerson; // a user added "Cosplayer" to Person.category in Types
+    syncedPerson.id = QStringLiteral("person");
+    syncedPerson.propertyDefs = QJsonArray{ QJsonObject{ { "key", "category" }, { "kind", "select" }, { "options", QJsonArray{
+        QJsonObject{ { "id", "cosplayer" }, { "label", "Cosplayer" }, { "color", "pink" } } } } } };
+    types.insert(syncedPerson.id, syncedPerson);
     pkm::detail::seedStandardTypes(types, QStringLiteral("es"));
+    QJsonArray personCat;
+    for (const QJsonValue &v : types.value(QStringLiteral("person")).propertyDefs)
+        if (v.toObject().value("key").toString() == QLatin1String("category"))
+            personCat = v.toObject().value("options").toArray();
+    CHECK(personCat.size() == 12 && personCat.last().toObject().value("id").toString() == QLatin1String("cosplayer"),
+          "an option added to a standard select survives reload, after the standard ones");
 
     CHECK(types.contains(QStringLiteral("web")) && types.value(QStringLiteral("web")).name == QStringLiteral("Enlace web"),
           "standard web type seeded with its Spanish name");
