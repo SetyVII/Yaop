@@ -291,3 +291,37 @@ export class SyncClient {
 export function nextCursor(current: number, ops: RemoteOp[]): number {
   return ops.reduce((max, op) => (op.seq > max ? op.seq : max), current);
 }
+
+/**
+ * Exchanges the master token (the setup QR) for this device's own token
+ * (POST /v1/devices/enroll, spec/crypto.md §First device). The master token is used once and
+ * forgotten by the caller.
+ */
+export async function enrollDevice(options: {
+  baseUrl: string;
+  masterToken: string;
+  deviceId: string;
+  name: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ device_id: string; token: string }> {
+  const doFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const response = await doFetch(`${options.baseUrl.replace(/\/+$/, '')}/v1/devices/enroll`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${options.masterToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ device_id: options.deviceId, name: options.name }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+    throw new SyncError(
+      body.error?.code === 'unauthorized' ? 'unauthorized' : 'server',
+      body.error?.message ?? `enroll failed (${response.status})`,
+      response.status,
+    );
+  }
+  const payload = (await response.json()) as { device_id?: string; token?: string };
+  if (!payload.token || !payload.device_id) throw new SyncError('server', 'enroll: empty answer');
+  return { device_id: payload.device_id, token: payload.token };
+}

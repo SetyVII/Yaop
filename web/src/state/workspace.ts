@@ -1,0 +1,672 @@
+// The app's brain: objects, types, local indexes and the encrypted store.
+//
+// One place per rule: save = stamp + derive links + seal + outbox; lock = zero the keys.
+// Everything here is local-first: the network is optional and never needed to read.
+
+import { HybridLogicalClock, compareHlc, hlcNodeFor } from '../core/merge/hlc';
+import { stamp } from '../core/merge/stamp';
+import { merge } from '../core/merge/merge';
+import { deriveLinks, tagKey } from '../core/merge/blocks';
+import { changeType } from '../core/merge/merge';
+import { metaOf, readWireObject, wireObjectJson, type WireObject } from '../core/model/wireobject';
+import { normalizeBlocks } from '../core/model/doc';
+import { STANDARD_TYPES, mergeTypeDef, propertyKeys, readTypeDef, standardType, type TypeDef } from '../core/model/typedef';
+import { Json, JsonObject, canonicalJson } from '../core/model/wire';
+import { SearchIndex, type IndexedDoc } from '../core/search/fts';
+import { VaultDb, type OutboxEntry, type StoredRecord } from '../core/storage/vaultdb';
+import {
+  closeVault,
+  openRecord,
+  sealRecord,
+  vaultIdOf,
+  type RecordKind,
+  type VaultSession,
+} from '../core/vault';
+import type { RemoteOp } from '../core/sync/client';
+import type { SyncNote } from '../core/sync/engine';
+import { fromBase64 } from '../core/sync/engine';
+
+export const RETENTION_DAYS = 30;
+const DEFAULT_EPOCH = 1;
+
+export interface TagBlockHit {
+  objectId: string;
+  blockId: string;
+  text: string;
+}
+
+export interface TagEntry {
+  name: string;
+  color: string;
+  parent: string;
+  objects: Set<string>;
+  blocks: TagBlockHit[];
+}
+
+export function newId(prefix: string): string {
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  let hex = '';
+  for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
+  return `${prefix}_${hex}`;
+}
+
+export function dailyId(date: string): string {
+  return `daily-${date}`;
+}
+
+export function localDate(now: Date): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function isoNow(now = Date.now()): string {
+  return new Date(now).toISOString();
+}
+
+export interface NewObjectInput {
+  id?: string;
+  typeId: string;
+  title?: string;
+  properties?: JsonObject;
+}
+
+export class Workspace {
+  readonly search = new SearchIndex();
+  readonly objects = new Map<string, WireObject>();
+  readonly types = new Map<string, TypeDef>();
+  readonly clock: HybridLogicalClock;
+
+  private readonly listeners = new Set<() => void>();
+  private tagCache: Map<string, TagEntry> | null = null;
+  private backlinkCache: Map<string, string[]> | null = null;
+
+  /** Last seq applied from the server, persisted in meta (plain number, not content). */
+  syncCursor = 0;
+  /** Server vault fingerprint of the last handshake (detects a new/reset server). */
+  serverVault = '';
+  /** Last sync note, for the status bar. */
+  lastNote: SyncNote | null = null;
+
+  private constructor(
+    readonly session: VaultSession,
+    readonly db: VaultDb,
+    readonly deviceId: string,
+    node: string,
+    private readonly nowMs: () => number,
+  ) {
+    this.clock = new HybridLogicalClock(node, nowMs);
+  }
+
+  static async open(options: {
+    session: VaultSession;
+    db: VaultDb;
+    deviceId?: string;
+    now?: () => number;
+  }): Promise<Workspace> {
+    const { session, db } = options;
+    const now = options.now ?? (() => Date.now());
+    const deviceId = options.deviceId ?? ((await db.getMeta<string>('device_id', '')) || newId('dev'));
+    await db.setMeta('device_id', deviceId);
+    const node = await hlcNodeFor(deviceId);
+    const workspace = new Workspace(session, db, deviceId, node, now);
+
+    for (const record of await db.allRecords()) {
+      try {
+        workspace.absorb(record);
+      } catch {
+        // A record from another epoch (or tampered) is skipped: failures are values.
+      }
+    }
+    for (const object of workspace.objects.values()) workspace.clock.receive(object.hlc);
+    workspace.syncCursor = Number(await db.getMeta<number>('cursor', 0)) || 0;
+    workspace.serverVault = await db.getMeta<string>('server_vault', '');
+    workspace.reindex();
+    await workspace.applyRetention();
+    return workspace;
+  }
+
+  // ── Reactivity ────────────────────────────────────────────────────────────────
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) listener();
+  }
+
+  // ── Reads ─────────────────────────────────────────────────────────────────────
+
+  get(id: string): WireObject | undefined {
+    return this.objects.get(id);
+  }
+
+  all(): WireObject[] {
+    return [...this.objects.values()];
+  }
+
+  /** Objects of a type, trashed and templates excluded, newest first. */
+  ofType(typeId: string): WireObject[] {
+    return this.all()
+      .filter((o) => o.type_id === typeId && o.trashed_at === '' && o.properties['is_template'] !== true)
+      .sort((a, b) => compareHlc(b.hlc, a.hlc) || (a.id < b.id ? -1 : 1));
+  }
+
+  trashed(): WireObject[] {
+    return this.all()
+      .filter((o) => o.trashed_at !== '')
+      .sort((a, b) => (a.trashed_at < b.trashed_at ? 1 : -1));
+  }
+
+  pinned(): WireObject[] {
+    return this.ofTypeAll()
+      .filter((o) => o.properties['pinned'] === true)
+      .sort((a, b) => (a.title < b.title ? -1 : 1));
+  }
+
+  private ofTypeAll(): WireObject[] {
+    return this.all().filter((o) => o.trashed_at === '' && o.properties['is_template'] !== true);
+  }
+
+  /** Standard type extended by the synced definition of the same id. */
+  typeDef(id: string): TypeDef | undefined {
+    return mergeTypeDef(standardType(id), this.types.get(id));
+  }
+
+  typeLabel(id: string, lang: 'es' | 'en'): string {
+    const def = this.typeDef(id);
+    return def ? (def.labels[lang] ?? def.labels.en ?? id) : id;
+  }
+
+  /** Custom types first (the ones the user made), then the standard ones. */
+  customTypes(): TypeDef[] {
+    return [...this.types.values()]
+      .filter((def) => !standardType(def.id))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+  }
+
+  standardTypes(): TypeDef[] {
+    return STANDARD_TYPES;
+  }
+
+  /** Objects of a type including user templates, for the type page counters. */
+  countOfType(typeId: string): number {
+    let count = 0;
+    for (const object of this.objects.values()) {
+      if (object.type_id === typeId && object.trashed_at === '') count += 1;
+    }
+    return count;
+  }
+
+  backlinks(id: string): string[] {
+    if (!this.backlinkCache) {
+      const map = new Map<string, string[]>();
+      for (const object of this.ofTypeAll()) {
+        for (const target of object.links) {
+          if (target === object.id) continue;
+          const list = map.get(target);
+          if (list) list.push(object.id);
+          else map.set(target, [object.id]);
+        }
+      }
+      for (const list of map.values()) list.sort();
+      this.backlinkCache = map;
+    }
+    return this.backlinkCache.get(id) ?? [];
+  }
+
+  /** Objects, block tags and colours of every `#tag` in the vault. */
+  tagIndex(): Map<string, TagEntry> {
+    if (this.tagCache) return this.tagCache;
+    const map = new Map<string, TagEntry>();
+    const entry = (name: string): TagEntry => {
+      const key = name.replace(/^#/, '').trim();
+      let found = map.get(key);
+      if (!found) {
+        found = { name: key, color: 'gray', parent: '', objects: new Set(), blocks: [] };
+        map.set(key, found);
+      }
+      return found;
+    };
+    for (const object of this.ofTypeAll()) {
+      const tags = Array.isArray(object.properties['tags']) ? object.properties['tags'] : [];
+      for (const tag of tags) {
+        if (typeof tag === 'string' && tag.trim() !== '') entry(tag).objects.add(object.id);
+      }
+      const blocks = Array.isArray(object.properties['blocks'])
+        ? (object.properties['blocks'] as JsonObject[])
+        : [];
+      for (const block of blocks) {
+        const runs = Array.isArray(block['runs']) ? (block['runs'] as JsonObject[]) : [];
+        for (const run of runs) {
+          const name = typeof run['tag_name'] === 'string' ? run['tag_name'] : '';
+          if (name === '') continue;
+          const hit = entry(name);
+          hit.objects.add(object.id);
+          hit.blocks.push({
+            objectId: object.id,
+            blockId: String(block['id'] ?? ''),
+            text: typeof run['text'] === 'string' ? run['text'] : `#${name}`,
+          });
+        }
+      }
+    }
+    // Tag objects carry their colour and parent.
+    for (const object of this.objects.values()) {
+      if (object.type_id !== 'tag') continue;
+      const found = map.get(object.title.replace(/^#/, ''));
+      if (!found) continue;
+      const color = object.properties['color'];
+      const parent = object.properties['parent'];
+      if (typeof color === 'string') found.color = color;
+      if (typeof parent === 'string') found.parent = parent;
+    }
+    this.tagCache = map;
+    return map;
+  }
+
+  // ── Writes ────────────────────────────────────────────────────────────────────
+
+  /** Creates the object in memory and saves it (stamped, sealed, queued). */
+  async create(input: NewObjectInput): Promise<WireObject> {
+    const now = this.nowMs();
+    const id = input.id ?? newId(input.typeId);
+    const properties: JsonObject = {
+      blocks: [paragraph()],
+      ...(input.properties ?? {}),
+    };
+    const object = readWireObject({
+      id,
+      type_id: input.typeId,
+      title: input.title ?? '',
+      properties,
+      created_at: isoNow(now),
+      updated_at: isoNow(now),
+      schema_version: 1,
+    });
+    await this.save(object, { queue: true });
+    return this.objects.get(id)!;
+  }
+
+  /** Ensures today's (or any day's) daily note exists without losing an edited one. */
+  async ensureDaily(date: string): Promise<WireObject> {
+    const existing = this.objects.get(dailyId(date));
+    if (existing) {
+      if (existing.trashed_at !== '') {
+        existing.trashed_at = '';
+        await this.save(existing, { queue: true });
+      }
+      return this.objects.get(dailyId(date))!;
+    }
+    return this.create({
+      id: dailyId(date),
+      typeId: 'journal',
+      title: date,
+      properties: { date },
+    });
+  }
+
+  async patch(id: string, mutate: (object: WireObject) => void): Promise<WireObject | undefined> {
+    const current = this.objects.get(id);
+    if (!current) return undefined;
+    const draft = readWireObject(wireObjectJson(current));
+    mutate(draft);
+    return this.save(draft, { queue: true });
+  }
+
+  async save(next: WireObject, options: { queue?: boolean } = {}): Promise<WireObject> {
+    const previous = this.objects.get(next.id) ?? null;
+    const nowStamp = this.clock.next();
+    const meta = stamp(
+      previous,
+      next,
+      previous ? metaOf(previous) : { hlc: '', field_hlc: {}, block_hlc: {}, deleted_blocks: {}, block_anchor: {} },
+      nowStamp,
+    );
+    const changed = canonicalJson(meta as unknown as Json) !== canonicalJson((previous ? metaOf(previous) : null) as unknown as Json);
+    const saved: WireObject = {
+      ...next,
+      hlc: changed || !previous ? nowStamp : (previous?.hlc ?? nowStamp),
+      field_hlc: meta.field_hlc,
+      block_hlc: meta.block_hlc,
+      deleted_blocks: meta.deleted_blocks,
+      block_anchor: meta.block_anchor,
+      updated_at: changed || !previous ? isoNow(this.nowMs()) : next.updated_at,
+    };
+    const rawBlocks = saved.properties['blocks'];
+    saved.properties = {
+      ...saved.properties,
+      blocks: normalizeBlocks(Array.isArray(rawBlocks) ? rawBlocks : []),
+    };
+    saved.links = deriveLinks(saved);
+    this.objects.set(saved.id, saved);
+    this.markDirty();
+
+    const record = await sealRecord(this.session, 'obj', saved.id, wireObjectJson(saved));
+    await this.db.putRecord(toStored(record));
+    if (options.queue !== false) await this.enqueue('obj', saved.id, record.wireId, record.blob);
+    this.indexObject(saved);
+    this.emit();
+    return saved;
+  }
+
+  async trash(id: string): Promise<void> {
+    await this.patch(id, (object) => {
+      object.trashed_at = isoNow(this.nowMs());
+    });
+  }
+
+  async restore(id: string): Promise<void> {
+    await this.patch(id, (object) => {
+      object.trashed_at = '';
+    });
+  }
+
+  async purge(id: string): Promise<void> {
+    const record = await sealRecord(this.session, 'obj', id, {});
+    await this.db.deleteRecord(record.wireId);
+    await this.db.dequeue([record.wireId]);
+    this.objects.delete(id);
+    this.search.remove(id);
+    this.markDirty();
+    this.emit();
+  }
+
+  async addTag(id: string, name: string): Promise<void> {
+    const clean = name.replace(/^#/, '').trim();
+    if (clean === '') return;
+    await this.patch(id, (object) => {
+      const tags = Array.isArray(object.properties['tags'])
+        ? (object.properties['tags'] as Json[]).filter((tag): tag is string => typeof tag === 'string')
+        : [];
+      if (!tags.some((tag) => tagKey(tag) === tagKey(clean))) tags.push(clean);
+      object.properties = { ...object.properties, tags };
+    });
+    await this.ensureTagObject(clean);
+  }
+
+  async removeTag(id: string, name: string): Promise<void> {
+    await this.patch(id, (object) => {
+      const tags = Array.isArray(object.properties['tags'])
+        ? (object.properties['tags'] as Json[]).filter((tag): tag is string => typeof tag === 'string')
+        : [];
+      object.properties = { ...object.properties, tags: tags.filter((tag) => tagKey(tag) !== tagKey(name)) };
+    });
+  }
+
+  private async ensureTagObject(name: string): Promise<void> {
+    const id = tagKey(name);
+    if (this.objects.has(id)) return;
+    await this.create({ id, typeId: 'tag', title: name });
+  }
+
+  async setTagMeta(name: string, patch: { color?: string; parent?: string }): Promise<void> {
+    const id = tagKey(name);
+    if (!this.objects.has(id)) await this.create({ id, typeId: 'tag', title: name });
+    await this.patch(id, (object) => {
+      if (patch.color !== undefined) object.properties = { ...object.properties, color: patch.color };
+      if (patch.parent !== undefined) object.properties = { ...object.properties, parent: patch.parent };
+    });
+  }
+
+  /** Renames a tag everywhere it appears (title, object tags, run tags). */
+  async renameTag(from: string, to: string): Promise<void> {
+    const clean = to.replace(/^#/, '').trim();
+    const fromKey = tagKey(from);
+    const toKey = tagKey(clean);
+    for (const object of this.all()) {
+      let touched = false;
+      const tags = Array.isArray(object.properties['tags'])
+        ? (object.properties['tags'] as Json[]).filter((tag): tag is string => typeof tag === 'string')
+        : [];
+      const nextTags = tags.filter((tag) => tagKey(tag) !== fromKey);
+      if (nextTags.length !== tags.length) {
+        if (!nextTags.some((tag) => tagKey(tag) === toKey)) nextTags.push(clean);
+        touched = true;
+      }
+      const blocks = Array.isArray(object.properties['blocks'])
+        ? (object.properties['blocks'] as JsonObject[])
+        : [];
+      const nextBlocks = blocks.map((block) => {
+        const runs = Array.isArray(block['runs']) ? (block['runs'] as JsonObject[]) : [];
+        const nextRuns = runs.map((run) => {
+          if (typeof run['tag_name'] !== 'string' || tagKey(run['tag_name']) !== fromKey) return run;
+          touched = true;
+          return { ...run, text: `#${clean}`, tag_name: clean, tag_id: toKey };
+        });
+        return nextRuns === runs ? block : { ...block, runs: nextRuns };
+      });
+      if (object.type_id === 'tag' && tagKey(object.title) === fromKey) touched = true;
+      if (!touched) continue;
+      const draft = readWireObject(wireObjectJson(object));
+      draft.properties = { ...draft.properties, tags: nextTags, blocks: nextBlocks };
+      if (draft.type_id === 'tag') {
+        // A tag object is one per name: re-key it instead of renaming in place.
+        const moved = readWireObject({ ...wireObjectJson(draft), id: toKey, title: clean });
+        await this.save(moved, { queue: true });
+        await this.purge(fromKey);
+        continue;
+      }
+      await this.save(draft, { queue: true });
+    }
+    this.markDirty();
+    this.emit();
+  }
+
+  async saveType(def: TypeDef): Promise<void> {
+    this.types.set(def.id, def);
+    const record = await sealRecord(this.session, 'type', def.id, def as unknown as Json);
+    await this.db.putRecord(toStored(record));
+    await this.enqueue('type', def.id, record.wireId, record.blob);
+    this.emit();
+  }
+
+  async changeObjectType(id: string, to: string): Promise<void> {
+    const object = this.objects.get(id);
+    if (!object) return;
+    const result = changeType(object.type_id, object.properties, to, propertyKeys(this.typeDef(to)));
+    if (result.error) return;
+    const draft = readWireObject({ ...wireObjectJson(object), type_id: result.typeId });
+    draft.id = id;
+    await this.save(draft, { queue: true });
+  }
+
+  // ── Sync plumbing (state/sync.ts drives the loop) ─────────────────────────────
+
+  async enqueue(kind: RecordKind, realId: string, wireIdValue: string, blob: Uint8Array): Promise<void> {
+    const entry: OutboxEntry = {
+      wireId: wireIdValue,
+      kind,
+      keyEpoch: this.session.epoch,
+      blob,
+      updatedAt: this.nowMs(),
+      opId: randomHex(16),
+      deviceId: this.deviceId,
+      queuedAt: this.nowMs(),
+    };
+    await this.db.enqueue(entry);
+  }
+
+  async outboxCount(): Promise<number> {
+    return (await this.db.outbox()).length;
+  }
+
+  async getMeta<T extends string | number | boolean | null>(key: string, fallback: T): Promise<T> {
+    return this.db.getMeta(key, fallback);
+  }
+
+  async setMeta(key: string, value: string | number | boolean | null): Promise<void> {
+    await this.db.setMeta(key, value);
+  }
+
+  /** Applies one remote op: decrypt, merge, store without re-stamping (spec/merge.md). */
+  async applyRemote(op: RemoteOp): Promise<'applied' | 'skipped'> {
+    if (op.key_epoch !== this.session.epoch) return 'skipped';
+    if (op.kind === 'obj' || op.kind === 'asset_meta') {
+      const payload = openRecord<Json>(this.session, 'obj', op.wire_id, fromBase64(op.blob));
+      const remote = readWireObject(payload);
+      if (remote.id === '') return 'skipped';
+      this.clock.receive(remote.hlc);
+      const local = this.objects.get(remote.id);
+      const merged = local ? merge(local, remote) : remote;
+      this.objects.set(merged.id, merged);
+      this.markDirty();
+      this.indexObject(merged);
+      const record = await sealRecord(this.session, 'obj', merged.id, wireObjectJson(merged));
+      await this.db.putRecord(toStored(record));
+      this.emit();
+      return 'applied';
+    }
+    if (op.kind === 'type') {
+      const payload = openRecord<unknown>(this.session, 'type', op.wire_id, fromBase64(op.blob));
+      const def = readTypeDef(payload);
+      if (!def) return 'skipped';
+      this.types.set(def.id, def);
+      const record = await sealRecord(this.session, 'type', def.id, def as unknown as Json);
+      await this.db.putRecord(toStored(record));
+      this.emit();
+      return 'applied';
+    }
+    return 'skipped';
+  }
+
+  private absorb(record: StoredRecord): void {
+    if (record.kind === 'obj' || record.kind === 'asset_meta') {
+      const payload = openRecord<Json>(this.session, 'obj', record.wireId, record.blob);
+      const object = readWireObject(payload);
+      if (object.id !== '') this.objects.set(object.id, object);
+      return;
+    }
+    if (record.kind === 'type') {
+      const payload = openRecord<unknown>(this.session, 'type', record.wireId, record.blob);
+      const def = readTypeDef(payload);
+      if (def) this.types.set(def.id, def);
+    }
+  }
+
+  /** Drops objects whose 30 days are up (product §3.4); they emit no op. */
+  async applyRetention(): Promise<void> {
+    const cutoff = this.nowMs() - RETENTION_DAYS * 24 * 60 * 60 * 1000;
+    for (const object of [...this.objects.values()]) {
+      if (object.trashed_at === '') continue;
+      const when = Date.parse(object.trashed_at);
+      if (!Number.isFinite(when) || when > cutoff) continue;
+      const record = await sealRecord(this.session, 'obj', object.id, {});
+      await this.db.deleteRecord(record.wireId);
+      this.objects.delete(object.id);
+      this.search.remove(object.id);
+    }
+    this.markDirty();
+  }
+
+  reindex(): void {
+    this.search.build(
+      [...this.objects.values()]
+        .filter((object) => !(object.type_id === 'tag' && object.title === ''))
+        .map(indexedDoc),
+    );
+  }
+
+  private markDirty(): void {
+    this.tagCache = null;
+    this.backlinkCache = null;
+  }
+
+  /** One object into the in-memory index (per save; a rebuild is O(vault)). */
+  private indexObject(object: WireObject): void {
+    if (object.type_id === 'tag' && object.title === '') {
+      this.search.remove(object.id);
+      return;
+    }
+    this.search.upsert(indexedDoc(object));
+  }
+
+  /** Records a sync note for the status bar (never throws, never blocks a round). */
+  note(note: SyncNote): void {
+    this.lastNote = note;
+    this.emit();
+  }
+
+  /** Inserts a bootstrap state as-is: full state, no merge, no outbox op. */
+  adopt(object: WireObject): void {
+    this.objects.set(object.id, object);
+    this.markDirty();
+    this.indexObject(object);
+    this.clock.receive(object.hlc);
+  }
+
+  /** Writes every object currently in memory to the encrypted store (after a bootstrap). */
+  async persistAll(): Promise<void> {
+    const records: StoredRecord[] = [];
+    for (const object of this.objects.values()) {
+      const sealed = await sealRecord(this.session, 'obj', object.id, wireObjectJson(object));
+      records.push(toStored(sealed));
+    }
+    await this.db.putRecords(records);
+    this.emit();
+  }
+
+  vaultFingerprint(): string {
+    return vaultIdOf(this.session);
+  }
+
+  /** Zeroes the VK and closes the store: locking or closing the tab calls this. */
+  lock(): void {
+    closeVault(this.session);
+    this.db.close();
+    this.objects.clear();
+    this.types.clear();
+    this.search.clear();
+    this.listeners.clear();
+  }
+}
+
+function toStored(record: { kind: RecordKind; wireId: string; keyEpoch: number; blob: Uint8Array; realId?: string }): StoredRecord {
+  return {
+    wireId: record.wireId,
+    kind: record.kind,
+    keyEpoch: record.keyEpoch,
+    blob: record.blob,
+    updatedAt: Date.now(),
+  };
+}
+
+function randomHex(bytes: number): string {
+  const buffer = new Uint8Array(bytes);
+  globalThis.crypto.getRandomValues(buffer);
+  let hex = '';
+  for (const byte of buffer) hex += byte.toString(16).padStart(2, '0');
+  return hex;
+}
+
+export function paragraph(): JsonObject {
+  return { id: newId('b'), type: 'paragraph', text: '', runs: [] };
+}
+
+function indexedDoc(object: WireObject): IndexedDoc {
+  const blocks = Array.isArray(object.properties['blocks'])
+    ? (object.properties['blocks'] as JsonObject[])
+    : [];
+  return {
+    id: object.id,
+    title: object.title,
+    typeId: object.type_id,
+    tags: Array.isArray(object.properties['tags'])
+      ? (object.properties['tags'] as Json[]).filter((tag): tag is string => typeof tag === 'string')
+      : [],
+    blocks: blocks.map((block) => ({
+      id: String(block['id'] ?? ''),
+      text: typeof block['text'] === 'string' ? block['text'] : textOfRuns(block),
+    })),
+    hidden: object.trashed_at !== '' || object.properties['is_template'] === true,
+  };
+}
+
+function textOfRuns(block: JsonObject): string {
+  const runs = Array.isArray(block['runs']) ? (block['runs'] as JsonObject[]) : [];
+  return runs.map((run) => (typeof run['text'] === 'string' ? run['text'] : '')).join('');
+}
