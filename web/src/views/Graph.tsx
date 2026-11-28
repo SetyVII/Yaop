@@ -496,27 +496,43 @@ const NODE_PALETTE: Record<string, string> = {
 
 function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edges: GEdge[] } {
   const alive = objects
-    .filter((object) => object.trashed_at === '' && object.properties['is_template'] !== true)
+    .filter(
+      (object) =>
+        object.trashed_at === '' &&
+        object.properties['is_template'] !== true &&
+        object.type_id !== 'tag',
+    )
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .slice(0, limit);
 
   const index = new Map(alive.map((object, position) => [object.id, position]));
-  const nodes: GNode[] = alive.map((object) => {
-    const angle = hash01(object.id) * Math.PI * 2;
-    const radius = 0.12 + hash01(`${object.id}:r`) * 0.3;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const nodes: GNode[] = alive.map((object, i) => {
+    const r = 0.08 + 0.38 * Math.sqrt((i + 1) / Math.max(1, alive.length));
+    const angle = i * goldenAngle;
     return {
       id: object.id,
       title: object.title,
       typeId: object.type_id,
-      x: 0.5 + Math.cos(angle) * radius,
-      y: 0.5 + Math.sin(angle) * radius,
+      x: 0.5 + Math.cos(angle) * r,
+      y: 0.5 + Math.sin(angle) * r,
     };
   });
 
+  const skipProp = new Set(['blocks', 'tags', 'cover', 'pinned', 'is_template', 'icon', 'aliases', 'view', 'view_columns', 'query']);
   const edges: GEdge[] = [];
   const seen = new Set<string>();
   alive.forEach((object, position) => {
     const targets = new Set<string>([...object.links, ...object.property_links]);
+    for (const [k, v] of Object.entries(object.properties)) {
+      if (skipProp.has(k)) continue;
+      if (typeof v === 'string' && index.has(v)) targets.add(v);
+      else if (Array.isArray(v)) {
+        for (const item of v) {
+          if (typeof item === 'string' && index.has(item)) targets.add(item);
+        }
+      }
+    }
     for (const target of targets) {
       const b = index.get(target);
       if (b === undefined || b === position) continue;
@@ -528,46 +544,74 @@ function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edg
   });
 
   const count = nodes.length;
-  const iterations = count > 120 ? 50 : 80;
+  if (count <= 1) {
+    if (count === 1) {
+      nodes[0]!.x = 0.5;
+      nodes[0]!.y = 0.5;
+    }
+    return { nodes, edges };
+  }
+
+  // Fruchterman-Reingold with temperature cooling and displacement clamp so no node can explode.
+  const k = Math.sqrt(0.64 / count);
+  const iterations = count > 140 ? 60 : 90;
+  const dispX = new Float64Array(count);
+  const dispY = new Float64Array(count);
+
   for (let step = 0; step < iterations; step += 1) {
+    dispX.fill(0);
+    dispY.fill(0);
+    const temp = 0.07 * (1 - step / (iterations + 1));
+
     for (let i = 0; i < count; i += 1) {
       const a = nodes[i]!;
       for (let j = i + 1; j < count; j += 1) {
         const b = nodes[j]!;
         let dx = b.x - a.x;
         let dy = b.y - a.y;
-        let distance = Math.sqrt(dx * dx + dy * dy);
-        if (distance < 1e-4) {
-          dx = 0.0001 + i * 1e-6;
-          dy = 0.0001 + j * 1e-6;
-          distance = Math.sqrt(dx * dx + dy * dy);
+        let dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 0.015) {
+          const a0 = ((i * 7 + j * 13) % 360) * (Math.PI / 180);
+          dx = Math.cos(a0) * 0.015;
+          dy = Math.sin(a0) * 0.015;
+          dist = 0.015;
         }
-        const force = 0.00035 / (distance * distance);
-        const fx = (dx / distance) * force;
-        const fy = (dy / distance) * force;
-        a.x -= fx;
-        a.y -= fy;
-        b.x += fx;
-        b.y += fy;
+        const rep = (k * k) / dist;
+        const fx = (dx / dist) * rep;
+        const fy = (dy / dist) * rep;
+        dispX[i]! -= fx;
+        dispY[i]! -= fy;
+        dispX[j]! += fx;
+        dispY[j]! += fy;
       }
     }
+
     for (const edge of edges) {
       const a = nodes[edge.a]!;
       const b = nodes[edge.b]!;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const distance = Math.sqrt(dx * dx + dy * dy) || 1e-4;
-      const force = (distance - 0.16) * 0.03;
-      const fx = (dx / distance) * force;
-      const fy = (dy / distance) * force;
-      a.x += fx;
-      a.y += fy;
-      b.x -= fx;
-      b.y -= fy;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.015;
+      const attr = (dist * dist) / (k * 1.4);
+      const fx = (dx / dist) * attr;
+      const fy = (dy / dist) * attr;
+      dispX[edge.a]! += fx;
+      dispY[edge.a]! += fy;
+      dispX[edge.b]! -= fx;
+      dispY[edge.b]! -= fy;
     }
-    for (const node of nodes) {
-      node.x += (0.5 - node.x) * 0.008;
-      node.y += (0.5 - node.y) * 0.008;
+
+    for (let i = 0; i < count; i += 1) {
+      const node = nodes[i]!;
+      // Gentle gravity toward center keeps disconnected components nicely framed.
+      const gx = (0.5 - node.x) * 0.06;
+      const gy = (0.5 - node.y) * 0.06;
+      const dx = dispX[i]! + gx;
+      const dy = dispY[i]! + gy;
+      const mag = Math.sqrt(dx * dx + dy * dy) || 1;
+      const limited = Math.min(mag, temp);
+      node.x += (dx / mag) * limited;
+      node.y += (dy / mag) * limited;
     }
   }
 
@@ -581,26 +625,14 @@ function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edg
     minY = Math.min(minY, node.y);
     maxY = Math.max(maxY, node.y);
   }
-  const spanX = maxX - minX || 1;
-  const spanY = maxY - minY || 1;
+  const span = Math.max(maxX - minX, maxY - minY, 1e-4);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
   for (const node of nodes) {
-    node.x = 0.06 + ((node.x - minX) / spanX) * 0.88;
-    node.y = 0.06 + ((node.y - minY) / spanY) * 0.88;
-  }
-  if (nodes.length === 1) {
-    nodes[0]!.x = 0.5;
-    nodes[0]!.y = 0.5;
+    node.x = 0.5 + ((node.x - cx) / span) * 0.86;
+    node.y = 0.5 + ((node.y - cy) / span) * 0.86;
   }
 
   return { nodes, edges };
-}
-
-function hash01(text: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) / 4294967295;
 }
 

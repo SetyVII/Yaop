@@ -227,18 +227,43 @@ export class Workspace {
   backlinks(id: string): string[] {
     if (!this.backlinkCache) {
       const map = new Map<string, string[]>();
-      for (const object of this.ofTypeAll()) {
-        for (const target of object.links) {
-          if (target === object.id) continue;
-          const list = map.get(target);
-          if (list) list.push(object.id);
-          else map.set(target, [object.id]);
+      const addEdge = (fromId: string, targetId: string) => {
+        if (targetId === '' || targetId === fromId) return;
+        const list = map.get(targetId);
+        if (list) {
+          if (!list.includes(fromId)) list.push(fromId);
+        } else {
+          map.set(targetId, [fromId]);
         }
+      };
+      for (const object of this.ofTypeAll()) {
+        for (const target of object.links) addEdge(object.id, target);
+        for (const target of object.property_links) addEdge(object.id, target);
+        for (const target of this.derivePropertyLinks(object)) addEdge(object.id, target);
       }
       for (const list of map.values()) list.sort();
       this.backlinkCache = map;
     }
     return this.backlinkCache.get(id) ?? [];
+  }
+
+  /** Object IDs referenced inside `properties` (e.g. Book.author, Book.recommended_by, or any object property). */
+  derivePropertyLinks(object: WireObject): string[] {
+    const out = new Set<string>();
+    const skip = new Set(['blocks', 'tags', 'cover', 'pinned', 'is_template', 'icon', 'aliases', 'view', 'view_columns', 'query']);
+    const check = (val: unknown) => {
+      if (typeof val === 'string' && val !== '' && val !== object.id && this.objects.has(val)) {
+        out.add(val);
+      }
+    };
+    for (const [k, v] of Object.entries(object.properties)) {
+      if (skip.has(k)) continue;
+      if (typeof v === 'string') check(v);
+      else if (Array.isArray(v)) {
+        for (const item of v) check(item);
+      }
+    }
+    return [...out].sort();
   }
 
   /**
@@ -385,13 +410,15 @@ export class Workspace {
       blocks: normalizeBlocks(Array.isArray(rawBlocks) ? rawBlocks : []),
     };
     saved.links = deriveLinks(saved);
+    saved.property_links = this.derivePropertyLinks(saved);
     this.objects.set(saved.id, saved);
     // Avoid rebuilding vault-wide backlink/tag caches on ordinary text edits.
     if (
       !previous ||
       previous.trashed_at !== saved.trashed_at ||
       previous.properties['is_template'] !== saved.properties['is_template'] ||
-      !sameStringArray(previous.links, saved.links)
+      !sameStringArray(previous.links, saved.links) ||
+      !sameStringArray(previous.property_links, saved.property_links)
     ) {
       this.backlinkCache = null;
     }
