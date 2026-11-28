@@ -234,23 +234,22 @@
   color: var(--ink-muted);
 }
 
-/* Tinted rounded square per type (sidebar, menus). */
+/* Tinted rounded square per type (sidebar, menus, tabs, lists). */
 .type-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   flex: 0 0 auto;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--chip) 18%, transparent);
+  background: color-mix(in srgb, var(--chip) 15%, transparent);
+  color: var(--chip);
   --chip: #64748b;
 }
-.type-chip > span {
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-  background: var(--chip);
+.type-chip > .icon {
+  display: block;
+  vertical-align: 0;
 }
 .type-chip-journal { --chip: #0284c7; }
 .type-chip-project { --chip: #ea580c; }
@@ -956,16 +955,6 @@
   height: 30px;
   border-radius: 8px;
   color: var(--ink-body);
-}
-.type-chip {
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
-}
-.type-chip > span {
-  width: 7px;
-  height: 7px;
-  border-radius: 2.5px;
 }
 
 .nav-heading {

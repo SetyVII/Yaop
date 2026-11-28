@@ -3,8 +3,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/app';
-import { Kbd, Orb, type OrbKind } from '../components/Primitives';
-import { Icon, type IconName } from '../components/Icon';
+import { Kbd } from '../components/Primitives';
+import { Icon, TypeChip, type IconName } from '../components/Icon';
 import './palette.css';
 
 type Result =
@@ -300,25 +300,9 @@ function ResultIcon({ result }: { result: Result }) {
   if (result.kind === 'command') return <span className="palette-icon"><Icon name={result.icon} size={14} /></span>;
   if (result.kind === 'create') return <span className="palette-icon is-solid"><Icon name="plus" size={14} /></span>;
   const typeId = result.kind === 'block' ? 'note' : result.typeId;
-  const orb: OrbKind =
-    typeId === 'journal'
-      ? 'journal'
-      : typeId === 'book'
-        ? 'book'
-        : typeId === 'web'
-          ? 'web'
-          : typeId === 'person'
-            ? 'person'
-            : typeId === 'project' || typeId === 'task'
-              ? 'project'
-              : typeId === 'image'
-                ? 'image'
-                : typeId === 'audio'
-                ? 'audio'
-                : 'note';
   return (
     <span className="palette-orb">
-      <Orb kind={orb} size={14} />
+      <TypeChip typeId={typeId} size={18} />
     </span>
   );
 }

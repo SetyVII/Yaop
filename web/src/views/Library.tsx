@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, Orb, Popover, Segmented, SplitButton, Waveform, type OrbKind } from '../components/Primitives';
 import { AssetImage } from '../components/AssetImage';
-import { Icon } from '../components/Icon';
+import { Icon, TypeChip, typeIconName, typeTone } from '../components/Icon';
 import { assetIdOfObject } from '../state/assets';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type PropertyOption, type TypeDef } from '../core/model/typedef';
 import { formatDay } from '../i18n';
@@ -89,8 +89,8 @@ export function Library({ typeId }: { typeId?: string }) {
   return (
     <div className="page">
       <header className="page-head">
-        <span className={`type-orb type-chip-${pinned ? 'tag' : orbOf(typeId)}`}>
-          {pinned ? <Icon name="pinned" size={20} /> : <Orb kind={orbOf(typeId)} size={22} />}
+        <span className={`type-orb type-chip-${pinned ? 'tag' : typeTone(typeId)}`}>
+          <Icon name={pinned ? 'pinned' : typeIconName(typeId)} size={22} />
         </span>
         <div className="titles">
           <h1>{heading}</h1>
@@ -122,7 +122,7 @@ export function Library({ typeId }: { typeId?: string }) {
                         void createObject(item.id);
                       }}
                     >
-                      <Orb kind={orbOf(item.id)} size={14} />
+                      <TypeChip typeId={item.id} size={18} />
                       {typeLabel(item, lang)}
                     </button>
                   ))}
@@ -254,7 +254,7 @@ function Overview() {
             onClick={() => setFilter(def.id)}
             label={typeLabel(def, lang)}
             count={counts.get(def.id) ?? 0}
-            icon={<Orb kind={orbOf(def.id)} size={8} />}
+            icon={<Icon name={typeIconName(def.id)} size={12} />}
           />
         ))}
       </div>
@@ -507,7 +507,7 @@ function ObjectRow({ object }: { object: WireObject }) {
   const { t, lang } = app;
   return (
     <button type="button" className="list-row" onClick={() => app.openObject(object.id)}>
-      <Orb kind={orbOf(object.type_id)} size={18} />
+      <TypeChip typeId={object.type_id} size={20} />
       <span className="list-title">{object.title || t.editor.untitled}</span>
       <span className="list-snippet">{blockPreview(object)}</span>
       <span className="list-meta mono">{dateLabel(object.updated_at, lang)}</span>
@@ -540,7 +540,7 @@ function ObjectTable({ objects, def }: { objects: WireObject[]; def?: TypeDef })
             <tr key={object.id}>
               <td>
                 <button type="button" className="cell-title" onClick={() => app.openObject(object.id)}>
-                  <Orb kind={orbOf(object.type_id)} size={14} />
+                  <TypeChip typeId={object.type_id} size={18} />
                   {object.title || t.editor.untitled}
                 </button>
               </td>

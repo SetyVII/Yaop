@@ -192,8 +192,8 @@ export function CalendarView() {
   return (
     <div className="page cal-page" ref={surface} tabIndex={0} onKeyDown={onKeyDown}>
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="journal" size={40} />
+        <span className="type-orb type-chip-journal">
+          <Icon name="calendar" size={20} />
         </span>
         <div className="titles">
           <h1>{t.calendar.title}</h1>

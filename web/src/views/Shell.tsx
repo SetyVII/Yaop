@@ -4,8 +4,8 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useApp, type Tab, type TabKind } from '../state/app';
-import { IconButton, Kbd, Orb, SplitButton, type OrbKind } from '../components/Primitives';
-import { Icon, YaopMark, type IconName } from '../components/Icon';
+import { IconButton, Kbd, Orb, SplitButton } from '../components/Primitives';
+import { Icon, TypeChip, YaopMark, type IconName } from '../components/Icon';
 import { Editor } from './Editor';
 import { Today } from './Today';
 
@@ -22,23 +22,6 @@ const GraphView = lazy(() => import('./Graph').then((m) => ({ default: m.GraphVi
 const TrashView = lazy(() => import('./Trash').then((m) => ({ default: m.TrashView })));
 const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 import { Popover } from '../components/Primitives';
-
-const ORB_OF: Record<string, OrbKind> = {
-  note: 'note',
-  journal: 'journal',
-  project: 'project',
-  book: 'book',
-  web: 'web',
-  person: 'person',
-  task: 'project',
-  habit: 'journal',
-  audio: 'audio',
-  image: 'image',
-  pdf: 'pdf',
-  set: 'set',
-  tag: 'tag',
-  canvas: 'canvas',
-};
 
 const NAV = [
   { kind: 'today', key: 'home', icon: 'today', hint: 'D' },
@@ -223,7 +206,7 @@ export function Shell() {
                   {active.kind === 'object' && active.target === object.id ? (
                     <span className="nav-active" aria-hidden="true" />
                   ) : null}
-                  <Orb kind={ORB_OF[object.type_id] ?? 'note'} size={10} />
+                  <TypeChip typeId={object.type_id} size={16} />
                   <span className="nav-label">{object.title || t.editor.untitled}</span>
                 </button>
               ))
@@ -241,7 +224,7 @@ export function Shell() {
                 onClick={() => app.openView('library', id)}
               >
                 {isView('library', id) ? <span className="nav-active" aria-hidden="true" /> : null}
-                <TypeChip kind={ORB_OF[id] ?? 'note'} />
+                <TypeChip typeId={id} size={20} />
                 <span className="nav-label">{label}</span>
                 <span className="count">{stats.counts.get(id) ?? 0}</span>
               </button>
@@ -420,7 +403,7 @@ export function Shell() {
                 void createObject(id);
               }}
             >
-              <TypeChip kind={ORB_OF[id] ?? 'note'} />
+              <TypeChip typeId={id} size={20} />
               {label}
             </button>
           ))}
@@ -441,22 +424,13 @@ function PaneLoading() {
   );
 }
 
-/** Sidebar type marker: a tinted rounded square holding the type's colour (design rows 9–12). */
-function TypeChip({ kind }: { kind: OrbKind }) {
-  return (
-    <span className={`type-chip type-chip-${kind}`} aria-hidden="true">
-      <span />
-    </span>
-  );
-}
-
 function TabIcon({ tab, ws }: { tab: Tab; ws: ReturnType<typeof useApp>['ws'] }) {
   if (tab.kind === 'object' && tab.target) {
     const object = ws?.get(tab.target);
-    return <Orb kind={ORB_OF[object?.type_id ?? 'note'] ?? 'note'} size={10} />;
+    return <TypeChip typeId={object?.type_id} size={16} />;
   }
   if (tab.kind === 'library' && tab.target && tab.target !== 'pinned') {
-    return <Orb kind={ORB_OF[tab.target] ?? 'note'} size={10} />;
+    return <TypeChip typeId={tab.target} size={16} />;
   }
   return <Icon name={VIEW_ICON[tab.kind] ?? 'note'} size={14} className="tab-icon" />;
 }

@@ -250,3 +250,73 @@ export function YaopMark({ size = 28 }: { size?: number }) {
     </svg>
   );
 }
+
+const TYPE_ICON: Record<string, IconName> = {
+  note: 'note',
+  journal: 'journal',
+  project: 'project',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  task: 'task',
+  habit: 'habit',
+  image: 'image',
+  audio: 'audio',
+  pdf: 'pdf',
+  file: 'file',
+  set: 'set',
+  collection: 'set',
+  tag: 'tag',
+  canvas: 'canvas',
+  whiteboard: 'canvas',
+};
+
+const TYPE_TONE: Record<string, string> = {
+  note: 'note',
+  journal: 'journal',
+  project: 'project',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  task: 'task',
+  habit: 'habit',
+  image: 'image',
+  audio: 'audio',
+  pdf: 'pdf',
+  file: 'pdf',
+  set: 'set',
+  collection: 'set',
+  tag: 'tag',
+  canvas: 'canvas',
+  whiteboard: 'canvas',
+};
+
+export function typeIconName(typeId: string | undefined): IconName {
+  return (typeId && TYPE_ICON[typeId]) || 'note';
+}
+
+export function typeTone(typeId: string | undefined): string {
+  return (typeId && TYPE_TONE[typeId]) || 'note';
+}
+
+/** ElevenLabs-style tinted squircle holding the object type's SVG icon. */
+export function TypeChip({
+  typeId,
+  size = 20,
+}: {
+  typeId: string | undefined;
+  size?: number;
+}) {
+  const tone = typeTone(typeId);
+  const iconSize = Math.max(10, Math.round(size * 0.6));
+  const radius = Math.max(4, Math.round(size * 0.3));
+  return (
+    <span
+      className={`type-chip type-chip-${tone}`}
+      style={{ width: size, height: size, borderRadius: radius }}
+      aria-hidden="true"
+    >
+      <Icon name={typeIconName(typeId)} size={iconSize} stroke={2} />
+    </span>
+  );
+}

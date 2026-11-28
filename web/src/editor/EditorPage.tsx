@@ -24,7 +24,7 @@ import { asString, type Json, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { Orb, type OrbKind } from '../components/Primitives';
 import { AssetImage } from '../components/AssetImage';
-import { Icon } from '../components/Icon';
+import { Icon, TypeChip } from '../components/Icon';
 import { formatDay, isoWeek } from '../i18n';
 import { localDate, newId } from '../state/workspace';
 import { assetIdOfObject, uploadImageAsset } from '../state/assets';
@@ -865,7 +865,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
           <div className="editor-doc">
             <header className="editor-head">
               <div className="editor-type">
-                <Orb kind={ORB_OF[object.type_id] ?? 'note'} size={10} />
+                <TypeChip typeId={object.type_id} size={18} />
                 {journalDay ? (
                   <span className="editor-kicker">
                     {isToday ? <span>{t.actions.today}</span> : null}

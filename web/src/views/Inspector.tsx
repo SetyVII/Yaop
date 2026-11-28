@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { useApp, useWorkspace, type Tab } from '../state/app';
 import { Orb, Segmented, type OrbKind } from '../components/Primitives';
 import { formatDay } from '../i18n';
-import { Icon } from '../components/Icon';
+import { Icon, TypeChip } from '../components/Icon';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type TypeDef } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -876,9 +876,7 @@ function ExplorePanel() {
             {recent.map((object) => (
               <li key={object.id}>
                 <button type="button" className="insp-recent-item" onClick={() => app.openObject(object.id)}>
-                  <span className={`type-chip type-chip-${ORB_KIND[object.type_id] ?? 'note'}`} aria-hidden="true">
-                    <span />
-                  </span>
+                  <TypeChip typeId={object.type_id} size={20} />
                   <span>{object.title || t.editor.untitled}</span>
                   <span className="mono">{ws.typeLabel(object.type_id, lang)}</span>
                 </button>

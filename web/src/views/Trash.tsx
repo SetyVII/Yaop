@@ -3,11 +3,11 @@
 
 import { useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Modal, Orb, Pill } from '../components/Primitives';
+import { Empty, Modal, Pill } from '../components/Primitives';
 import { RETENTION_DAYS } from '../state/workspace';
 import { formatDay } from '../i18n';
 import type { WireObject } from '../core/model/wireobject';
-import { Icon } from '../components/Icon';
+import { Icon, TypeChip } from '../components/Icon';
 import './views.css';
 
 export function TrashView() {
@@ -38,7 +38,7 @@ export function TrashView() {
               const days = daysLeft(object);
               return (
                 <li key={object.id} className="trash-row">
-                  <Orb kind="note" size={18} />
+                  <TypeChip typeId={object.type_id} size={20} />
                   <div className="trash-main">
                     <span className="trash-title">{object.title || t.editor.untitled}</span>
                     <span className="card-meta">

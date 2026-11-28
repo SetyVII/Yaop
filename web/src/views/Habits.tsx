@@ -4,8 +4,8 @@
 
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, IconButton, Orb, Pill } from '../components/Primitives';
-import { Icon } from '../components/Icon';
+import { Empty, IconButton, Pill } from '../components/Primitives';
+import { Icon, TypeChip } from '../components/Icon';
 import { localDate } from '../state/workspace';
 import { goalOf, isMet, kindOf, streakOf } from '../state/habits';
 import type { Json } from '../core/model/wire';
@@ -61,8 +61,8 @@ export function HabitsView() {
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="habit" size={40} />
+        <span className="type-orb type-chip-habit">
+          <Icon name="habit" size={20} />
         </span>
         <div className="titles">
           <h1>{t.habits.title}</h1>
@@ -134,7 +134,7 @@ export function HabitsView() {
                 <div className="habit-row" role="row" key={habit.id}>
                   <span className="habit-name-cell" role="cell">
                     <button type="button" className="habit-name" onClick={() => app.openObject(habit.id)}>
-                      <Orb kind="habit" size={16} />
+                      <TypeChip typeId="habit" size={18} />
                       <span>{habit.title || t.editor.untitled}</span>
                     </button>
                     <span className="habit-sub">
