@@ -1,0 +1,17 @@
+{
+  "name": "YAOP",
+  "short_name": "yaop",
+  "description": "Local-first, end-to-end encrypted personal knowledge vault",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0c0a09",
+  "icons": [
+    {
+      "src": "/yaop-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

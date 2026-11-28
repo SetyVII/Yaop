@@ -16,8 +16,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useApp } from '../state/app';
-import { IconButton, Orb, Pill, Segmented } from '../components/Primitives';
-import { Icon } from '../components/Icon';
+import { IconButton, Pill, Segmented } from '../components/Primitives';
+import { Icon, YaopMark } from '../components/Icon';
 import { closeVault, newVaultKey, openVault, vaultFromPhrase, vaultIdOf, vaultPhrase } from '../core/vault';
 import { VaultDb } from '../core/storage/vaultdb';
 import { MIN_PASSWORD_LENGTH } from '../core/storage/keystore';
@@ -289,7 +289,7 @@ export function Onboarding() {
     <div className="onboard">
       <div className="onboard-top">
         <button type="button" className="onboard-brand" onClick={goHome}>
-          <Orb kind="journal" size={22} />
+          <YaopMark size={22} />
           <span>{t.app.name}</span>
         </button>
         <span className="spacer" />
@@ -316,7 +316,9 @@ export function Onboarding() {
       <main className="onboard-main">
         {step === 'home' ? (
           <section className="onboard-hero anim-fade-up">
-            <Orb kind="journal" size={54} />
+            <span className="lock-mark">
+              <YaopMark size={56} />
+            </span>
             <h1>{t.onboarding.title}</h1>
             <p className="onboard-lead">{t.app.tagline}</p>
             <p className="onboard-sub">{t.onboarding.subtitle}</p>
