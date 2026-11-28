@@ -79,5 +79,15 @@
   "notifSavedImage": { "message": "WebP image saved to YAOP" },
   "notifSavedNote": { "message": "Note saved to YAOP" },
   "notifQueued": { "message": "YAOP Desktop is closed — capture queued" },
-  "notifNeedToken": { "message": "Configure your YAOP token in extension settings first" }
+  "notifNeedToken": { "message": "Configure your YAOP token in extension settings first" },
+  "statusConnectedWeb": { "message": "Connected (Web)" },
+  "statusSignIn": { "message": "Sign in required" },
+  "loginTitle": { "message": "Sign in to YAOP" },
+  "loginHint": { "message": "No active YAOP session detected. Sign in with your username and password." },
+  "labelUsername": { "message": "Username" },
+  "labelPassword": { "message": "Password" },
+  "btnSignIn": { "message": "Sign in" },
+  "loginOk": { "message": "Signed in to YAOP" },
+  "loginInvalid": { "message": "Incorrect username or password." },
+  "loginNeedTab": { "message": "Open YAOP Web in a tab or configure Desktop in Settings." }
 }

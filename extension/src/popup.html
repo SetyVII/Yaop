@@ -45,6 +45,29 @@
     <!-- Banner for feedback -->
     <div id="toast" class="toast hidden" role="status"></div>
 
+    <!-- Sign-in card when no active YAOP Web session or Desktop connection is detected -->
+    <form id="login-box" class="login-box hidden">
+      <div class="login-head">
+        <strong data-i18n="loginTitle">Sign in to YAOP</strong>
+        <span id="login-hint" class="login-hint" data-i18n="loginHint">
+          No active YAOP session detected. Sign in with your username and password.
+        </span>
+      </div>
+      <div class="field">
+        <label for="ext-username" data-i18n="labelUsername">Username</label>
+        <input id="ext-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="ext-password" data-i18n="labelPassword">Password</label>
+        <input id="ext-password" type="password" autocomplete="current-password">
+      </div>
+      <div id="login-error" class="login-error hidden" role="alert"></div>
+      <div class="login-actions">
+        <button id="btn-ext-login" class="btn-primary" type="submit" data-i18n="btnSignIn">Sign in</button>
+        <button id="btn-ext-settings" class="btn-secondary" type="button" data-i18n="btnSettings">Settings</button>
+      </div>
+    </form>
+
     <!-- Panel 1: Web link -->
     <section id="panel-weblink" class="panel">
       <div id="unsupported-banner" class="banner banner-warn hidden" data-i18n="unsupportedPage">

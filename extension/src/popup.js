@@ -14,6 +14,7 @@ import {
 } from "./config.js";
 import { extractPageData } from "./extractor.js";
 import { t, translateDom } from "./i18n.js";
+import { detectBrowserWebSession, loginInWebTab } from "./session.js";
 import { fetchAndConvertToWebP, formatBytes } from "./webp.js";
 
 const FALLBACK_CATEGORIES = [
@@ -37,6 +38,7 @@ const state = {
   tab: null,
   page: null,
   connected: false,
+  webSession: null,     // { connected, source, username, tabId, origin, lockedTabId }
   existing: false,
   coverWebP: null,      // { base64, dataUrl, width, height, originalBytes, webpBytes }
   coverUrl: "",
@@ -394,14 +396,24 @@ async function init() {
 
   await refreshQueueView();
 
-  // Check local YAOP Desktop connection + load live tags/categories + lookup URL
-  if (!state.cfg.token) {
-    setStatus("err", t("statusNoToken", "Configure token in Settings"));
-  } else {
+  // 1. Check for an active YAOP Web session in browser cookies / open tabs first.
+  const webSession = await detectBrowserWebSession(state.cfg.webUrl);
+  state.webSession = webSession;
+
+  if (webSession.connected) {
+    state.connected = true;
+    const label = webSession.username
+      ? `${t("statusConnectedWeb", "Connected (Web)")} · @${webSession.username}`
+      : t("statusConnectedWeb", "Connected (Web)");
+    setStatus("ok", label);
+    $("login-box").classList.add("hidden");
+  } else if (state.cfg.token) {
+    // 2. Check local YAOP Desktop connection + load live tags/categories + lookup URL
     const ping = await pingDesktop(state.cfg);
     if (ping.reachable && ping.authenticated) {
       state.connected = true;
       setStatus("ok", t("statusConnected", "Connected"));
+      $("login-box").classList.add("hidden");
 
       // Drain any queued captures silently now that desktop is online
       flushQueue().then((r) => {
@@ -431,16 +443,58 @@ async function init() {
       }
     } else if (ping.reachable && !ping.authenticated) {
       setStatus("err", t("statusAuthError", "Invalid token · check Settings"));
+      $("login-box").classList.remove("hidden");
     } else {
       setStatus("warn", t("statusOffline", "Desktop offline · will queue"));
     }
+  } else {
+    // Neither YAOP Web session nor Desktop token: show inline username + password sign-in.
+    setStatus("warn", t("statusSignIn", "Sign in required"));
+    $("login-box").classList.remove("hidden");
   }
+
+  // Inline sign-in handler for YAOP Web tab (when locked or not signed in)
+  $("btn-ext-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+  $("login-box").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const user = $("ext-username").value.trim();
+    const pass = $("ext-password").value;
+    const errEl = $("login-error");
+    errEl.classList.add("hidden");
+    if (!user || !pass) return;
+
+    const btn = $("btn-ext-login");
+    btn.disabled = true;
+    try {
+      const current = await detectBrowserWebSession(state.cfg.webUrl);
+      const targetTab = current.lockedTabId ?? current.tabId;
+      if (typeof targetTab === "number") {
+        const res = await loginInWebTab(targetTab, user, pass);
+        if (res.ok) {
+          state.webSession = { ...current, connected: true, source: "web", username: res.username, tabId: targetTab };
+          state.connected = true;
+          setStatus("ok", `${t("statusConnectedWeb", "Connected (Web)")} · @${res.username}`);
+          $("login-box").classList.add("hidden");
+          $("ext-password").value = "";
+          showToast(t("loginOk", "Signed in to YAOP"), "ok");
+          return;
+        }
+        errEl.textContent = t("loginInvalid", "Incorrect username or password.");
+        errEl.classList.remove("hidden");
+      } else {
+        errEl.textContent = t("loginNeedTab", "Open YAOP Web in a tab or configure Desktop in Settings.");
+        errEl.classList.remove("hidden");
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // Save WebLink handler
   $("btn-save-weblink").addEventListener("click", async () => {
     if (!state.page || !isCapturableUrl(state.page.url)) return;
-    if (!state.cfg.token) {
-      chrome.runtime.openOptionsPage();
+    if (!state.cfg.token && !(state.webSession && state.webSession.connected)) {
+      $("login-box").classList.remove("hidden");
       return;
     }
     const btn = $("btn-save-weblink");
@@ -484,8 +538,8 @@ async function init() {
 
   // Save Note handler
   $("btn-save-note").addEventListener("click", async () => {
-    if (!state.cfg.token) {
-      chrome.runtime.openOptionsPage();
+    if (!state.cfg.token && !(state.webSession && state.webSession.connected)) {
+      $("login-box").classList.remove("hidden");
       return;
     }
     const title = $("note-title").value.trim();

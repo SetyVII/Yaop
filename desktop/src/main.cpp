@@ -249,8 +249,11 @@ int main(int argc, char *argv[])
     qmlRegisterType<pkm::AudioPlayback>("YAOP.Core", 1, 0, "AudioPlayback");
     qmlRegisterType<pkm::AudioRecorder>("YAOP.Core", 1, 0, "AudioRecorder");
 
-    // Local lock : PIN gate in front of the UI; headless modes never lock.
+    // Local lock : username + password (or legacy PIN) gate in front of the UI; headless modes never lock.
     pkm::AppLock appLock;
+    appLock.setVaultKeyVerifier([&workspace](const QByteArray &vk) {
+        return !vk.isEmpty() && vk == workspace.vaultKeyBytes();
+    });
     app.installEventFilter(&appLock);
     pkm::KeyInput keyInput(parser.isSet(QStringLiteral("keylog")));
     app.installEventFilter(&keyInput);

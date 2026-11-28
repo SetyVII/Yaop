@@ -1,6 +1,7 @@
 // Local HTTP client for YAOP Desktop's CaptureBridge (127.0.0.1:<port>).
 
 import { enqueueCapture, getQueue, loadConfig, setQueue } from "./config.js";
+import { deliverToWebTab, detectBrowserWebSession } from "./session.js";
 
 export function baseUrlFor(cfg) {
   return `http://127.0.0.1:${cfg.port}`;
@@ -75,21 +76,33 @@ export async function sendCapture(cfg, kind, payload) {
   return requestJson(cfg, "POST", endpointForKind(kind), payload, timeout);
 }
 
-// Delivers immediately if YAOP Desktop is reachable; queues locally when closed (product §22.5).
+// Delivers immediately if YAOP Desktop or an active YAOP Web session is reachable; queues locally when closed (product §22.5).
 export async function deliverOrQueue(kind, payload, label = "") {
   const cfg = await loadConfig();
+  if (cfg.token) {
+    const res = await sendCapture(cfg, kind, payload);
+    if (res.reachable && res.authenticated && !res.error) {
+      return { ok: true, queued: false, error: null, data: res.data };
+    }
+    if (res.reachable && !res.authenticated) {
+      return { ok: false, queued: false, error: res.error || "unauthorized", data: res.data };
+    }
+  }
+
+  // Fallback / browser-only mode: deliver directly to an active signed-in YAOP Web tab if present.
+  const webSession = await detectBrowserWebSession(cfg.webUrl);
+  if (webSession.connected && typeof webSession.tabId === "number") {
+    const webRes = await deliverToWebTab(webSession.tabId, kind, payload);
+    if (webRes.ok) {
+      return { ok: true, queued: false, error: null, data: { id: webRes.objectId, via: "web" } };
+    }
+  }
+
   if (!cfg.token) {
     return { ok: false, queued: false, error: "no_token", data: null };
   }
-  const res = await sendCapture(cfg, kind, payload);
-  if (res.reachable && res.authenticated && !res.error) {
-    return { ok: true, queued: false, error: null, data: res.data };
-  }
-  if (!res.reachable) {
-    await enqueueCapture(kind, payload, label);
-    return { ok: true, queued: true, error: null, data: null };
-  }
-  return { ok: false, queued: false, error: res.error || "failed", data: res.data };
+  await enqueueCapture(kind, payload, label);
+  return { ok: true, queued: true, error: null, data: null };
 }
 
 export async function flushQueue() {

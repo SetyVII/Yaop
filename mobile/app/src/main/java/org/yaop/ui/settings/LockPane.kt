@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import org.yaop.ui.theme.AppLabelStyle
@@ -22,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import org.yaop.YaopApp
@@ -34,12 +38,56 @@ import org.yaop.ui.lock.canAuthenticate
 fun LockPane() {
     val context = LocalContext.current
     val lock = (context.applicationContext as YaopApp).appLock
-    val canLock = (context as? FragmentActivity)?.let(::canAuthenticate) ?: false
+    val canLock = ((context as? FragmentActivity)?.let(::canAuthenticate) ?: false) || lock.hasCredentials
     var enabled by remember { mutableStateOf(lock.enabled) }
     var minutes by remember { mutableStateOf(lock.timeoutMinutes) }
     var secure by remember { mutableStateOf(lock.secureScreen) }
+    var username by remember { mutableStateOf(lock.username) }
+    var newPassword by remember { mutableStateOf("") }
+    var credStatusRes by remember { mutableStateOf<Int?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.lock_credentials_section).uppercase(), style = AppLabelStyle, color = AppColors.TextTertiary)
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it; credStatusRes = null },
+            label = { Text(stringResource(R.string.lock_username_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = newPassword,
+            onValueChange = { newPassword = it; credStatusRes = null },
+            label = { Text(stringResource(R.string.lock_new_password_label)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (lock.setCredentials(username, newPassword)) {
+                    newPassword = ""
+                    enabled = true
+                    credStatusRes = R.string.lock_credentials_saved
+                } else {
+                    credStatusRes = R.string.lock_credentials_error
+                }
+            }) {
+                Text(stringResource(R.string.lock_credentials_save))
+            }
+            if (lock.hasCredentials) {
+                TextButton(onClick = {
+                    lock.clearCredentials()
+                    username = ""
+                    newPassword = ""
+                    credStatusRes = null
+                }) {
+                    Text(stringResource(R.string.lock_credentials_clear))
+                }
+            }
+        }
+        credStatusRes?.let { res -> Text(stringResource(res), color = AppColors.TextSecondary) }
+
         if (!canLock) Text(stringResource(R.string.lock_unavailable))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {

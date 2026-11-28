@@ -496,10 +496,116 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Non-secret session cookie so the YAOP browser extension can detect an active web session.
+  useEffect(() => {
+    try {
+      if (status === 'ready' && username !== '') {
+        document.cookie = `yaop_web_session=${encodeURIComponent(username)}; path=/; SameSite=Lax`;
+      } else {
+        document.cookie = 'yaop_web_session=; path=/; Max-Age=0; SameSite=Lax';
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [status, username]);
+
+  // Extension bridge (same-window postMessage injected by the browser extension).
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window) return;
+      const msg = event.data as Record<string, unknown> | null;
+      if (!msg || typeof msg !== 'object') return;
+      const replyId = typeof msg['id'] === 'string' ? msg['id'] : '';
+
+      if (msg['type'] === 'yaop-ext-ping') {
+        window.postMessage(
+          {
+            type: 'yaop-ext-pong',
+            id: replyId,
+            signedIn: status === 'ready' && ws !== null,
+            locked: status === 'locked',
+            username,
+          },
+          '*',
+        );
+        return;
+      }
+
+      if (msg['type'] === 'yaop-ext-login') {
+        const u = typeof msg['username'] === 'string' ? msg['username'] : '';
+        const p = typeof msg['password'] === 'string' ? msg['password'] : '';
+        void login(u, p)
+          .then(() => {
+            window.postMessage({ type: 'yaop-ext-login-result', id: replyId, ok: true, username: u.trim() }, '*');
+          })
+          .catch(() => {
+            window.postMessage({ type: 'yaop-ext-login-result', id: replyId, ok: false, error: 'invalid_credentials' }, '*');
+          });
+        return;
+      }
+
+      if (msg['type'] === 'yaop-ext-capture') {
+        if (!ws || status !== 'ready') {
+          window.postMessage({ type: 'yaop-ext-capture-result', id: replyId, ok: false, error: 'locked' }, '*');
+          return;
+        }
+        const kind = msg['kind'] === 'note' ? 'note' : 'web';
+        const payload = (msg['payload'] as Record<string, unknown> | undefined) ?? {};
+        const title = typeof payload['title'] === 'string' ? payload['title'] : '';
+        const url = typeof payload['url'] === 'string' ? payload['url'] : typeof payload['source_url'] === 'string' ? payload['source_url'] : '';
+        const text =
+          typeof payload['text'] === 'string'
+            ? payload['text']
+            : typeof payload['note'] === 'string'
+              ? payload['note']
+              : typeof payload['highlight'] === 'string'
+                ? payload['highlight']
+                : typeof payload['description'] === 'string'
+                  ? payload['description']
+                  : '';
+        const tags = Array.isArray(payload['tags']) ? payload['tags'].filter((v): v is string => typeof v === 'string') : [];
+        void (async () => {
+          const created = await ws.create({
+            typeId: kind,
+            title: title || url,
+            properties: {
+              ...(url ? { url } : {}),
+              ...(tags.length > 0 ? { tags } : {}),
+              ...(kind === 'web' ? { reviewed: Boolean(payload['reviewed']) } : {}),
+              ...(text && kind === 'web' ? { description: text } : {}),
+              ...(text
+                ? {
+                    blocks: [
+                      {
+                        id: crypto.randomUUID(),
+                        type: 'paragraph',
+                        indent: 0,
+                        runs: [{ kind: 'text', text, marks: [] }],
+                      },
+                    ],
+                  }
+                : {}),
+            },
+          });
+          window.postMessage({ type: 'yaop-ext-capture-result', id: replyId, ok: true, objectId: created.id }, '*');
+        })().catch(() => {
+          window.postMessage({ type: 'yaop-ext-capture-result', id: replyId, ok: false, error: 'save_failed' }, '*');
+        });
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [status, ws, username, login]);
+
   // Warn before closing the tab: the VK dies with the document (product §18).
   useEffect(() => {
     if (status !== 'ready') return;
     const onUnload = () => {
+      try {
+        document.cookie = 'yaop_web_session=; path=/; Max-Age=0; SameSite=Lax';
+      } catch {
+        /* ignore */
+      }
       ws?.lock();
     };
     window.addEventListener('pagehide', onUnload);

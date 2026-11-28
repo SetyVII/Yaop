@@ -29,6 +29,8 @@
   },
   "permissions": [
     "activeTab",
+    "tabs",
+    "cookies",
     "scripting",
     "contextMenus",
     "storage",

@@ -79,5 +79,15 @@
   "notifSavedImage": { "message": "Imagen WebP guardada en YAOP" },
   "notifSavedNote": { "message": "Nota guardada en YAOP" },
   "notifQueued": { "message": "YAOP Desktop cerrado — captura encolada" },
-  "notifNeedToken": { "message": "Configura primero tu token de YAOP en los ajustes de la extensión" }
+  "notifNeedToken": { "message": "Configura primero tu token de YAOP en los ajustes de la extensión" },
+  "statusConnectedWeb": { "message": "Conectado (Web)" },
+  "statusSignIn": { "message": "Inicia sesión" },
+  "loginTitle": { "message": "Iniciar sesión en YAOP" },
+  "loginHint": { "message": "No hay sesión activa de YAOP. Inicia sesión con tu usuario y contraseña." },
+  "labelUsername": { "message": "Usuario" },
+  "labelPassword": { "message": "Contraseña" },
+  "btnSignIn": { "message": "Iniciar sesión" },
+  "loginOk": { "message": "Sesión iniciada en YAOP" },
+  "loginInvalid": { "message": "Usuario o contraseña incorrectos." },
+  "loginNeedTab": { "message": "Abre YAOP Web en una pestaña o configura Desktop en Ajustes." }
 }

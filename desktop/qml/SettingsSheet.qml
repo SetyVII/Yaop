@@ -482,9 +482,9 @@ Popup {
             wrapMode: Text.WordWrap
         }
 
-        // ---- local lock (spec §15.5): PIN at start and after N idle minutes
+        // ---- local lock (spec §15.5): username + password at start and after N idle minutes
         Text {
-            text: Theme.caps(qsTr("LOCK"))
+            text: Theme.caps(qsTr("SIGN IN & LOCK"))
             color: Theme.ice
             font.family: Theme.mono
             font.pixelSize: 11
@@ -493,25 +493,26 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
-            OnbField { id: pinCurrent; visible: appLock.hasPin; Layout.fillWidth: true; label: Theme.caps(qsTr("CURRENT PIN")) }
-            OnbField { id: pinNew; Layout.fillWidth: true; label: appLock.hasPin ? Theme.caps(qsTr("NEW PIN (4+)")) : Theme.caps(qsTr("SET A PIN (4+)")) }
+            OnbField { id: lockUser; Layout.fillWidth: true; text: appLock.username; label: Theme.caps(qsTr("USERNAME")) }
+            OnbField { id: pinCurrent; visible: appLock.hasPin; Layout.fillWidth: true; label: Theme.caps(qsTr("CURRENT PASSWORD")) }
+            OnbField { id: pinNew; Layout.fillWidth: true; label: appLock.hasPin ? Theme.caps(qsTr("NEW PASSWORD (6+)")) : Theme.caps(qsTr("SET PASSWORD (6+)")) }
         }
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
             Button {
-                text: appLock.hasPin ? Theme.caps(qsTr("CHANGE PIN")) : Theme.caps(qsTr("ENABLE LOCK"))
-                onClicked: pinMsg.text = appLock.setPin(pinNew.text, pinCurrent.text)
-                                         ? qsTr("PIN saved.") : qsTr("Could not save: check the current PIN and use 4+ characters.")
+                text: appLock.hasPin ? Theme.caps(qsTr("UPDATE LOGIN")) : Theme.caps(qsTr("ENABLE LOGIN"))
+                onClicked: pinMsg.text = appLock.setCredentials(lockUser.text, pinNew.text, pinCurrent.text)
+                                         ? qsTr("Username and password saved.") : qsTr("Check username, current password and use 6+ characters.")
             }
             Button {
                 visible: appLock.hasPin
                 text: Theme.caps(qsTr("REMOVE"))
-                onClicked: pinMsg.text = appLock.clearPin(pinCurrent.text) ? qsTr("Lock removed.") : qsTr("Wrong current PIN.")
+                onClicked: pinMsg.text = appLock.clearPin(pinCurrent.text) ? qsTr("Login lock removed.") : qsTr("Wrong current password.")
             }
             Button {
                 visible: appLock.hasPin
-                text: Theme.caps(qsTr("LOCK NOW"))
+                text: Theme.caps(qsTr("SIGN OUT"))
                 onClicked: { settingsSheet.close(); appLock.lockNow() }
             }
         }

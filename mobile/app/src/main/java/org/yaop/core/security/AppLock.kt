@@ -5,6 +5,8 @@ import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.yaop.core.crypto.vault.Bip39
+import java.security.MessageDigest
 
 /**
  * Local app lock (spec §15.5, plan app lock). The unlock method is the device's own biometric or
@@ -62,10 +64,65 @@ class AppLock(context: Context) {
         _locked.value = false
     }
 
+    var username: String
+        get() = prefs.getString(KEY_USERNAME, "")?.trim().orEmpty()
+        private set(v) = prefs.edit().putString(KEY_USERNAME, v.trim()).apply()
+
+    val hasCredentials: Boolean
+        get() = username.isNotEmpty() && !prefs.getString(KEY_PASSWORD_HASH, null).isNullOrEmpty()
+
+    fun setCredentials(user: String, password: String): Boolean {
+        val cleanUser = user.trim()
+        if (cleanUser.isEmpty() || password.length < PasswordHash.MIN_PASSWORD_LENGTH) return false
+        val encoded = PasswordHash.hash(password)
+        prefs.edit()
+            .putString(KEY_USERNAME, cleanUser)
+            .putString(KEY_PASSWORD_HASH, encoded)
+            .putBoolean(KEY_ENABLED, true)
+            .apply()
+        return true
+    }
+
+    fun clearCredentials() {
+        prefs.edit()
+            .remove(KEY_USERNAME)
+            .remove(KEY_PASSWORD_HASH)
+            .apply()
+    }
+
+    fun unlockWithCredentials(user: String, password: String): Boolean {
+        val storedUser = username
+        val storedHash = prefs.getString(KEY_PASSWORD_HASH, null).orEmpty()
+        if (storedUser.isEmpty() || storedHash.isEmpty()) return false
+        if (PasswordHash.normalizeUsername(user) != PasswordHash.normalizeUsername(storedUser)) return false
+        if (!PasswordHash.verify(password, storedHash)) return false
+        unlock()
+        return true
+    }
+
+    fun recoverWithPhrase(
+        phrase: String,
+        expectedVaultKey: ByteArray,
+        newUsername: String,
+        newPassword: String,
+        bip39: Bip39,
+    ): Boolean {
+        val cleanUser = newUsername.trim()
+        if (cleanUser.isEmpty() || newPassword.length < PasswordHash.MIN_PASSWORD_LENGTH) return false
+        val normalized = phrase.trim().lowercase().replace(Regex("\\s+"), " ")
+        val derived = runCatching { bip39.mnemonicToEntropy(normalized) }.getOrNull() ?: return false
+        if (!MessageDigest.isEqual(derived, expectedVaultKey)) return false
+        if (!setCredentials(cleanUser, newPassword)) return false
+        unlock()
+        return true
+    }
+
     private companion object {
         const val PREFS = "yaop_app_lock"
         const val KEY_ENABLED = "enabled"
         const val KEY_TIMEOUT_MIN = "timeout_min"
         const val KEY_SECURE = "secure_screen"
+        const val KEY_USERNAME = "username"
+        const val KEY_PASSWORD_HASH = "password_hash"
     }
 }

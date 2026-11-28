@@ -3,6 +3,7 @@
 export const DEFAULT_CONFIG = Object.freeze({
   port: 47192,
   token: "",
+  webUrl: "",
   coverQuality: 90,     // WebP quality for web link covers (product §8.1: original resolution, WebP q90)
   imageQuality: 82,     // WebP quality for standalone saved images
   imageMaxWidth: 1920,  // Max side in px for standalone saved images
@@ -24,6 +25,7 @@ export function sanitizeConfig(raw = {}) {
   return {
     port: clampInt(raw.port, 1024, 65535, DEFAULT_CONFIG.port),
     token: typeof raw.token === "string" ? raw.token.trim() : "",
+    webUrl: typeof raw.webUrl === "string" ? raw.webUrl.trim() : "",
     coverQuality: clampInt(raw.coverQuality, 40, 95, DEFAULT_CONFIG.coverQuality),
     imageQuality: clampInt(raw.imageQuality, 40, 98, DEFAULT_CONFIG.imageQuality),
     imageMaxWidth: clampInt(raw.imageMaxWidth, 480, 4096, DEFAULT_CONFIG.imageMaxWidth),

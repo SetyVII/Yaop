@@ -10,6 +10,7 @@
 #include "onboarding.h"
 #include "editormodel.h"
 #include "applock.h"
+#include "bip39.h"
 #include "keymap.h"
 #include "keynav.h"
 #include "outbox.h"
@@ -33,6 +34,7 @@
 #include <QJsonArray>
 #include <QDir>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -530,6 +532,43 @@ static void testAppLock()
     CHECK(AppLock::idleExpired(5 * 60000, 5) && !AppLock::idleExpired(5 * 60000 - 1, 5),
           "lock: idle limit is inclusive of the configured minutes");
     CHECK(!AppLock::idleExpired(1 << 30, 0), "lock: timeout 0 never auto-locks");
+
+    // Username + password + 24-word phrase recovery round-trip (preserving prior QSettings).
+    QSettings s;
+    const QVariant prevPin = s.value(QStringLiteral("lock/pin"));
+    const QVariant prevUser = s.value(QStringLiteral("lock/username"));
+    s.remove(QStringLiteral("lock/pin"));
+    s.remove(QStringLiteral("lock/username"));
+
+    const QByteArray vk(32, '\x42');
+    const auto codec = bip39::Codec::make(bip39::embeddedWordlist());
+    CHECK(codec.has_value(), "lock: bip39 wordlist loads");
+    const QString phrase = codec->entropyToMnemonic(vk);
+    AppLock lock;
+    lock.setVaultKeyVerifier([&vk](const QByteArray &candidate) { return candidate == vk; });
+    CHECK(lock.setCredentials(QStringLiteral("sety"), QStringLiteral("secret-123")),
+          "lock: setCredentials stores username and password");
+    CHECK(lock.username() == QLatin1String("sety"), "lock: username property returns saved user");
+    lock.lockNow();
+    CHECK(lock.locked(), "lock: lockNow locks the UI");
+    CHECK(!lock.unlockWithCredentials(QStringLiteral("other"), QStringLiteral("secret-123")),
+          "lock: wrong username is rejected");
+    CHECK(!lock.unlockWithCredentials(QStringLiteral("sety"), QStringLiteral("wrong-pass")),
+          "lock: wrong password is rejected");
+    CHECK(lock.unlockWithCredentials(QStringLiteral("SETY"), QStringLiteral("secret-123")),
+          "lock: case-insensitive username + right password unlocks");
+    lock.lockNow();
+    CHECK(!lock.recoverWithPhrase(QStringLiteral("not a valid phrase"), QStringLiteral("sety"), QStringLiteral("newpass-99")),
+          "lock: invalid 24-word phrase is rejected");
+    CHECK(lock.recoverWithPhrase(phrase, QStringLiteral("sety2"), QStringLiteral("newpass-99")),
+          "lock: valid 24-word phrase resets password and unlocks");
+    CHECK(!lock.locked() && lock.username() == QLatin1String("sety2"),
+          "lock: recovery updates username and unlocks");
+
+    if (prevPin.isValid()) s.setValue(QStringLiteral("lock/pin"), prevPin);
+    else s.remove(QStringLiteral("lock/pin"));
+    if (prevUser.isValid()) s.setValue(QStringLiteral("lock/username"), prevUser);
+    else s.remove(QStringLiteral("lock/username"));
 }
 
 static void testMultiBlockClipboard()
