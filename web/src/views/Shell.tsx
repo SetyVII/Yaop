@@ -20,6 +20,7 @@ const TagsView = lazy(() => import('./Tags').then((m) => ({ default: m.TagsView 
 const TagPage = lazy(() => import('./TagPage').then((m) => ({ default: m.TagPage })));
 const GraphView = lazy(() => import('./Graph').then((m) => ({ default: m.GraphView })));
 const TrashView = lazy(() => import('./Trash').then((m) => ({ default: m.TrashView })));
+const TypesView = lazy(() => import('./Types').then((m) => ({ default: m.TypesView })));
 const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 import { Popover } from '../components/Primitives';
 
@@ -43,6 +44,7 @@ const VIEW_ICON: Partial<Record<TabKind, IconName>> = {
   graph: 'graph',
   trash: 'trash',
   library: 'library',
+  types: 'settings',
 };
 
 export function Shell() {
@@ -211,6 +213,15 @@ export function Shell() {
 
             <div className="nav-heading">
               <span className="label">{t.nav.types}</span>
+              <button
+                type="button"
+                className="nav-heading-action"
+                aria-label={t.typesPage.newType}
+                title={t.typesPage.newType}
+                onClick={() => app.openView('types')}
+              >
+                <Icon name="plus" size={13} />
+              </button>
             </div>
             {allTypesList(ws, app.lang).map(({ id, label }) => (
               <button
@@ -277,10 +288,10 @@ export function Shell() {
                 <Icon name="sidebar" />
               </IconButton>
             )}
-            <IconButton label={t.nav.back} onClick={() => undefined} disabled>
+            <IconButton label={t.nav.back} onClick={app.goBack} disabled={!app.canGoBack}>
               <Icon name="back" />
             </IconButton>
-            <IconButton label={t.nav.forward} onClick={() => undefined} disabled>
+            <IconButton label={t.nav.forward} onClick={app.goForward} disabled={!app.canGoForward}>
               <Icon name="forward" />
             </IconButton>
           </div>
@@ -365,6 +376,12 @@ export function Shell() {
           </div>
           {split ? (
             <div className="pane pane-split">
+              <div className="pane-split-bar">
+                <span className="pane-split-title">{tabTitle(split, app)}</span>
+                <IconButton label={t.actions.close} onClick={() => app.setSplitTab(null)}>
+                  <Icon name="close" size={13} />
+                </IconButton>
+              </div>
               <div className="pane-view" key={split.id}>
                 <Suspense fallback={<PaneLoading />}>{renderTab(split)}</Suspense>
               </div>
@@ -454,6 +471,7 @@ function tabTitle(tab: Tab, app: ReturnType<typeof useApp>): string {
     graph: t.nav.graph,
     trash: t.nav.trash,
     library: t.nav.libraryAll,
+    types: t.nav.types,
   };
   return byKind[tab.kind] ?? tab.kind;
 }
@@ -484,6 +502,8 @@ function renderTab(tab: Tab) {
       return <GraphView />;
     case 'trash':
       return <TrashView />;
+    case 'types':
+      return <TypesView initialTypeId={tab.target} />;
     default:
       return null;
   }

@@ -55,14 +55,17 @@ export function CreateObjectModal() {
     [app, req],
   );
 
-  const handleImageFile = useCallback(
-    async (file: File) => {
-      if (busy) return;
+  const handleImageFiles = useCallback(
+    async (files: File[]) => {
+      if (busy || files.length === 0) return;
       setBusy(true);
       setError('');
       try {
-        const assetId = await uploadImageAsset(ws, file);
-        finish(ws.get(mediaIdOf(assetId)));
+        let lastAssetId = '';
+        for (const file of files) {
+          lastAssetId = await uploadImageAsset(ws, file);
+        }
+        if (lastAssetId !== '') finish(ws.get(mediaIdOf(lastAssetId)));
       } catch {
         setError(cm.imageError);
       } finally {
@@ -136,12 +139,12 @@ export function CreateObjectModal() {
       const images = extractClipboardImages(event.clipboardData);
       if (images.length > 0) {
         event.preventDefault();
-        void handleImageFile(images[0]!);
+        void handleImageFiles(images);
       }
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [req, handleImageFile]);
+  }, [req, handleImageFiles]);
 
   // Audio can also be recorded right here instead of picking a file.
   const voice = useVoiceNote((assetId) => finish(ws.get(mediaIdOf(assetId))));
@@ -186,7 +189,7 @@ export function CreateObjectModal() {
               event.preventDefault();
               setDragging(false);
               const images = extractClipboardImages(event.dataTransfer);
-              if (images.length > 0) void handleImageFile(images[0]!);
+              if (images.length > 0) void handleImageFiles(images);
             }}
           >
             <Icon name="upload" size={24} />
@@ -195,12 +198,13 @@ export function CreateObjectModal() {
             <input
               type="file"
               accept="image/*"
+              multiple
               className="sr-only"
               disabled={busy}
               onChange={(event) => {
-                const file = event.target.files?.[0];
+                const files = Array.from(event.target.files ?? []);
                 event.target.value = '';
-                if (file) void handleImageFile(file);
+                if (files.length > 0) void handleImageFiles(files);
               }}
             />
           </label>

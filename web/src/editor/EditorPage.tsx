@@ -19,7 +19,7 @@ import {
   useState,
 } from 'react';
 import type { Block } from '../core/model/doc';
-import type { Run } from '../core/model/spans';
+import { MATH_GLYPH, type Run } from '../core/model/spans';
 import { asString, type Json, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { Orb, type OrbKind } from '../components/Primitives';
@@ -36,6 +36,7 @@ import {
   convertBlock,
   duplicateBlock,
   editFields,
+  freshId,
   idOf,
   indentBlock,
   appendAudioBlock,
@@ -86,6 +87,11 @@ import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } f
 import { extractClipboardImages, pastedImages, placeImageBlocks, splicePastedBlocks } from './paste';
 import { UndoStack } from './undo';
 import { ObjectMenu } from './ObjectMenu';
+import { AppearanceButton, PropertyHeader } from './PropertyHeader';
+import { OutlineFloat } from './OutlineFloat';
+import { ImageViewer } from './ImageViewer';
+import { WeblinkHero, WeblinkSplitPane } from './WeblinkHero';
+import { CollectionView } from './CollectionView';
 import { VoiceNoteButton } from './VoiceNote';
 import { enrichWebLink, ensureAndEnrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
 import './editor.css';
@@ -167,6 +173,11 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const [pasteMenu, setPasteMenu] = useState<PasteMenuState | null>(null);
   const [tagOpen, setTagOpen] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
+  const [wideLayout, setWideLayout] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
+  const [aliasesOpen, setAliasesOpen] = useState(false);
+  const [imageNotesOpen, setImageNotesOpen] = useState(true);
+  const [webSplitOpen, setWebSplitOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const liveBlocks = useCallback((): Block[] => readBlocks(ws.get(objectId)), [ws, objectId]);
@@ -457,18 +468,18 @@ export function EditorPage({ objectId }: { objectId: string }) {
           return { ...result, focus: { id: blockId, start: caret } };
         }).then(applyResult);
       },
-      turnIntoObject(blockId) {
+      turnIntoObject(blockId, typeId = 'note') {
         if (readOnly) return;
         const block = liveBlocks().find((candidate) => idOf(candidate) === blockId);
         if (!block) return;
         const title = displayTextOf(readRuns(blockId)).replace(/\s+/g, ' ').trim().slice(0, 80);
         void ws
-          .create({ typeId: 'note', title })
+          .create({ typeId, title })
           .then((created) =>
             commit((current) => {
               const index = indexOf(current, blockId);
               if (index < 0) return null;
-              return placeCard(current, index, [], embedBlock(created.id, 'compact'));
+              return placeCard(current, index, [], embedBlock(created.id, 'link'));
             }),
           )
           .then((result) => {
@@ -477,19 +488,84 @@ export function EditorPage({ objectId }: { objectId: string }) {
           })
           .catch(() => appRef.current.toast(t.toast.error));
       },
-      selectionToObject(blockId, start, end) {
+      selectionToObject(blockId, start, end, typeId = 'note') {
         if (readOnly || end <= start) return;
         const runs = readRuns(blockId);
         const title = displayTextOf(runs).slice(start, end).replace(/\s+/g, ' ').trim();
         if (title === '') return;
         void ws
-          .create({ typeId: 'note', title })
+          .create({ typeId, title })
           .then((created) => {
             const mention = atomicRun('mention', created.id, created.title || title);
             this.saveRuns(blockId, replaceRange(runs, start, end, mention), start + displayOf(mention).length);
             appRef.current.toast(t.editor.createdObject(title));
           })
           .catch(() => appRef.current.toast(t.toast.error));
+      },
+      selectionLinkObject(blockId, start, end, targetId, targetTitle) {
+        if (readOnly || end <= start) return;
+        const runs = readRuns(blockId);
+        const mention = atomicRun('mention', targetId, targetTitle);
+        this.saveRuns(blockId, replaceRange(runs, start, end, mention), start + displayOf(mention).length);
+      },
+      selectionToMath(blockId, start, end) {
+        if (readOnly || end <= start) return;
+        const runs = readRuns(blockId);
+        const latex = displayTextOf(runs).slice(start, end).trim();
+        if (latex === '') return;
+        const mathRun: Run = { text: MATH_GLYPH, type: 'math', latex };
+        this.saveRuns(blockId, replaceRange(runs, start, end, mathRun), start + displayOf(mathRun).length);
+      },
+      copyMarkdown(blockId) {
+        const block = liveBlocks().find((candidate) => idOf(candidate) === blockId);
+        if (!block) return;
+        const md = blockToMarkdown(block, readRuns(blockId));
+        void navigator.clipboard?.writeText(md);
+        appRef.current.toast(t.actions.copied);
+      },
+      toggleGroup(blockId) {
+        if (readOnly) return;
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          const blk = current[index];
+          if (!blk) return null;
+          const hasGroup = asString(blk['group_id']) !== '';
+          return editFields(current, index, { group_id: hasGroup ? '' : freshId() });
+        }).then(applyResult);
+      },
+      setEmbedViewMode(blockId, viewMode) {
+        if (readOnly) return;
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return editFields(current, index, { view_mode: viewMode });
+        }).then(applyResult);
+      },
+      embedToInline(blockId) {
+        if (readOnly) return;
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          const blk = current[index];
+          if (!blk) return null;
+          const targetId = asString(blk['object_id']);
+          if (targetId === '') return null;
+          const target = ws.get(targetId);
+          const mention = atomicRun('mention', targetId, target?.title || t.editor.untitled);
+          const next = [...current];
+          next[index] = {
+            id: blockId,
+            type: 'paragraph',
+            text: displayOf(mention),
+            runs: [mention],
+          } as Block;
+          return { blocks: next, focus: { id: blockId, start: displayOf(mention).length } };
+        }).then(applyResult);
+      },
+      trashReferencedObject(targetId) {
+        if (readOnly || targetId === '') return;
+        void ws.trash(targetId).then(() => appRef.current.toast(t.toast.saved));
       },
       insertAfter(blockId, type) {
         void commit((current) => {
@@ -801,10 +877,31 @@ export function EditorPage({ objectId }: { objectId: string }) {
 
   const pickSlash = (target: InlineMenu, command: { type: string; level?: number }) => {
     const runs = stripTrigger(target, null);
+    if (command.type === 'group') {
+      api.saveRuns(target.blockId, runs, target.start);
+      api.toggleGroup(target.blockId);
+      api.closeMenu();
+      return;
+    }
     const options: ConvertOptions = {};
     if (command.level !== undefined) options.level = command.level;
     api.convert(target.blockId, command.type, options, runs);
     api.closeMenu();
+  };
+
+  const pickSlashCreateObject = (target: InlineMenu, typeId: string) => {
+    const without = stripTrigger(target, null);
+    api.closeMenu();
+    void app.requestCreate(typeId, {
+      onCreated: (created) => {
+        const mode = typeId === WEB_TYPE ? 'wide' : 'link';
+        void commit((current) => {
+          const index = current.findIndex((candidate) => idOf(candidate) === target.blockId);
+          if (index < 0) return null;
+          return placeCard(current, index, without, embedBlock(created.id, mode));
+        }).then(applyResult);
+      },
+    });
   };
 
   const insertAtomic = (target: InlineMenu, run: Run) => {
@@ -813,13 +910,44 @@ export function EditorPage({ objectId }: { objectId: string }) {
     api.closeMenu();
   };
 
-  const pickCreate = (target: InlineMenu, typeId: string) => {
-    const title = target.query.trim();
+  const pickMention = (target: InlineMenu, targetId: string, title: string) => {
+    const without = stripTrigger(target, null);
+    // Capacities-style: `@Object` on an otherwise empty block inserts a standalone link block;
+    // inside existing text it inserts an inline mention.
+    if (displayTextOf(without).trim() === '') {
+      api.closeMenu();
+      const obj = ws.get(targetId);
+      const mode = obj?.type_id === WEB_TYPE ? 'wide' : 'link';
+      void commit((current) => {
+        const index = current.findIndex((candidate) => idOf(candidate) === target.blockId);
+        if (index < 0) return null;
+        return placeCard(current, index, [], embedBlock(targetId, mode));
+      }).then(applyResult);
+      return;
+    }
+    insertAtomic(target, atomicRun('mention', targetId, title));
+  };
+
+  const pickAtType = (target: InlineMenu, slug: string) => {
+    const token = `@${slug}/`;
+    const runs = stripTrigger(target, { text: token });
+    api.saveRuns(target.blockId, runs, target.start + token.length);
+    api.openMenu({ ...target, query: `${slug}/` });
+  };
+
+  const pickDate = (target: InlineMenu, iso: string, hasTime = false) => {
+    const run: Run = { text: iso, date: iso };
+    if (hasTime || iso.includes('T')) run['has_time'] = true;
+    insertAtomic(target, run);
+  };
+
+  const pickCreate = (target: InlineMenu, typeId: string, titleOverride?: string) => {
+    const title = (titleOverride ?? target.query).trim();
     api.closeMenu();
     void app.requestCreate(typeId, {
       title,
       onCreated: (created) => {
-        insertAtomic(target, atomicRun('mention', created.id, created.title || t.editor.untitled));
+        pickMention(target, created.id, created.title || t.editor.untitled);
       },
     });
   };
@@ -926,6 +1054,9 @@ export function EditorPage({ objectId }: { objectId: string }) {
     object.type_id === 'journal' && /^\d{4}-\d{2}-\d{2}$/.test(object.title) ? object.title : null;
   const isToday = journalDay !== null && journalDay === localDate(new Date());
   const coverAsset = object.type_id !== 'image' ? assetIdOfObject(object) : '';
+  const imageAsset = object.type_id === 'image' ? assetIdOfObject(object) : '';
+  const isImageLightbox = object.type_id === 'image' && imageAsset !== '';
+  const isWebObject = object.type_id === WEB_TYPE && asString(object.properties['url']).trim() !== '';
   const setCoverAsset = (assetId: string | null) => {
     void ws.patch(objectId, (draft) => {
       const nextProps = { ...draft.properties };
@@ -988,6 +1119,15 @@ export function EditorPage({ objectId }: { objectId: string }) {
               }
               return;
             }
+            if (k === 'g' && !event.shiftKey) {
+              const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-block]');
+              const blockId = row?.dataset['block'];
+              if (blockId && !readOnly) {
+                event.preventDefault();
+                api.toggleGroup(blockId);
+              }
+              return;
+            }
             if (k === 'z') {
               event.preventDefault();
               if (event.shiftKey) api.redo();
@@ -1008,8 +1148,25 @@ export function EditorPage({ objectId }: { objectId: string }) {
           </div>
         ) : null}
 
-        <div className="editor-scroll">
-          <div className="editor-doc">
+        <div
+          className={`editor-stage${isImageLightbox ? ' is-image-stage' : ''}${isWebObject && webSplitOpen ? ' is-web-split' : ''}`}
+        >
+          {isImageLightbox ? (
+            <ImageViewer
+              object={object}
+              assetId={imageAsset}
+              notesOpen={imageNotesOpen}
+              onToggleNotes={() => setImageNotesOpen((o) => !o)}
+            />
+          ) : null}
+
+          {isWebObject && webSplitOpen ? (
+            <WeblinkSplitPane object={object} onClose={() => setWebSplitOpen(false)} />
+          ) : null}
+
+          {!isImageLightbox || imageNotesOpen ? (
+            <div className="editor-scroll">
+              <div className={`editor-doc${wideLayout ? ' is-wide' : ''}`}>
             <header className="editor-head">
               <div className="editor-type">
                 <TypeChip typeId={object.type_id} size={18} />
@@ -1027,6 +1184,26 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   {saving ? t.editor.saving : t.editor.saved}
                 </span>
                 {readOnly ? null : <VoiceNoteButton />}
+                <AppearanceButton
+                  object={object}
+                  wideLayout={wideLayout}
+                  onToggleWide={() => setWideLayout((w) => !w)}
+                  onOpenCover={() => setCoverOpen((open) => !open)}
+                  showDesc={descOpen || asString(object.properties['summary']) !== ''}
+                  onToggleDesc={() => setDescOpen((d) => !d)}
+                  showAliases={aliasesOpen || (Array.isArray(object.properties['aliases']) && object.properties['aliases'].length > 0)}
+                  onToggleAliases={() => setAliasesOpen((a) => !a)}
+                  readOnly={readOnly}
+                />
+                <OutlineFloat
+                  object={object}
+                  blocks={blocks}
+                  onJumpBlock={(bid) => {
+                    const row = listRef.current?.querySelector<HTMLElement>(`[data-block="${attr(bid)}"]`);
+                    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    api.focusBlock(bid, 0);
+                  }}
+                />
                 <ObjectMenu objectId={objectId} />
               </div>
 
@@ -1125,62 +1302,113 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   {capitalize(formatDay(journalDay, lang, { month: 'long', weekday: 'long' }))}
                 </h1>
               ) : null}
-              <h1
-                hidden={journalDay !== null}
-                ref={titleRef}
-                className="editor-title"
-                contentEditable={!readOnly}
-                suppressContentEditableWarning
-                spellCheck
-                role="textbox"
-                aria-label={t.editor.untitled}
-                data-placeholder={t.editor.untitled}
-                onInput={() => {
-                  if (titleTimer.current !== null) window.clearTimeout(titleTimer.current);
-                  titleTimer.current = window.setTimeout(() => {
-                    titleTimer.current = null;
-                    commitTitle();
-                  }, 220);
-                }}
-                onBlur={commitTitle}
-                onPaste={(event) => {
-                  event.preventDefault();
-                  // An image pasted while the caret is in the title goes into the page, not nowhere.
-                  const images = pastedImages(event.clipboardData);
-                  if (images.length > 0) {
-                    api.pasteImages(null, images);
-                    return;
-                  }
-                  const plain = event.clipboardData.getData('text/plain').replace(/\r?\n+/g, ' ');
-                  if (plain !== '') document.execCommand('insertText', false, plain);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === 'ArrowDown') {
+              <div className="editor-title-row">
+                {asString(object.properties['icon']) !== '' ? (
+                  <span className="editor-obj-icon" aria-hidden="true">
+                    {asString(object.properties['icon'])}
+                  </span>
+                ) : null}
+                <h1
+                  hidden={journalDay !== null}
+                  ref={titleRef}
+                  className="editor-title"
+                  contentEditable={!readOnly}
+                  suppressContentEditableWarning
+                  spellCheck
+                  role="textbox"
+                  aria-label={t.editor.untitled}
+                  data-placeholder={t.editor.untitled}
+                  onInput={() => {
+                    if (titleTimer.current !== null) window.clearTimeout(titleTimer.current);
+                    titleTimer.current = window.setTimeout(() => {
+                      titleTimer.current = null;
+                      commitTitle();
+                    }, 220);
+                  }}
+                  onBlur={commitTitle}
+                  onPaste={(event) => {
                     event.preventDefault();
-                    commitTitle();
-                    if (firstId) api.focusBlock(firstId, 0);
-                    else api.appendBlock();
-                  }
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    const el = titleRef.current;
-                    if (el && object) el.textContent = object.title;
-                    el?.blur();
-                  }
-                }}
-              />
-            </header>
-
-            {object.type_id === 'image' && assetIdOfObject(object) !== '' ? (
-              <div className="editor-hero-image">
-                <AssetImage
-                  assetId={assetIdOfObject(object)}
-                  alt={object.title || t.blocks.image}
-                  className="editor-hero-img"
-                  fallback={<Orb kind="image" size={56} />}
+                    // An image pasted while the caret is in the title goes into the page, not nowhere.
+                    const images = pastedImages(event.clipboardData);
+                    if (images.length > 0) {
+                      api.pasteImages(null, images);
+                      return;
+                    }
+                    const plain = event.clipboardData.getData('text/plain').replace(/\r?\n+/g, ' ');
+                    if (plain !== '') document.execCommand('insertText', false, plain);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      commitTitle();
+                      if (firstId) api.focusBlock(firstId, 0);
+                      else api.appendBlock();
+                    }
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      const el = titleRef.current;
+                      if (el && object) el.textContent = object.title;
+                      el?.blur();
+                    }
+                  }}
                 />
               </div>
-            ) : null}
+
+              {descOpen || asString(object.properties['summary']) !== '' ? (
+                <input
+                  className="editor-summary-input"
+                  disabled={readOnly}
+                  placeholder={t.editor.descriptionPlaceholder}
+                  defaultValue={asString(object.properties['summary'])}
+                  onBlur={(event) => {
+                    const val = event.target.value.trim();
+                    void ws.patch(objectId, (draft) => {
+                      const next = { ...draft.properties };
+                      if (val === '') delete next['summary'];
+                      else next['summary'] = val;
+                      draft.properties = next;
+                    });
+                  }}
+                />
+              ) : null}
+
+              {aliasesOpen || (Array.isArray(object.properties['aliases']) && object.properties['aliases'].length > 0) ? (
+                <input
+                  className="editor-aliases-input"
+                  disabled={readOnly}
+                  placeholder={t.editor.aliasesPlaceholder}
+                  defaultValue={
+                    Array.isArray(object.properties['aliases'])
+                      ? object.properties['aliases'].filter((x): x is string => typeof x === 'string').join(', ')
+                      : ''
+                  }
+                  onBlur={(event) => {
+                    const list = event.target.value
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    void ws.patch(objectId, (draft) => {
+                      const next = { ...draft.properties };
+                      if (list.length === 0) delete next['aliases'];
+                      else next['aliases'] = list;
+                      draft.properties = next;
+                    });
+                  }}
+                />
+              ) : null}
+
+              {isWebObject ? (
+                <WeblinkHero
+                  object={object}
+                  splitOpen={webSplitOpen}
+                  onToggleSplit={() => setWebSplitOpen((s) => !s)}
+                />
+              ) : null}
+
+              {!journalDay ? <PropertyHeader object={object} readOnly={readOnly} /> : null}
+            </header>
+
+            {object.type_id === 'collection' ? <CollectionView object={object} readOnly={readOnly} /> : null}
 
             <div
               className="block-list"
@@ -1203,17 +1431,21 @@ export function EditorPage({ objectId }: { objectId: string }) {
                 <Icon name="plus" size={14} />
               </button>
             </div>
-          </div>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {menu ? (
           <InlineMenus
             menu={menu}
             onSlash={(command) => pickSlash(menu, command)}
-            onMention={(id, title) => insertAtomic(menu, atomicRun('mention', id, title))}
-            onDate={(iso) => insertAtomic(menu, atomicRun('date', iso, iso))}
+            onSlashCreateObject={(typeId) => pickSlashCreateObject(menu, typeId)}
+            onMention={(id, title) => pickMention(menu, id, title)}
+            onPickType={(slug) => pickAtType(menu, slug)}
+            onDate={(iso, hasTime) => pickDate(menu, iso, hasTime)}
             onTag={(name) => insertAtomic(menu, atomicRun('tag', name, name))}
-            onCreate={(typeId) => pickCreate(menu, typeId)}
+            onCreate={(typeId, titleOverride) => pickCreate(menu, typeId, titleOverride)}
             onClose={() => api.closeMenu()}
           />
         ) : null}
@@ -1287,4 +1519,32 @@ function attr(id: string): string {
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function blockToMarkdown(block: Block, runs: readonly Run[]): string {
+  const inline = runs
+    .map((run) => {
+      if (asString(run.type) === 'math') return `$${asString(run.latex)}$`;
+      if (asString(run.object_id) !== '') return `[[${asString(run.text).replace(/^@/, '')}]]`;
+      if (run.tag_id !== undefined || run.tag_name !== undefined) return `#${asString(run.tag_name).replace(/^#/, '')}`;
+      if (asString(run.date) !== '') return asString(run.date).replace('T', ' ');
+      let out = asString(run.text);
+      if (run.code) out = `\`${out}\``;
+      if (run.bold) out = `**${out}**`;
+      if (run.italic) out = `*${out}*`;
+      if (run.strike) out = `~~${out}~~`;
+      if (asString(run.href) !== '') out = `[${out}](${asString(run.href)})`;
+      return out;
+    })
+    .join('');
+  const indent = '  '.repeat(levelOf(block));
+  const type = asString(block['type']);
+  if (type === 'heading') return `${'#'.repeat(Math.min(4, Math.max(1, Number(block['level']) || 1)))} ${inline}`;
+  if (type === 'bullet_list') return `${indent}- ${inline}`;
+  if (type === 'numbered_list') return `${indent}${Number(block['number']) || 1}. ${inline}`;
+  if (type === 'todo') return `${indent}- [${block['checked'] === true ? 'x' : ' '}] ${inline}`;
+  if (type === 'quote' || type === 'callout') return `${indent}> ${inline}`;
+  if (type === 'code') return `\`\`\`${asString(block['language'])}\n${inline}\n\`\`\``;
+  if (type === 'divider') return '---';
+  return `${indent}${inline}`;
 }

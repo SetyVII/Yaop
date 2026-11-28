@@ -88,8 +88,10 @@ export function bookmarkBlock(url: string, objectId: string): Block {
   return { id: freshId(), type: 'bookmark', url, title: host || url, domain: host, object_id: objectId } as Block;
 }
 
-/** An `embed` block of a Web link object in one of the desktop view modes. */
-export function embedBlock(objectId: string, viewMode: 'compact' | 'full'): Block {
+/** An `embed` block of an object in one of the view modes (`spec/text.md`). */
+export type EmbedViewMode = 'link' | 'compact' | 'wide' | 'full';
+
+export function embedBlock(objectId: string, viewMode: EmbedViewMode = 'link'): Block {
   return { id: freshId(), type: 'embed', object_id: objectId, view_mode: viewMode } as Block;
 }
 

@@ -15,7 +15,8 @@ import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import './views.css';
 
-type ViewKind = 'gallery' | 'table' | 'list';
+type ViewKind = 'gallery' | 'wall' | 'table' | 'list';
+type SortKind = 'updated' | 'created' | 'title_asc' | 'title_desc';
 
 const ORB_KIND: Record<string, OrbKind> = {
   note: 'note',
@@ -45,6 +46,8 @@ export function Library({ typeId }: { typeId?: string }) {
   const ws = useWorkspace();
   const { t, lang } = app;
   const [view, setView] = useState<ViewKind>('gallery');
+  const [sort, setSort] = useState<SortKind>('updated');
+  const [groupBy, setGroupBy] = useState<string>('none');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(36);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -52,6 +55,7 @@ export function Library({ typeId }: { typeId?: string }) {
   useEffect(() => {
     setLimit(36);
     setQuery('');
+    setGroupBy('none');
   }, [typeId]);
 
   const pinned = typeId === 'pinned';
@@ -61,14 +65,58 @@ export function Library({ typeId }: { typeId?: string }) {
     [ws, typeId, pinned, app.version],
   );
 
+  const selectProps = useMemo(
+    () => (def?.properties ?? []).filter((p) => p.kind === 'select'),
+    [def],
+  );
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (needle === '') return objects;
-    const hits = ws.search.search(needle, 50);
-    const ids = new Set<string>(hits.objects.map((hit) => hit.id));
-    for (const block of hits.blocks) ids.add(block.objectId);
-    return objects.filter((object) => ids.has(object.id) || object.title.toLowerCase().includes(needle));
-  }, [objects, query, ws]);
+    const base =
+      needle === ''
+        ? [...objects]
+        : (() => {
+            const hits = ws.search.search(needle, 50);
+            const ids = new Set<string>(hits.objects.map((hit) => hit.id));
+            for (const block of hits.blocks) ids.add(block.objectId);
+            return objects.filter((object) => ids.has(object.id) || object.title.toLowerCase().includes(needle));
+          })();
+    base.sort((a, b) => {
+      if (sort === 'created') return a.created_at < b.created_at ? 1 : -1;
+      if (sort === 'title_asc') return (a.title || '').localeCompare(b.title || '');
+      if (sort === 'title_desc') return (b.title || '').localeCompare(a.title || '');
+      return a.updated_at < b.updated_at ? 1 : -1;
+    });
+    return base;
+  }, [objects, query, ws, sort]);
+
+  const grouped = useMemo(() => {
+    if (groupBy === 'none') return null;
+    const map = new Map<string, { label: string; items: WireObject[] }>();
+    const add = (key: string, label: string, item: WireObject) => {
+      const bucket = map.get(key);
+      if (bucket) bucket.items.push(item);
+      else map.set(key, { label, items: [item] });
+    };
+    const prop = selectProps.find((p) => p.key === groupBy);
+    for (const item of filtered) {
+      if (groupBy === 'tag') {
+        const tags = readTags(item);
+        if (tags.length === 0) add('__none__', t.libraryTools.ungrouped, item);
+        else add(tags[0]!, `#${tags[0]!}`, item);
+      } else if (prop) {
+        const raw = str(item.properties[prop.key]);
+        if (raw === '') {
+          add('__none__', t.libraryTools.ungrouped, item);
+        } else {
+          const opt = (prop.options ?? []).find((o) => o.id === raw);
+          const lbl = opt ? (opt.labels[lang] ?? opt.labels['en'] ?? opt.id) : raw;
+          add(raw, lbl, item);
+        }
+      }
+    }
+    return [...map.entries()].map(([key, bucket]) => ({ key, ...bucket }));
+  }, [groupBy, filtered, selectProps, lang, t.libraryTools.ungrouped]);
 
   const customTypes = useMemo(
     () => [...ws.customTypes(), ...ws.standardTypes()],
@@ -98,6 +146,15 @@ export function Library({ typeId }: { typeId?: string }) {
         <div className="tools">
           {pinned ? null : (
             <>
+              <button
+                type="button"
+                className="button"
+                data-variant="ghost"
+                title={t.libraryTools.configureType}
+                onClick={() => app.openView('types', typeId)}
+              >
+                <Icon name="settings" size={14} /> {t.libraryTools.configureType}
+              </button>
               <SplitButton
                 label={t.nav.new}
                 icon={<Icon name="plus" size={15} />}
@@ -137,16 +194,50 @@ export function Library({ typeId }: { typeId?: string }) {
           label={t.actions.filter}
           value={view}
           onChange={setView}
-          options={(['gallery', 'table', 'list'] as const).map((kind) => ({
+          options={(['gallery', 'wall', 'table', 'list'] as const).map((kind) => ({
             value: kind,
             label: (
               <>
-                <Icon name={kind === 'gallery' ? 'gallery' : kind === 'table' ? 'table' : 'list'} size={14} />
-                {kind === 'gallery' ? t.views.gallery : kind === 'table' ? t.views.table : t.views.list}
+                <Icon
+                  name={kind === 'gallery' ? 'gallery' : kind === 'wall' ? 'library' : kind === 'table' ? 'table' : 'list'}
+                  size={14}
+                />
+                {kind === 'gallery'
+                  ? t.views.gallery
+                  : kind === 'wall'
+                    ? t.libraryTools.wall
+                    : kind === 'table'
+                      ? t.views.table
+                      : t.views.list}
               </>
             ),
           }))}
         />
+        <select
+          className="select toolbar-select"
+          aria-label={t.actions.sort}
+          value={sort}
+          onChange={(event) => setSort(event.target.value as SortKind)}
+        >
+          <option value="updated">{t.libraryTools.sortUpdated}</option>
+          <option value="created">{t.libraryTools.sortCreated}</option>
+          <option value="title_asc">{t.libraryTools.sortTitleAsc}</option>
+          <option value="title_desc">{t.libraryTools.sortTitleDesc}</option>
+        </select>
+        <select
+          className="select toolbar-select"
+          aria-label={t.actions.group}
+          value={groupBy}
+          onChange={(event) => setGroupBy(event.target.value)}
+        >
+          <option value="none">{t.libraryTools.groupNone}</option>
+          <option value="tag">{t.libraryTools.groupTag}</option>
+          {selectProps.map((prop) => (
+            <option key={prop.key} value={prop.key}>
+              {propertyLabel(prop, lang)}
+            </option>
+          ))}
+        </select>
         <input
           className="input toolbar-search"
           value={query}
@@ -167,6 +258,35 @@ export function Library({ typeId }: { typeId?: string }) {
             title={query.trim() === '' ? t.views.empty : t.views.noResults}
             hint={query.trim() === '' ? (pinned ? undefined : t.views.emptyHint) : t.views.noResultsHint}
           />
+        ) : grouped ? (
+          <div className="lib-groups">
+            {grouped.map((group) => {
+              const groupIds = group.items.map((o) => o.id);
+              return (
+                <section key={group.key} className="lib-group">
+                  <h2 className="lib-group-head">
+                    <span>{group.label}</span>
+                    <span className="mono muted">{group.items.length}</span>
+                  </h2>
+                  {view === 'table' ? (
+                    <ObjectTable objects={group.items} def={def} />
+                  ) : view === 'list' ? (
+                    <div className="obj-list">
+                      {group.items.map((object) => (
+                        <ObjectRow key={object.id} object={object} />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={view === 'wall' ? 'lib-wall' : `grid-cards lib-grid lib-grid-${pinned ? 'pinned' : typeId}`}>
+                      {group.items.map((object, idx) => (
+                        <ObjectCard key={object.id} object={object} onPeek={() => app.openPeek(groupIds, idx)} />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         ) : view === 'table' ? (
           <ObjectTable objects={visible} def={def} />
         ) : view === 'list' ? (
@@ -175,10 +295,24 @@ export function Library({ typeId }: { typeId?: string }) {
               <ObjectRow key={object.id} object={object} />
             ))}
           </div>
+        ) : view === 'wall' ? (
+          <div className="lib-wall">
+            {visible.map((object, idx) => (
+              <ObjectCard
+                key={object.id}
+                object={object}
+                onPeek={() => app.openPeek(visible.map((o) => o.id), idx)}
+              />
+            ))}
+          </div>
         ) : (
           <div className={`grid-cards lib-grid lib-grid-${pinned ? 'pinned' : typeId}`}>
-            {visible.map((object) => (
-              <ObjectCard key={object.id} object={object} />
+            {visible.map((object, idx) => (
+              <ObjectCard
+                key={object.id}
+                object={object}
+                onPeek={() => app.openPeek(visible.map((o) => o.id), idx)}
+              />
             ))}
           </div>
         )}
@@ -295,11 +429,17 @@ function FilterChip({
   );
 }
 
-function ObjectCard({ object }: { object: WireObject }) {
+function ObjectCard({ object, onPeek }: { object: WireObject; onPeek?: () => void }) {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
-  const open = () => app.openObject(object.id);
+  const open = (event: React.MouseEvent) => {
+    if (onPeek && !event.metaKey && !event.ctrlKey) {
+      onPeek();
+      return;
+    }
+    app.openObject(object.id);
+  };
   const tags = readTags(object);
   const title = object.title || t.editor.untitled;
   const preview = object.type_id === 'task' ? '' : blockPreview(object);

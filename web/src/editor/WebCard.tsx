@@ -89,16 +89,31 @@ export function WebCard({ block, objectId, size }: { block: Block | null; object
         </a>
       )}
       {card.url === '' ? null : (
-        <a
-          className="web-card-out"
-          href={card.url}
-          target="_blank"
-          rel="noreferrer noopener"
-          aria-label={api.t.editor.bookmarkOpen}
-          title={api.t.editor.bookmarkOpen}
-        >
-          <Icon name="external" size={14} />
-        </a>
+        <div className="web-card-actions">
+          <button
+            type="button"
+            className="web-card-btn"
+            aria-label={api.t.media.copyUrl}
+            title={api.t.media.copyUrl}
+            onClick={(event) => {
+              event.stopPropagation();
+              void navigator.clipboard?.writeText(card.url);
+              api.notify(api.t.actions.copied);
+            }}
+          >
+            <Icon name="copy" size={13} />
+          </button>
+          <a
+            className="web-card-btn"
+            href={card.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            aria-label={api.t.editor.bookmarkOpen}
+            title={api.t.editor.bookmarkOpen}
+          >
+            <Icon name="external" size={14} />
+          </a>
+        </div>
       )}
     </div>
   );

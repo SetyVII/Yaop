@@ -13,6 +13,7 @@ import type { Run } from '../core/model/spans';
 import type { JsonObject } from '../core/model/wire';
 import type { Mark, RunStyle } from './runs';
 import type { ConvertOptions, MarkdownPoint } from './blockops';
+import type { EmbedViewMode } from './weblink';
 
 /** Where a floating menu grows from (viewport coordinates). */
 export interface MenuAnchor {
@@ -76,10 +77,24 @@ export interface EditorApi {
   duplicate(blockId: string): void;
   /** Ctrl+Shift+↑/↓: swaps the block (with its children) with its sibling. */
   move(blockId: string, delta: -1 | 1): void;
-  /** Creates a note titled with the block's text and replaces the block with an embed of it. */
-  turnIntoObject(blockId: string): void;
-  /** "+ Object": creates a note titled with the selection and replaces it with a mention. */
-  selectionToObject(blockId: string, start: number, end: number): void;
+  /** Creates an object of `typeId` titled with the block's text and replaces the block with an embed of it. */
+  turnIntoObject(blockId: string, typeId?: string): void;
+  /** "+ Object": creates an object of `typeId` titled with the selection and replaces it with a mention. */
+  selectionToObject(blockId: string, start: number, end: number, typeId?: string): void;
+  /** "@ Link": replaces the selected text with an inline mention to an existing object. */
+  selectionLinkObject(blockId: string, start: number, end: number, objectId: string, title: string): void;
+  /** Wraps the selected text as an inline LaTeX math span (`type: "math"`). */
+  selectionToMath(blockId: string, start: number, end: number): void;
+  /** Copies the block (and its text) as Markdown to the clipboard. */
+  copyMarkdown(blockId: string): void;
+  /** Toggles `group_id` on a block (Ctrl+G). */
+  toggleGroup(blockId: string): void;
+  /** Changes the visual presentation of an `embed` block (`link` | `compact` | `wide` | `full`). */
+  setEmbedViewMode(blockId: string, viewMode: EmbedViewMode): void;
+  /** Converts an `embed` block into a paragraph with an inline mention of the same object. */
+  embedToInline(blockId: string): void;
+  /** Moves an object referenced by an embed block to trash (distinct from removing the block). */
+  trashReferencedObject(objectId: string): void;
   insertAfter(blockId: string, type?: string): void;
   /** A single URL pasted over [start, end): it lands as a link and the paste menu opens. */
   pasteUrl(blockId: string, start: number, end: number, url: string): void;

@@ -62,6 +62,7 @@ export function CommandPalette() {
       { kind: 'command', id: 'tasks', icon: COMMAND_ICON['tasks'] ?? 'command', label: app.t.nav.tasks, run: () => app.openView('tasks') },
       { kind: 'command', id: 'inbox', icon: COMMAND_ICON['inbox'] ?? 'command', label: app.t.nav.review, run: () => app.openView('inbox') },
       { kind: 'command', id: 'tags', icon: COMMAND_ICON['tags'] ?? 'command', label: app.t.nav.tags, run: () => app.openView('tags') },
+      { kind: 'command', id: 'types', icon: 'library', label: app.t.nav.types, run: () => app.openView('types') },
       { kind: 'command', id: 'graph', icon: COMMAND_ICON['graph'] ?? 'command', label: app.t.nav.graph, run: () => app.openView('graph') },
       { kind: 'command', id: 'settings', icon: COMMAND_ICON['settings'] ?? 'command', label: app.t.nav.settings, run: () => app.setSettings(true) },
       { kind: 'command', id: 'sync', icon: COMMAND_ICON['sync'] ?? 'command', label: app.t.settings.syncNow, run: () => void app.syncNow() },
@@ -118,10 +119,15 @@ export function CommandPalette() {
 
   if (!paletteOpen) return null;
 
-  const run = (result: Result) => {
+  const run = (result: Result, mode: 'normal' | 'split' | 'newTab' = 'normal') => {
     app.setPalette(false);
-    if (result.kind === 'object') app.openObject(result.id);
-    else if (result.kind === 'block') app.openObject(result.objectId);
+    const openId = (id: string) => {
+      if (mode === 'split') app.openObject(id, true);
+      else if (mode === 'newTab') app.openTab({ id: `object:${id}`, kind: 'object', target: id });
+      else app.openObject(id);
+    };
+    if (result.kind === 'object') openId(result.id);
+    else if (result.kind === 'block') openId(result.objectId);
     else if (result.kind === 'tag') app.openView('tag', result.name);
     else if (result.kind === 'create') void createQuick();
     else result.run();
@@ -179,7 +185,8 @@ export function CommandPalette() {
               if (event.key === 'Enter') {
                 event.preventDefault();
                 const result = order[cursor];
-                if (result) run(result);
+                const mode = event.shiftKey ? 'split' : event.ctrlKey || event.metaKey ? 'newTab' : 'normal';
+                if (result) run(result, mode);
                 else if (query.trim() !== '') void createQuick();
               }
             }}
@@ -224,7 +231,10 @@ export function CommandPalette() {
                     className="palette-item"
                     aria-selected={selected}
                     onMouseEnter={() => setCursor(index)}
-                    onClick={() => run(result)}
+                    onClick={(event) => {
+                      const mode = event.shiftKey ? 'split' : event.ctrlKey || event.metaKey ? 'newTab' : 'normal';
+                      run(result, mode);
+                    }}
                   >
                     <ResultIcon result={result} />
                     <span className="palette-text">

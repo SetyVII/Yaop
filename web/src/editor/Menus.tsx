@@ -7,19 +7,22 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Kbd, Orb, Popover } from '../components/Primitives';
-import { Icon, type IconName } from '../components/Icon';
-import { STANDARD_PALETTE } from '../core/model/typedef';
+import { AssetImage } from '../components/AssetImage';
+import { Icon, TypeChip, type IconName } from '../components/Icon';
+import { STANDARD_PALETTE, typeLabel } from '../core/model/typedef';
 import { asString } from '../core/model/wire';
+import { dateSuggestions, typeSlug, type DateSuggestion } from '../core/query/datequery';
 import { formatDay } from '../i18n';
 import type { Shape } from '../i18n';
 import type { es } from '../i18n/es';
+import { assetIdOfObject } from '../state/assets';
 import { useApp } from '../state/app';
 import type { ConvertOptions } from './blockops';
 import { isTextBlock, typeOf } from './blockops';
 import { useEditor, type BlockMenuState, type InlineMenu, type PreviewState } from './context';
 import { inkOf, washOf } from './richText';
 import { paletteOf } from './runs';
-import { PASTE_URL_MODES, type PasteUrlMode } from './weblink';
+import { PASTE_URL_MODES, type EmbedViewMode, type PasteUrlMode } from './weblink';
 
 /** Anchor of a popover under an element. */
 export function anchorOf(el: Element): { x: number; y: number } {
@@ -51,12 +54,13 @@ export function slashCommands(t: Shape<typeof es>): Command[] {
     { type: 'toggle', label: t.blocks.toggle },
     { type: 'quote', label: t.blocks.quote },
     { type: 'callout', label: t.blocks.callout },
+    { type: 'group', label: t.blocks.group },
     { type: 'code', label: t.blocks.code },
     { type: 'math', label: t.blocks.math },
     { type: 'divider', label: t.blocks.divider },
     { type: 'table', label: t.blocks.table },
     { type: 'image', label: t.blocks.image },
-    { type: 'audio', label: t.blocks.audio },
+    { type: 'audio', label: t.blocks.recordAudio },
     { type: 'pdf', label: t.blocks.pdf },
     { type: 'bookmark', label: t.blocks.bookmark },
     { type: 'embed', label: t.blocks.embed },
@@ -90,11 +94,45 @@ function matches(label: string, type: string, query: string): boolean {
 export interface InlineMenuProps {
   menu: InlineMenu;
   onSlash: (command: Command) => void;
+  onSlashCreateObject: (typeId: string) => void;
   onMention: (objectId: string, title: string) => void;
-  onDate: (iso: string) => void;
+  onPickType: (slug: string) => void;
+  onDate: (iso: string, hasTime?: boolean) => void;
   onTag: (name: string) => void;
-  onCreate: (typeId: string) => void;
+  onCreate: (typeId: string, titleOverride?: string) => void;
   onClose: () => void;
+}
+
+function isoDateOf(offsetDays: number, withTime = false): string {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (!withTime) return iso;
+  return `${iso}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function suggestionLabel(s: DateSuggestion, t: Shape<typeof es>, lang: 'es' | 'en'): string {
+  const ds = t.editor.dateShortcuts;
+  const time = s.hasTime ? s.iso.slice(11, 16) : '';
+  const day = formatDay(s.iso.slice(0, 10), lang);
+  switch (s.key) {
+    case 'now':
+      return `${ds.now} · ${time}`;
+    case 'today':
+      return s.hasTime ? ds.atTime(ds.today, time) : ds.today;
+    case 'tomorrow':
+      return s.hasTime ? ds.atTime(ds.tomorrow, time) : ds.tomorrow;
+    case 'yesterday':
+      return ds.yesterday;
+    case 'next-week':
+      return ds.nextWeek;
+    case 'offset':
+      return s.dayOffset >= 0 ? ds.inDays(s.dayOffset) : ds.daysAgo(-s.dayOffset);
+    case 'time':
+      return ds.atTime(ds.today, time);
+    default:
+      return s.hasTime ? ds.atTime(day, time) : day;
+  }
 }
 
 export function InlineMenus(props: InlineMenuProps) {
@@ -104,25 +142,93 @@ export function InlineMenus(props: InlineMenuProps) {
   const ws = app.ws;
   const t = api.t;
 
+  const types = useMemo(() => {
+    if (!ws) return [];
+    return [...ws.customTypes(), ...ws.standardTypes()].filter(
+      (def) => def.id !== 'tag' && def.id !== 'set',
+    );
+  }, [ws]);
+
+  const typeBySlug = useMemo(() => {
+    const map = new Map<string, (typeof types)[number]>();
+    for (const def of types) {
+      map.set(typeSlug(def.id), def);
+      map.set(typeSlug(typeLabel(def, 'es')), def);
+      map.set(typeSlug(typeLabel(def, 'en')), def);
+    }
+    return map;
+  }, [types, api.lang]);
+
+  // `@type/name` parsing: when query contains `/`, narrow objects and creation to that type.
+  const atParsed = useMemo(() => {
+    if (menu.kind !== 'at') return { filterType: null as (typeof types)[number] | null, needle: '' };
+    const slashIdx = menu.query.indexOf('/');
+    if (slashIdx > 0) {
+      const slug = typeSlug(menu.query.slice(0, slashIdx));
+      const matched = typeBySlug.get(slug) ?? null;
+      if (matched) return { filterType: matched, needle: menu.query.slice(slashIdx + 1) };
+    }
+    return { filterType: null, needle: menu.query };
+  }, [menu.kind, menu.query, typeBySlug]);
+
   const commands = useMemo(
     () => slashCommands(t).filter((command) => matches(command.label, command.type, menu.kind === 'slash' ? menu.query : '')),
     [t, menu.kind, menu.query],
   );
 
+  const slashObjectTypes = useMemo(() => {
+    if (menu.kind !== 'slash') return [];
+    const q = fold(menu.query.trim());
+    return types.filter((def) => {
+      if (q === '') return true;
+      const lbl = typeLabel(def, api.lang);
+      return fold(lbl).includes(q) || fold(def.id).includes(q) || fold(t.editor.newOfType(lbl)).includes(q);
+    });
+  }, [menu.kind, menu.query, types, api.lang, t]);
+
+  const slashDateShortcuts = useMemo(() => {
+    if (menu.kind !== 'slash') return [];
+    const ds = t.editor.dateShortcuts;
+    const all = [
+      { key: 'now', label: ds.now, iso: isoDateOf(0, true), hasTime: true },
+      { key: 'today', label: ds.today, iso: isoDateOf(0), hasTime: false },
+      { key: 'tomorrow', label: ds.tomorrow, iso: isoDateOf(1), hasTime: false },
+      { key: 'yesterday', label: ds.yesterday, iso: isoDateOf(-1), hasTime: false },
+      { key: 'next-week', label: ds.nextWeek, iso: isoDateOf(7), hasTime: false },
+      { key: 'last-week', label: ds.lastWeek, iso: isoDateOf(-7), hasTime: false },
+    ];
+    const q = fold(menu.query.trim());
+    if (q === '') return all;
+    return all.filter((item) => fold(item.label).includes(q) || item.key.includes(q));
+  }, [menu.kind, menu.query, t]);
+
+  const matchingAtTypes = useMemo(() => {
+    if (menu.kind !== 'at' || atParsed.filterType !== null) return [];
+    const q = fold(menu.query.trim());
+    if (q === '') return [];
+    return types
+      .filter((def) => {
+        const lbl = typeLabel(def, api.lang);
+        return fold(lbl).startsWith(q) || fold(def.id).startsWith(q);
+      })
+      .slice(0, 4);
+  }, [menu.kind, menu.query, atParsed.filterType, types, api.lang]);
+
   const objects = useMemo(() => {
     if (!ws || menu.kind !== 'at') return [];
-    const needle = fold(menu.query.trim());
+    const needle = fold(atParsed.needle.trim());
     return ws
       .all()
       .filter((object) => {
         if (object.trashed_at !== '' || object.properties['is_template'] === true) return false;
         if (object.type_id === 'tag' && object.title === '') return false;
+        if (atParsed.filterType && object.type_id !== atParsed.filterType.id) return false;
         if (needle === '') return true;
         return fold(object.title).includes(needle);
       })
-      .sort((a, b) => (a.title < b.title ? -1 : 1))
-      .slice(0, 8);
-  }, [ws, menu.kind, menu.query]);
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+      .slice(0, 10);
+  }, [ws, menu.kind, atParsed]);
 
   const tags = useMemo(() => {
     if (!ws || menu.kind !== 'hash') return [];
@@ -133,28 +239,42 @@ export function InlineMenus(props: InlineMenuProps) {
       .slice(0, 10);
   }, [ws, menu.kind, menu.query]);
 
-  const types = useMemo(() => {
-    if (!ws) return [];
-    return [...ws.customTypes(), ...ws.standardTypes()].filter(
-      (def) => def.id !== 'tag' && def.id !== 'set',
-    );
-  }, [ws]);
-
-  // Relative days, labelled with the locale (never a literal): "@hoy" keeps the first row
-  // because its label starts with `t.actions.today`.
+  // Natural-language dates (`pkmcore/editor/datequery` port): exact matches go first,
+  // loose prefixes go after objects; empty query shows Today / Tomorrow / Next week.
   const dates = useMemo(() => {
-    const out: Array<{ iso: string; label: string; today: boolean }> = [];
-    const now = new Date();
-    const needle = fold(menu.query.trim());
-    for (const offset of [0, 1, 7]) {
-      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      const day = formatDay(iso, api.lang);
-      const label = offset === 0 ? `${t.actions.today} · ${day}` : day;
-      if (needle === '' || fold(label).includes(needle)) out.push({ iso, label, today: offset === 0 });
+    if (menu.kind !== 'at' || atParsed.filterType !== null) return { exact: [], loose: [] };
+    const q = menu.query.trim();
+    if (q === '') {
+      const ds = t.editor.dateShortcuts;
+      return {
+        exact: [
+          { iso: isoDateOf(0), hasTime: false, label: ds.today, detail: formatDay(isoDateOf(0), api.lang), today: true },
+          { iso: isoDateOf(1), hasTime: false, label: ds.tomorrow, detail: formatDay(isoDateOf(1), api.lang), today: false },
+          { iso: isoDateOf(7), hasTime: false, label: ds.nextWeek, detail: formatDay(isoDateOf(7), api.lang), today: false },
+        ],
+        loose: [],
+      };
     }
-    return out;
-  }, [api.lang, menu.query, t]);
+    const found = dateSuggestions(q, new Date(), api.lang === 'es', 5);
+    const mapEntry = (s: DateSuggestion) => ({
+      iso: s.iso,
+      hasTime: s.hasTime,
+      label: suggestionLabel(s, t, api.lang),
+      detail: s.hasTime
+        ? `${formatDay(s.iso.slice(0, 10), api.lang)} · ${s.iso.slice(11, 16)}`
+        : formatDay(s.iso.slice(0, 10), api.lang),
+      today: s.key === 'today',
+    });
+    return {
+      exact: found.filter((s) => s.exact).map(mapEntry),
+      loose: found.filter((s) => !s.exact).map(mapEntry),
+    };
+  }, [api.lang, atParsed.filterType, menu.kind, menu.query, t]);
+
+  const createTypes = useMemo(() => {
+    if (atParsed.filterType) return [atParsed.filterType];
+    return types;
+  }, [atParsed.filterType, types]);
 
   // Keyboard first: ↑↓ move, Enter/Tab insert. The listener runs in the capture phase so the
   // block underneath never sees those keys while the menu has something to pick.
@@ -200,67 +320,179 @@ export function InlineMenus(props: InlineMenuProps) {
         >
         {menu.kind === 'slash' ? (
           <div>
-            <div className="menu-label">{t.editor.slashTitle}</div>
-            {commands.length === 0 ? <div className="menu-empty">{t.views.noResults}</div> : null}
-            {commands.map((command) => (
-              <button
-                key={`${command.type}-${command.level ?? 0}`}
-                type="button"
-                className="menu-item"
-                onClick={() => props.onSlash(command)}
-              >
-                <span className="menu-icon" aria-hidden="true">
-                  <Icon name={blockIcon(command.type, command.level)} size={16} />
-                </span>
-                <span className="menu-title">{command.label}</span>
-                {markdownHint(command.type, command.level) ? (
-                  <span className="shortcut">{markdownHint(command.type, command.level)}</span>
-                ) : null}
-              </button>
-            ))}
+            {commands.length > 0 ? (
+              <>
+                <div className="menu-label">{t.editor.slashCreateBlock}</div>
+                {commands.map((command) => (
+                  <button
+                    key={`${command.type}-${command.level ?? 0}`}
+                    type="button"
+                    className="menu-item"
+                    onClick={() => props.onSlash(command)}
+                  >
+                    <span className="menu-icon" aria-hidden="true">
+                      <Icon name={blockIcon(command.type, command.level)} size={16} />
+                    </span>
+                    <span className="menu-title">{command.label}</span>
+                    {markdownHint(command.type, command.level) ? (
+                      <span className="shortcut">{markdownHint(command.type, command.level)}</span>
+                    ) : null}
+                  </button>
+                ))}
+              </>
+            ) : null}
+            {slashObjectTypes.length > 0 ? (
+              <>
+                {commands.length > 0 ? <div className="menu-separator" /> : null}
+                <div className="menu-label">{t.editor.slashCreateObject}</div>
+                {slashObjectTypes.map((def) => {
+                  const lbl = typeLabel(def, api.lang);
+                  return (
+                    <button
+                      key={`obj-${def.id}`}
+                      type="button"
+                      className="menu-item"
+                      onClick={() => props.onSlashCreateObject(def.id)}
+                    >
+                      <TypeChip typeId={def.id} size={22} />
+                      <span className="menu-title">{t.editor.newOfType(lbl)}</span>
+                    </button>
+                  );
+                })}
+              </>
+            ) : null}
+            {slashDateShortcuts.length > 0 ? (
+              <>
+                {commands.length > 0 || slashObjectTypes.length > 0 ? <div className="menu-separator" /> : null}
+                <div className="menu-label">{t.editor.slashLinkDate}</div>
+                {slashDateShortcuts.map((entry) => (
+                  <button
+                    key={`date-${entry.key}`}
+                    type="button"
+                    className="menu-item"
+                    onClick={() => props.onDate(entry.iso, entry.hasTime)}
+                  >
+                    <span className="menu-icon menu-icon-date" aria-hidden="true">
+                      {entry.iso.slice(8, 10)}
+                    </span>
+                    <span className="menu-title">{entry.label}</span>
+                    <span className="menu-hint">{entry.hasTime ? entry.iso.slice(11, 16) : formatDay(entry.iso, api.lang)}</span>
+                  </button>
+                ))}
+              </>
+            ) : null}
+            {commands.length === 0 && slashObjectTypes.length === 0 && slashDateShortcuts.length === 0 ? (
+              <div className="menu-empty">{t.views.noResults}</div>
+            ) : null}
           </div>
         ) : null}
 
         {menu.kind === 'at' ? (
           <div>
-            <div className="menu-label">{t.editor.dates}</div>
-            {dates.map((entry) => (
-              <button key={entry.iso} type="button" className="menu-item" onClick={() => props.onDate(entry.iso)}>
-                <span className="menu-icon menu-icon-date" aria-hidden="true">
-                  {entry.iso.slice(8, 10)}
-                </span>
-                <span className="menu-title">{entry.label}</span>
-                {entry.today ? <Icon name="enter" size={13} className="menu-enter" /> : null}
-              </button>
-            ))}
-            <div className="menu-separator" />
-            <div className="menu-label">{t.editor.objects}</div>
+            {matchingAtTypes.length > 0 ? (
+              <>
+                <div className="menu-label">{t.editor.types}</div>
+                {matchingAtTypes.map((def) => {
+                  const lbl = typeLabel(def, api.lang);
+                  const slug = typeSlug(lbl);
+                  return (
+                    <button
+                      key={`type-${def.id}`}
+                      type="button"
+                      className="menu-item"
+                      onClick={() => props.onPickType(slug)}
+                    >
+                      <TypeChip typeId={def.id} size={20} />
+                      <span className="menu-title">{`@${slug}/`}</span>
+                      <span className="menu-hint">{lbl}</span>
+                    </button>
+                  );
+                })}
+                <div className="menu-separator" />
+              </>
+            ) : null}
+            {dates.exact.length > 0 ? (
+              <>
+                <div className="menu-label">{t.editor.dates}</div>
+                {dates.exact.map((entry) => (
+                  <button
+                    key={entry.iso}
+                    type="button"
+                    className="menu-item"
+                    onClick={() => props.onDate(entry.iso, entry.hasTime)}
+                  >
+                    <span className="menu-icon menu-icon-date" aria-hidden="true">
+                      {entry.iso.slice(8, 10)}
+                    </span>
+                    <span className="menu-title">{entry.label}</span>
+                    <span className="menu-hint">{entry.detail}</span>
+                    {entry.today ? <Icon name="enter" size={13} className="menu-enter" /> : null}
+                  </button>
+                ))}
+                <div className="menu-separator" />
+              </>
+            ) : null}
+            <div className="menu-label">
+              {atParsed.filterType ? typeLabel(atParsed.filterType, api.lang) : t.editor.objects}
+            </div>
             {objects.length === 0 ? <div className="menu-empty">{t.views.noResults}</div> : null}
-            {objects.map((object) => (
-              <button
-                key={object.id}
-                type="button"
-                className="menu-item"
-                onClick={() => props.onMention(object.id, object.title || t.editor.untitled)}
-              >
-                <Orb kind={orbOf(object.type_id)} size={10} />
-                <span className="menu-title">{object.title || t.editor.untitled}</span>
-                <span className="menu-hint">{ws?.typeLabel(object.type_id, api.lang)}</span>
-              </button>
-            ))}
+            {objects.map((object) => {
+              const thumb = assetIdOfObject(object);
+              return (
+                <button
+                  key={object.id}
+                  type="button"
+                  className="menu-item"
+                  onClick={() => props.onMention(object.id, object.title || t.editor.untitled)}
+                >
+                  {thumb !== '' ? (
+                    <AssetImage
+                      assetId={thumb}
+                      alt=""
+                      className="menu-thumb"
+                      fallback={<Orb kind={orbOf(object.type_id)} size={14} />}
+                    />
+                  ) : (
+                    <Orb kind={orbOf(object.type_id)} size={10} />
+                  )}
+                  <span className="menu-title">{object.title || t.editor.untitled}</span>
+                  <span className="menu-hint">{ws?.typeLabel(object.type_id, api.lang)}</span>
+                </button>
+              );
+            })}
+            {dates.loose.length > 0 ? (
+              <>
+                <div className="menu-separator" />
+                <div className="menu-label">{t.editor.dates}</div>
+                {dates.loose.map((entry) => (
+                  <button
+                    key={entry.iso}
+                    type="button"
+                    className="menu-item"
+                    onClick={() => props.onDate(entry.iso, entry.hasTime)}
+                  >
+                    <span className="menu-icon menu-icon-date" aria-hidden="true">
+                      {entry.iso.slice(8, 10)}
+                    </span>
+                    <span className="menu-title">{entry.label}</span>
+                    <span className="menu-hint">{entry.detail}</span>
+                  </button>
+                ))}
+              </>
+            ) : null}
             <div className="menu-separator" />
-            <div className="menu-label">{t.editor.types}</div>
-            {types.map((def) => (
+            <div className="menu-label">{t.editor.slashCreateObject}</div>
+            {createTypes.map((def) => (
               <button
                 key={def.id}
                 type="button"
                 className="menu-item"
-                onClick={() => props.onCreate(def.id)}
+                onClick={() => props.onCreate(def.id, atParsed.needle.trim())}
               >
                 <span className="menu-icon" aria-hidden="true">
                   <Icon name="plus" size={15} />
                 </span>
-                {t.editor.createAs(menu.query.trim() || t.editor.untitled, ws?.typeLabel(def.id, api.lang) ?? def.id)}
+                {t.editor.createAs(atParsed.needle.trim() || t.editor.untitled, ws?.typeLabel(def.id, api.lang) ?? def.id)}
               </button>
             ))}
           </div>
@@ -334,6 +566,8 @@ function blockIcon(type: string, level?: number): IconName {
       return 'quote';
     case 'callout':
       return 'callout';
+    case 'group':
+      return 'library';
     case 'code':
       return 'code';
     case 'math':
@@ -404,25 +638,58 @@ function orbOf(typeId: string) {
 
 export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; onClose: () => void }) {
   const api = useEditor();
+  const app = useApp();
+  const ws = app.ws;
   const t = api.t;
-  const [view, setView] = useState<'root' | 'turn' | 'color'>('root');
+  const [view, setView] = useState<'root' | 'turn' | 'color' | 'embedView' | 'toObject'>('root');
   const block = api.blockOf(state.blockId);
   const type = block ? typeOf(block) : 'paragraph';
+  const isEmbed = type === 'embed' && block !== null && asString(block['object_id']) !== '';
+  const embedObjectId = isEmbed ? asString(block['object_id']) : '';
+  const currentViewMode = isEmbed ? asString(block['view_mode']) || 'link' : '';
+  const grouped = block !== null && asString(block['group_id']) !== '';
+
+  const objectTypes = useMemo(() => {
+    if (!ws) return [];
+    return [...ws.customTypes(), ...ws.standardTypes()].filter(
+      (def) => def.id !== 'tag' && def.id !== 'set' && def.id !== 'image' && def.id !== 'audio' && def.id !== 'pdf' && def.id !== 'web',
+    );
+  }, [ws]);
 
   return (
     <div className="menu-host" data-menu-for={state.blockId}>
-      <Popover anchor={state.anchor} onClose={onClose} width={240}>
+      <Popover anchor={state.anchor} onClose={onClose} width={250}>
         {view === 'root' ? (
           <div>
-            <button type="button" className="menu-item" onClick={() => setView('turn')}>
-              <Icon name="paragraph" size={15} />
-              {t.editor.turnInto}
-              <Icon name="chevron" size={14} className="shortcut-icon" />
-            </button>
+            {isEmbed ? (
+              <button type="button" className="menu-item" onClick={() => setView('embedView')}>
+                <Icon name="gallery" size={15} />
+                {t.editor.blockView}
+                <Icon name="chevron" size={14} className="shortcut-icon" />
+              </button>
+            ) : (
+              <button type="button" className="menu-item" onClick={() => setView('turn')}>
+                <Icon name="paragraph" size={15} />
+                {t.editor.turnInto}
+                <Icon name="chevron" size={14} className="shortcut-icon" />
+              </button>
+            )}
             <button type="button" className="menu-item" onClick={() => setView('color')}>
               <Icon name="color" size={15} />
               {t.editor.color}
               <Icon name="chevron" size={14} className="shortcut-icon" />
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                api.toggleGroup(state.blockId);
+                onClose();
+              }}
+            >
+              <Icon name="library" size={15} />
+              {grouped ? t.editor.ungroupBlock : t.editor.groupBlock}
+              <span className="menu-hint">Ctrl G</span>
             </button>
             <div className="menu-separator" />
             <button
@@ -447,6 +714,19 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
               <Icon name="link" size={15} />
               {t.editor.copyLink}
             </button>
+            {block && isTextBlock(block) ? (
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  api.copyMarkdown(state.blockId);
+                  onClose();
+                }}
+              >
+                <Icon name="code" size={15} />
+                {t.editor.copyMarkdown}
+              </button>
+            ) : null}
             <button
               type="button"
               className="menu-item"
@@ -472,16 +752,10 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
               <span className="menu-hint">{'Ctrl ⇧ ↓'}</span>
             </button>
             {block && isTextBlock(block) ? (
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  api.turnIntoObject(state.blockId);
-                  onClose();
-                }}
-              >
+              <button type="button" className="menu-item" onClick={() => setView('toObject')}>
                 <Icon name="turnIntoObject" size={15} />
                 {t.editor.turnIntoObject}
+                <Icon name="chevron" size={14} className="shortcut-icon" />
               </button>
             ) : null}
             <div className="menu-separator" />
@@ -494,8 +768,86 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
               }}
             >
               <Icon name="trash" size={15} />
-              {t.editor.deleteBlock}
+              {isEmbed ? t.editor.removeFromNote : t.editor.deleteBlock}
             </button>
+            {isEmbed && embedObjectId !== '' ? (
+              <button
+                type="button"
+                className="menu-item is-danger"
+                onClick={() => {
+                  api.trashReferencedObject(embedObjectId);
+                  onClose();
+                }}
+              >
+                <Icon name="trash" size={15} />
+                {t.editor.trashObject}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {view === 'embedView' ? (
+          <div>
+            <button type="button" className="menu-item" onClick={() => setView('root')}>
+              <Icon name="back" size={14} />
+              {t.editor.blockView}
+            </button>
+            <div className="menu-separator" />
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                api.embedToInline(state.blockId);
+                onClose();
+              }}
+            >
+              <Icon name="link" size={15} />
+              {t.editor.viewInline}
+            </button>
+            {(
+              [
+                ['link', t.editor.viewLink],
+                ['compact', t.editor.viewCompact],
+                ['wide', t.editor.viewWide],
+              ] as const satisfies ReadonlyArray<readonly [EmbedViewMode, string]>
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  api.setEmbedViewMode(state.blockId, mode);
+                  onClose();
+                }}
+              >
+                <Icon name={currentViewMode === mode ? 'check' : 'gallery'} size={15} />
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {view === 'toObject' ? (
+          <div>
+            <button type="button" className="menu-item" onClick={() => setView('root')}>
+              <Icon name="back" size={14} />
+              {t.editor.turnIntoObject}
+            </button>
+            <div className="menu-separator" />
+            {objectTypes.map((def) => (
+              <button
+                key={def.id}
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  api.turnIntoObject(state.blockId, def.id);
+                  onClose();
+                }}
+              >
+                <TypeChip typeId={def.id} size={18} />
+                <span className="menu-title">{typeLabel(def, api.lang)}</span>
+              </button>
+            ))}
           </div>
         ) : null}
 
@@ -597,22 +949,54 @@ export interface SelectionInfo {
 
 export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClose: () => void }) {
   const api = useEditor();
+  const app = useApp();
+  const ws = app.ws;
   const t = api.t;
-  const [panel, setPanel] = useState<'none' | 'color' | 'link'>('none');
+  const [panel, setPanel] = useState<'none' | 'color' | 'link' | 'toObject' | 'linkObject'>('none');
   const [href, setHref] = useState('https://');
+  const [search, setSearch] = useState('');
+
+  const objectTypes = useMemo(() => {
+    if (!ws) return [];
+    return [...ws.customTypes(), ...ws.standardTypes()].filter(
+      (def) => def.id !== 'tag' && def.id !== 'set' && def.id !== 'image' && def.id !== 'audio' && def.id !== 'pdf' && def.id !== 'web',
+    );
+  }, [ws]);
+
+  const matchingObjects = useMemo(() => {
+    if (!ws || panel !== 'linkObject') return [];
+    const needle = fold(search.trim());
+    return ws
+      .all()
+      .filter((object) => {
+        if (object.trashed_at !== '' || object.properties['is_template'] === true) return false;
+        if (needle === '') return true;
+        return fold(object.title).includes(needle);
+      })
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+      .slice(0, 8);
+  }, [ws, panel, search]);
 
   const mark = (name: 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'highlight') => {
     api.applyMark(info.blockId, info.start, info.end, name);
     onClose();
   };
 
+  const flipUp = info.anchor.y > window.innerHeight - 260;
+
   return (
     <div
       className="selection-toolbar anim-pop"
-      style={{ left: info.anchor.x, top: info.anchor.y }}
+      data-flip={flipUp ? 'true' : undefined}
+      style={{
+        left: Math.max(210, Math.min(info.anchor.x, window.innerWidth - 210)),
+        top: info.anchor.y,
+      }}
       role="toolbar"
       aria-label={t.actions.edit}
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => {
+        if ((event.target as HTMLElement).tagName !== 'INPUT') event.preventDefault();
+      }}
     >
       <button type="button" className="sel-button" title={t.editor.selection.bold} aria-label={t.editor.selection.bold} onClick={() => mark('bold')}>
         <Icon name="bold" size={15} stroke={2.25} />
@@ -628,6 +1012,18 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
       </button>
       <button type="button" className="sel-button" title={t.editor.selection.code} aria-label={t.editor.selection.code} onClick={() => mark('code')}>
         <Icon name="code" size={15} />
+      </button>
+      <button
+        type="button"
+        className="sel-button"
+        title={t.editor.selection.math}
+        aria-label={t.editor.selection.math}
+        onClick={() => {
+          api.selectionToMath(info.blockId, info.start, info.end);
+          onClose();
+        }}
+      >
+        <Icon name="math" size={15} />
       </button>
       <span className="sel-divider" aria-hidden="true" />
       <button
@@ -660,44 +1056,133 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
       <span className="sel-divider" aria-hidden="true" />
       <button
         type="button"
+        className="sel-button"
+        title={t.editor.selection.linkObject}
+        aria-label={t.editor.selection.linkObject}
+        onClick={() => {
+          setSearch('');
+          setPanel(panel === 'linkObject' ? 'none' : 'linkObject');
+        }}
+      >
+        @
+      </button>
+      <button
+        type="button"
         className="sel-button sel-button-text"
         title={t.editor.selection.toObject}
-        onClick={() => {
-          api.selectionToObject(info.blockId, info.start, info.end);
-          onClose();
-        }}
+        onClick={() => setPanel(panel === 'toObject' ? 'none' : 'toObject')}
       >
         {t.editor.selection.toObject}
       </button>
       {panel === 'color' ? (
-        <div className="sel-panel">
-          {STANDARD_PALETTE.map((name) => (
+        <div className="sel-panel sel-panel-colors">
+          <div className="sel-panel-label">{t.editor.selection.color}</div>
+          <div className="sel-swatch-row">
+            {STANDARD_PALETTE.map((name) => (
+              <button
+                key={`fg-${name}`}
+                type="button"
+                className="color-swatch"
+                style={{ background: 'transparent', color: inkOf(name), borderColor: 'var(--border)' }}
+                aria-label={`${t.editor.selection.color} ${name}`}
+                title={name}
+                onClick={() => {
+                  api.applyStyle(info.blockId, info.start, info.end, { text_color: name });
+                  onClose();
+                }}
+              >
+                A
+              </button>
+            ))}
             <button
-              key={name}
               type="button"
-              className="color-swatch"
-              style={{ background: washOf(name), color: inkOf(name) }}
-              aria-label={`${t.editor.selection.color} ${name}`}
-              title={name}
+              className="color-swatch color-swatch-plain"
+              aria-label={`${t.editor.selection.color} ${t.actions.remove}`}
               onClick={() => {
-                api.applyStyle(info.blockId, info.start, info.end, { text_color: name });
+                api.applyStyle(info.blockId, info.start, info.end, { text_color: '' });
                 onClose();
               }}
             >
-              A
+              ×
+            </button>
+          </div>
+          <div className="sel-panel-label">{t.editor.selection.bgColor}</div>
+          <div className="sel-swatch-row">
+            {STANDARD_PALETTE.map((name) => (
+              <button
+                key={`bg-${name}`}
+                type="button"
+                className="color-swatch"
+                style={{ background: washOf(name), color: inkOf(name) }}
+                aria-label={`${t.editor.selection.bgColor} ${name}`}
+                title={name}
+                onClick={() => {
+                  api.applyStyle(info.blockId, info.start, info.end, { bg_color: name });
+                  onClose();
+                }}
+              >
+                A
+              </button>
+            ))}
+            <button
+              type="button"
+              className="color-swatch color-swatch-plain"
+              aria-label={`${t.editor.selection.bgColor} ${t.actions.remove}`}
+              onClick={() => {
+                api.applyStyle(info.blockId, info.start, info.end, { bg_color: '' });
+                onClose();
+              }}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {panel === 'toObject' ? (
+        <div className="sel-panel sel-panel-list">
+          <div className="sel-panel-label">{t.editor.slashCreateObject}</div>
+          {objectTypes.map((def) => (
+            <button
+              key={def.id}
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                api.selectionToObject(info.blockId, info.start, info.end, def.id);
+                onClose();
+              }}
+            >
+              <TypeChip typeId={def.id} size={18} />
+              <span className="menu-title">{typeLabel(def, api.lang)}</span>
             </button>
           ))}
-          <button
-            type="button"
-            className="color-swatch color-swatch-plain"
-            aria-label={`${t.editor.selection.color} ${t.actions.remove}`}
-            onClick={() => {
-              api.applyStyle(info.blockId, info.start, info.end, { text_color: '' });
-              onClose();
-            }}
-          >
-            A
-          </button>
+        </div>
+      ) : null}
+      {panel === 'linkObject' ? (
+        <div className="sel-panel sel-panel-list">
+          <input
+            className="sel-input"
+            value={search}
+            autoFocus
+            placeholder={t.nav.searchPlaceholder}
+            aria-label={t.editor.selection.linkObject}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {matchingObjects.length === 0 ? <div className="menu-empty">{t.views.noResults}</div> : null}
+          {matchingObjects.map((obj) => (
+            <button
+              key={obj.id}
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                api.selectionLinkObject(info.blockId, info.start, info.end, obj.id, obj.title || t.editor.untitled);
+                onClose();
+              }}
+            >
+              <Orb kind={orbOf(obj.type_id)} size={10} />
+              <span className="menu-title">{obj.title || t.editor.untitled}</span>
+              <span className="menu-hint">{ws?.typeLabel(obj.type_id, api.lang)}</span>
+            </button>
+          ))}
         </div>
       ) : null}
       {panel === 'link' ? (

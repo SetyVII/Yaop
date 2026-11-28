@@ -15,10 +15,10 @@ import { BlockText } from './richText';
 import { anchorOf, ObjectPicker } from './Menus';
 import { WebCard, type WebCardSize } from './WebCard';
 import { WEB_TYPE } from './weblink';
-import { Icon } from '../components/Icon';
+import { Icon, TypeChip } from '../components/Icon';
 import { AssetImage } from '../components/AssetImage';
 import { Orb, Waveform } from '../components/Primitives';
-import { assetUrl, mediaIdOf, uploadBinaryAsset, uploadImageAsset, uploadImageFromUrl } from '../state/assets';
+import { assetIdOfObject, assetUrl, mediaIdOf, uploadBinaryAsset, uploadImageAsset, uploadImageFromUrl } from '../state/assets';
 import { recordingClock, useVoiceNote } from './VoiceNote';
 import { extractClipboardImages, normalizeWebUrl } from './paste';
 import { useWorkspace } from '../state/app';
@@ -438,33 +438,138 @@ function TableBlock({ block }: { block: Block }) {
 
 function EmbedBlock({ block }: { block: Block }) {
   const api = useEditor();
+  const ws = useWorkspace();
   const { t } = api;
   const id = asString(block.id);
   const objectId = asString(block['object_id']);
+  const viewMode = asString(block['view_mode']) || 'link';
+  const targetObj = objectId === '' ? undefined : ws.get(objectId);
   const target = objectId === '' ? null : api.objectOf(objectId);
   const [picking, setPicking] = useState(false);
 
   if (objectId !== '' && target && target.typeId === WEB_TYPE) {
-    return <WebCard block={null} objectId={objectId} size={webCardSize(asString(block['view_mode']))} />;
+    return <WebCard block={null} objectId={objectId} size={webCardSize(viewMode)} />;
   }
 
   if (objectId !== '' && target) {
+    const tags = Array.isArray(targetObj?.properties['tags'])
+      ? (targetObj.properties['tags'] as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 3)
+      : [];
+    const coverAsset = targetObj ? assetIdOfObject(targetObj) : '';
+    const rawBlocks = targetObj && Array.isArray(targetObj.properties['blocks']) ? targetObj.properties['blocks'] : [];
+    const firstText = rawBlocks.find((b) => typeof (b as { text?: unknown })?.text === 'string' && (b as { text: string }).text.trim() !== '');
+    const snippet = firstText ? asString((firstText as { text?: string }).text).trim().slice(0, 140) : '';
+
+    if (viewMode === 'link') {
+      return (
+        <div className="block-card embed-card embed-link">
+          <button
+            type="button"
+            className="embed-link-main"
+            onClick={() => api.openObject(objectId)}
+            title={t.actions.open}
+          >
+            <TypeChip typeId={target.typeId} size={20} />
+            <span className="embed-link-title">{target.title || t.editor.untitled}</span>
+            {tags.length > 0 ? (
+              <span className="embed-tags">
+                {tags.map((tag) => (
+                  <span key={tag} className="embed-tag-pill">
+                    #{tag}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="card-meta">{api.typeLabel(target.typeId)}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="embed-more"
+            aria-label={t.editor.blockMenu}
+            title={t.editor.blockMenu}
+            onClick={(event) => api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) })}
+          >
+            <Icon name="more" size={14} />
+          </button>
+        </div>
+      );
+    }
+
+    if (viewMode === 'wide' || viewMode === 'full') {
+      return (
+        <div className="block-card embed-card embed-wide">
+          <button
+            type="button"
+            className="embed-wide-body"
+            onClick={() => api.openObject(objectId)}
+            title={t.actions.open}
+          >
+            {coverAsset !== '' ? (
+              <AssetImage
+                assetId={coverAsset}
+                alt={target.title || t.editor.untitled}
+                className="embed-wide-thumb"
+                fallback={<Orb kind={orbOfType(target.typeId)} size={36} />}
+              />
+            ) : (
+              <Orb kind={orbOfType(target.typeId)} size={36} />
+            )}
+            <span className="card-main">
+              <span className="card-title">{target.title || t.editor.untitled}</span>
+              {snippet !== '' ? <span className="embed-snippet">{snippet}</span> : null}
+              <span className="card-meta">
+                {api.typeLabel(target.typeId)}
+                {tags.length > 0 ? ` · ${tags.map((tag) => `#${tag}`).join(' ')}` : ''}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="embed-more"
+            aria-label={t.editor.blockMenu}
+            title={t.editor.blockMenu}
+            onClick={(event) => api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) })}
+          >
+            <Icon name="more" size={14} />
+          </button>
+        </div>
+      );
+    }
+
     return (
-      <button
-        type="button"
-        className="block-card embed-card"
-        onClick={() => api.openObject(objectId)}
-        title={t.actions.open}
-      >
-        <Orb kind={orbOfType(target.typeId)} size={32} />
-        <span className="card-main">
-          <span className="card-title">{target.title || t.editor.untitled}</span>
-          <span className="card-meta">{api.typeLabel(target.typeId)}</span>
-        </span>
-        <span className="card-action">
-          {t.actions.open} <Icon name="open" size={13} />
-        </span>
-      </button>
+      <div className="block-card embed-card embed-compact">
+        <button
+          type="button"
+          className="embed-link-main"
+          onClick={() => api.openObject(objectId)}
+          title={t.actions.open}
+        >
+          {coverAsset !== '' ? (
+            <AssetImage
+              assetId={coverAsset}
+              alt={target.title || t.editor.untitled}
+              className="embed-compact-thumb"
+              fallback={<Orb kind={orbOfType(target.typeId)} size={32} />}
+            />
+          ) : (
+            <Orb kind={orbOfType(target.typeId)} size={32} />
+          )}
+          <span className="card-main">
+            <span className="card-title">{target.title || t.editor.untitled}</span>
+            <span className="card-meta">{api.typeLabel(target.typeId)}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="embed-more"
+          aria-label={t.editor.blockMenu}
+          title={t.editor.blockMenu}
+          onClick={(event) => api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) })}
+        >
+          <Icon name="more" size={14} />
+        </button>
+      </div>
     );
   }
 
@@ -773,20 +878,47 @@ function AudioBlock({ block }: { block: Block }) {
 }
 
 function PdfBlock({ block }: { block: Block }) {
-  const { t } = useEditor();
-  const pages = asNumber(block['page_count']) ?? 1;
-  const read = asNumber(block['last_read_page']) ?? 1;
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const pages = Math.max(1, asNumber(block['page_count']) ?? 1);
+  const read = Math.max(1, Math.min(pages, asNumber(block['last_read_page']) ?? 1));
+  const setPage = (next: number) => {
+    const clamped = Math.max(1, Math.min(pages, next));
+    api.editFields(id, { last_read_page: clamped });
+    api.flush(id);
+  };
   return (
-    <div className="block-card media-card">
+    <div className="block-card media-card pdf-card">
       <span className="pdf-badge" aria-hidden="true">
         PDF
       </span>
       <span className="card-main">
-        <span className="card-title">{asString(block['file_name'])}</span>
+        <span className="card-title">{asString(block['file_name']) || t.blocks.pdf}</span>
         <span className="card-meta">
           {t.blocks.pdf} · {read}/{pages}
         </span>
       </span>
+      <div className="pdf-controls">
+        <button
+          type="button"
+          className="pill"
+          disabled={api.readOnly || read <= 1}
+          aria-label={t.media.prevPage}
+          onClick={() => setPage(read - 1)}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="pill"
+          disabled={api.readOnly || read >= pages}
+          aria-label={t.media.nextPage}
+          onClick={() => setPage(read + 1)}
+        >
+          +
+        </button>
+      </div>
     </div>
   );
 }

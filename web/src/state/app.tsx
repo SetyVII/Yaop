@@ -60,7 +60,8 @@ export type TabKind =
   | 'tag'
   | 'graph'
   | 'trash'
-  | 'library';
+  | 'library'
+  | 'types';
 
 export interface Tab {
   id: string;
@@ -87,6 +88,10 @@ export interface AppApi {
   settingsSection: string;
   createModal: CreateModalState | null;
   closeCreateModal: () => void;
+  peek: { ids: string[]; index: number } | null;
+  openPeek: (ids: string[], index: number) => void;
+  closePeek: () => void;
+  stepPeek: (delta: -1 | 1) => void;
   requestCreate: (
     typeId: string,
     options?: {
@@ -105,6 +110,10 @@ export interface AppApi {
   openView: (kind: TabKind, target?: string) => void;
   closeTab: (id: string) => void;
   setActiveTab: (id: string) => void;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  goBack: () => void;
+  goForward: () => void;
   setSplitTab: (id: string | null) => void;
   toggleSidebar: () => void;
   toggleInspector: () => void;
@@ -179,6 +188,7 @@ const VIEW_TITLES: Record<string, string> = {
   graph: 'nav.graph',
   trash: 'nav.trash',
   library: 'nav.library',
+  types: 'nav.types',
 };
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -189,8 +199,63 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => readPref<Lang>(LANG_KEY, 'es'));
   const [autoLock, setAutoLockState] = useState<number>(() => Number(readPref(LOCK_KEY, '15')) || 0);
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'today', kind: 'today' }]);
-  const [activeTab, setActiveTab] = useState('today');
+  const [activeTab, setActiveTabRaw] = useState('today');
+  const [history, setHistory] = useState<{ stack: Tab[]; index: number }>({
+    stack: [{ id: 'today', kind: 'today' }],
+    index: 0,
+  });
   const [splitTab, setSplitTab] = useState<string | null>(null);
+
+  const pushHistory = useCallback((tab: Tab) => {
+    setHistory((prev) => {
+      if (prev.stack[prev.index]?.id === tab.id) return prev;
+      const nextStack = [...prev.stack.slice(0, prev.index + 1), tab].slice(-40);
+      return { stack: nextStack, index: nextStack.length - 1 };
+    });
+  }, []);
+
+  const setActiveTab = useCallback(
+    (id: string) => {
+      setActiveTabRaw(id);
+      setTabs((current) => {
+        const found = current.find((item) => item.id === id);
+        if (found) pushHistory(found);
+        return current;
+      });
+    },
+    [pushHistory],
+  );
+
+  const canGoBack = history.index > 0;
+  const canGoForward = history.index < history.stack.length - 1;
+
+  const restoreHistoryTab = useCallback((target: Tab) => {
+    setTabs((current) => {
+      if (current.some((item) => item.id === target.id)) return current;
+      return retargetTabs(current, activeTab, target);
+    });
+    setActiveTabRaw(target.id);
+  }, [activeTab]);
+
+  const goBack = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.index <= 0) return prev;
+      const nextIdx = prev.index - 1;
+      const target = prev.stack[nextIdx];
+      if (target) restoreHistoryTab(target);
+      return { ...prev, index: nextIdx };
+    });
+  }, [restoreHistoryTab]);
+
+  const goForward = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.index >= prev.stack.length - 1) return prev;
+      const nextIdx = prev.index + 1;
+      const target = prev.stack[nextIdx];
+      if (target) restoreHistoryTab(target);
+      return { ...prev, index: nextIdx };
+    });
+  }, [restoreHistoryTab]);
   // Narrow windows start with the chrome out of the way; both panes stay one click away.
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 900);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1100);
@@ -198,6 +263,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState('account');
   const [createModal, setCreateModal] = useState<CreateModalState | null>(null);
+  const [peek, setPeek] = useState<{ ids: string[]; index: number } | null>(null);
   const [toastMessage, setToastMessage] = useState('');
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [username, setUsername] = useState('');
@@ -432,23 +498,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [authLockKey(status, autoLock), lock]);
 
-  const openTab = useCallback((tab: Tab) => {
-    setTabs((current) => (current.some((item) => item.id === tab.id) ? current : [...current, tab]));
-    setActiveTab(tab.id);
-  }, []);
+  const openTab = useCallback(
+    (tab: Tab) => {
+      setTabs((current) => (current.some((item) => item.id === tab.id) ? current : [...current, tab]));
+      setActiveTabRaw(tab.id);
+      pushHistory(tab);
+    },
+    [pushHistory],
+  );
 
   const navigateTab = useCallback(
     (tab: Tab) => {
       setTabs((current) => retargetTabs(current, activeTab, tab));
       if (splitTab === activeTab) setSplitTab(tab.id);
-      setActiveTab(tab.id);
+      setActiveTabRaw(tab.id);
+      pushHistory(tab);
     },
-    [activeTab, splitTab],
+    [activeTab, splitTab, pushHistory],
   );
 
   const openObject = useCallback(
-    (id: string) => {
-      navigateTab({ id: `object:${id}`, kind: 'object', target: id });
+    (id: string, split = false) => {
+      const tab: Tab = { id: `object:${id}`, kind: 'object', target: id };
+      if (split) {
+        setTabs((current) => (current.some((item) => item.id === tab.id) ? current : [...current, tab]));
+        setSplitTab(tab.id);
+        return;
+      }
+      navigateTab(tab);
     },
     [navigateTab],
   );
@@ -673,6 +750,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [ws, openTab, openObject],
   );
 
+  const openPeek = useCallback((ids: string[], index: number) => {
+    if (ids.length === 0) return;
+    setPeek({ ids, index: Math.max(0, Math.min(index, ids.length - 1)) });
+  }, []);
+
+  const closePeek = useCallback(() => setPeek(null), []);
+
+  const stepPeek = useCallback((delta: -1 | 1) => {
+    setPeek((prev) => {
+      if (!prev) return null;
+      const next = prev.index + delta;
+      if (next < 0 || next >= prev.ids.length) return prev;
+      return { ...prev, index: next };
+    });
+  }, []);
+
   const api: AppApi = {
     status,
     ws,
@@ -690,6 +783,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     settingsSection,
     createModal,
     closeCreateModal,
+    peek,
+    openPeek,
+    closePeek,
+    stepPeek,
     requestCreate,
     autoLock,
     openTab,
@@ -698,6 +795,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openView,
     closeTab,
     setActiveTab,
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
     setSplitTab,
     toggleSidebar: () => setSidebarOpen((open) => !open),
     toggleInspector: () => setInspectorOpen((open) => !open),

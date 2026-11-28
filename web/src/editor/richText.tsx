@@ -16,6 +16,7 @@ import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
 import { idOf, markdownPrefix } from './blockops';
+import { mayBecomeDate } from '../core/query/datequery';
 import { pastedUrl } from './weblink';
 import { parsePastedMarkdown, pastedImages } from './paste';
 import { useEditor } from './context';
@@ -350,14 +351,37 @@ export interface Trigger {
   query: string;
 }
 
-/** Matches `/`, `@` or `#` only at a word boundary: menus never open inside a word. */
+/**
+ * Matches `/`, `@` or `#` at a word boundary, or `+` at the very start of an empty block:
+ * - `+` at offset 0 opens the same creation menu as `/` (Capacities-style).
+ * - `@` allows `/` for `@type/name` filtering and spaces while typing a date phrase (`@mañana 9`).
+ */
 export function triggerOf(text: string, caret: number): Trigger | null {
   const before = text.slice(0, Math.max(0, caret));
-  const match = /(^|[\s\u00a0])([/@#])([^\s\u00a0/@#]{0,40})$/.exec(before);
+
+  // `+` at the very start of the block opens the `/` creation menu.
+  const plusMatch = /^\+([^\s\u00a0/@#]{0,40})$/.exec(before);
+  if (plusMatch) {
+    const query = plusMatch[1] ?? '';
+    return { kind: 'slash', start: 0, query };
+  }
+
+  // `@` may contain `/` (for `@type/name`) or spaces while typing a natural date phrase.
+  const atIdx = before.lastIndexOf('@');
+  if (atIdx >= 0 && (atIdx === 0 || /[\s\u00a0]/.test(before[atIdx - 1] ?? ''))) {
+    const query = before.slice(atIdx + 1);
+    if (query.length <= 40 && !/[@#]/.test(query)) {
+      if (!/[\s\u00a0]/.test(query) || mayBecomeDate(query)) {
+        return { kind: 'at', start: atIdx, query };
+      }
+    }
+  }
+
+  const match = /(^|[\s\u00a0])([/#])([^\s\u00a0/@#]{0,40})$/.exec(before);
   if (!match) return null;
   const char = match[2] ?? '';
   const query = match[3] ?? '';
-  const kind = char === '/' ? 'slash' : char === '@' ? 'at' : 'hash';
+  const kind = char === '/' ? 'slash' : 'hash';
   return { kind, start: caret - query.length - 1, query };
 }
 

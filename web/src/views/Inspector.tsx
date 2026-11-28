@@ -9,6 +9,7 @@ import { Orb, Segmented, type OrbKind } from '../components/Primitives';
 import { formatDay, type Shape } from '../i18n';
 import type { es } from '../i18n/es';
 import { Icon, TypeChip } from '../components/Icon';
+import { DatePicker } from '../components/DatePicker';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type TypeDef } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -88,7 +89,7 @@ function ObjectInspector({ objectId }: { objectId: string }) {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
-  const [pane, setPane] = useState<'props' | 'links'>('props');
+  const [pane, setPane] = useState<'props' | 'links' | 'contains'>('props');
   const object = ws.get(objectId);
   if (!object) {
     return <div className="inspector-section muted">{t.editor.untitled}</div>;
@@ -98,6 +99,9 @@ function ObjectInspector({ objectId }: { objectId: string }) {
   const typeMap = new Map<string, TypeDef>();
   for (const item of [...ws.standardTypes(), ...ws.customTypes()]) typeMap.set(item.id, item);
   const backlinks = ws.backlinks(objectId);
+  const containsIds = [...new Set([...(object.links ?? []), ...(object.property_links ?? [])])].filter(
+    (id) => id !== objectId && Boolean(ws.get(id)) && ws.get(id)?.trashed_at === '',
+  );
   const keys = new Set((def?.properties ?? []).map((property) => property.key));
   const loose = Object.keys(object.properties)
     .filter((key) => !keys.has(key) && !SPECIAL_KEYS.has(key) && !key.startsWith('d:'))
@@ -143,6 +147,7 @@ function ObjectInspector({ objectId }: { objectId: string }) {
         options={[
           { value: 'props', label: t.editor.properties },
           { value: 'links', label: `${t.editor.links} · ${backlinks.length}` },
+          { value: 'contains', label: `${t.outlineFloat.contains} · ${containsIds.length}` },
         ]}
       />
 
@@ -260,7 +265,38 @@ function ObjectInspector({ objectId }: { objectId: string }) {
         </div>
       ) : null}
 
-      {pane === 'links' || backlinks.length > 0 ? (
+      {pane === 'contains' ? (
+        <div className="insp-pane" key="contains">
+          <div className="insp-section-label">{`${t.outlineFloat.contains} · ${containsIds.length}`}</div>
+          {containsIds.length === 0 ? (
+            <p className="muted">{t.outlineFloat.noContains}</p>
+          ) : (
+            <ul className="insp-backlinks anim-stagger">
+              {containsIds.map((id, idx) => {
+                const target = ws.get(id);
+                if (!target) return null;
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      className="insp-backlink-card"
+                      onClick={() => app.openPeek(containsIds, idx)}
+                    >
+                      <span className="insp-backlink-head">
+                        <Orb kind={ORB_KIND[target.type_id] ?? 'note'} size={10} />
+                        <strong>{target.title || t.editor.untitled}</strong>
+                        <span className="insp-backlink-type">{ws.typeLabel(target.type_id, lang)}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ) : null}
+
+      {pane === 'links' || (pane === 'props' && backlinks.length > 0) ? (
         <div className="insp-pane" key="links">
           <div className="insp-section-label">{`${t.editor.backlinks} · ${backlinks.length}`}</div>
           {backlinks.length === 0 ? (
@@ -381,16 +417,14 @@ function PropertyRow({
 
   if (property.kind === 'date') {
     return (
-      <label className="insp-prop">
+      <div className="insp-prop">
         <span className="insp-prop-label">{label}</span>
-        <input
-          className="input"
+        <DatePicker
+          value={str(value)}
           placeholder={empty}
-          type="date"
-          defaultValue={dateValue(value)}
-          onBlur={(event) => onWrite(property.key, event.target.value === '' ? undefined : event.target.value)}
+          onChange={(next) => onWrite(property.key, next)}
         />
-      </label>
+      </div>
     );
   }
 
