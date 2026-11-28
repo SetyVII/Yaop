@@ -5,7 +5,7 @@
 // - splicing pasted blocks or image blocks into the flat block list.
 
 import type { Block } from '../core/model/doc';
-import type { Run } from '../core/model/spans';
+import { normalizeRuns, type Run } from '../core/model/spans';
 import type { JsonObject } from '../core/model/wire';
 import {
   freshId,
@@ -17,7 +17,7 @@ import {
   withLevel,
   type BlocksResult,
 } from './blockops';
-import { displayTextOf, mergeRuns, runsOf, sliceRuns } from './runs';
+import { displayTextOf, runsOf, sliceRuns } from './runs';
 
 /**
  * Normalizes a user-entered or pasted Web link URL.
@@ -46,6 +46,16 @@ export function normalizeWebUrl(raw: string): string | null {
 }
 
 /** Extracts image `File`s from a clipboard or drag-and-drop `DataTransfer`, deduplicated. */
+/**
+ * Images of a paste, unless it also carries text: Office suites put a PNG rendering next to the
+ * copied text, and that paste means the text.
+ */
+export function pastedImages(data: DataTransfer | null | undefined): File[] {
+  if (!data) return [];
+  if (data.getData('text/plain').trim() !== '') return [];
+  return extractClipboardImages(data);
+}
+
 export function extractClipboardImages(data: DataTransfer | null | undefined): File[] {
   if (!data) return [];
   const out: File[] = [];
@@ -93,16 +103,16 @@ export function parseInlineMarkdown(text: string): { runs: Run[]; hasFormatting:
       runs.push({ text: match[2], href: match[3] });
       hasFormatting = true;
     } else if (match[4] !== undefined) {
-      runs.push({ text: match[4], marks: ['code'] });
+      runs.push({ text: match[4], code: true });
       hasFormatting = true;
     } else if (match[5] !== undefined || match[6] !== undefined) {
-      runs.push({ text: (match[5] ?? match[6]) as string, marks: ['bold'] });
+      runs.push({ text: (match[5] ?? match[6]) as string, bold: true });
       hasFormatting = true;
     } else if (match[7] !== undefined) {
-      runs.push({ text: match[7], marks: ['strikethrough'] });
+      runs.push({ text: match[7], strike: true });
       hasFormatting = true;
     } else if (match[8] !== undefined) {
-      runs.push({ text: match[8], marks: ['italic'] });
+      runs.push({ text: match[8], italic: true });
       hasFormatting = true;
     }
     cursor = match.index + match[0].length;
@@ -110,7 +120,7 @@ export function parseInlineMarkdown(text: string): { runs: Run[]; hasFormatting:
   if (cursor < text.length) {
     runs.push({ text: text.slice(cursor) });
   }
-  return { runs: mergeRuns(runs), hasFormatting };
+  return { runs: normalizeRuns(runs), hasFormatting };
 }
 
 function indentFromSpaces(prefix: string): number {
@@ -266,7 +276,7 @@ export function splicePastedBlocks(
   // Single formatted paragraph pasted into a text block: merge inline.
   if (pasted.length === 1 && typeOf(pasted[0]!) === 'paragraph' && isTextBlock(target)) {
     const inserted = runsOf(pasted[0]!);
-    const merged = mergeRuns([...before, ...inserted, ...after]);
+    const merged = normalizeRuns([...before, ...inserted, ...after]);
     const next = [...blocks];
     next[index] = { ...target, runs: merged } as Block;
     return {

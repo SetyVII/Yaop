@@ -504,6 +504,14 @@ body.is-dragging-block .block-gutter {
   align-items: flex-start;
   gap: var(--sp-1);
 }
+.toggle-hidden {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+  user-select: none;
+  white-space: nowrap;
+}
 .toggle-caret {
   flex: 0 0 auto;
   width: 18px;
@@ -1613,6 +1621,13 @@ button.embed-card:hover {
   opacity: 1;
 }
 
+.image-upload-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: var(--sp-3);
+}
 .image-upload-empty {
   display: flex;
   flex-direction: column;
@@ -1620,11 +1635,69 @@ button.embed-card:hover {
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 140px;
+  min-height: 112px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--r-sm);
   color: var(--ink-muted);
   font-size: var(--fs-sm);
   cursor: pointer;
 }
 .image-upload-empty:hover {
   color: var(--ink-primary);
+  border-color: var(--cta-bg);
+}
+.image-upload-url-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.image-upload-url-row .input {
+  flex: 1 1 auto;
+}
+.sel-button-text {
+  padding: 0 8px;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.editor-object-menu-wrap {
+  /* The header row is mono uppercase; the menu and its dialog are not. */
+  display: inline-flex;
+  margin-left: var(--sp-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.trash-dialog-text {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--fs-sm);
+}
+.trash-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trash-dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+.trash-dialog-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

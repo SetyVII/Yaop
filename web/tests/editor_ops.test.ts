@@ -23,7 +23,9 @@ import {
   listMarker,
   markdownPrefix,
   mergeBackward,
+  moveBlock,
   moveSubtree,
+  hiddenChildCount,
   removeBlock,
   renumber,
   roman,
@@ -210,6 +212,54 @@ describe('indent', () => {
     ];
     const result = indentBlock(blocks, 0, 1);
     expect(result.blocks.map((b) => levelOf(b))).toEqual([1, 2, 3]);
+  });
+});
+
+describe('move up/down (moveBlock)', () => {
+  const doc = () => [
+    block('paragraph', { text: 'a' }),
+    block('paragraph', { text: 'b' }),
+    block('paragraph', { text: 'b1', indent: 1 }),
+    block('paragraph', { text: 'b2', indent: 1 }),
+    block('paragraph', { text: 'c' }),
+  ];
+
+  it('swaps with the next sibling, carrying the children', () => {
+    expect(texts(moveBlock(doc(), 1, 1).blocks)).toEqual(['a', 'c', 'b', 'b1', 'b2']);
+  });
+
+  it('swaps with the previous sibling, jumping over its subtree', () => {
+    expect(texts(moveBlock(doc(), 4, -1).blocks)).toEqual(['a', 'c', 'b', 'b1', 'b2']);
+  });
+
+  it('swaps two children of the same parent', () => {
+    const result = moveBlock(doc(), 3, -1);
+    expect(texts(result.blocks)).toEqual(['a', 'b', 'b2', 'b1', 'c']);
+    expect(result.blocks.map((b) => levelOf(b))).toEqual([0, 0, 1, 1, 0]);
+  });
+
+  it('keeps a first or last child under its parent', () => {
+    expect(texts(moveBlock(doc(), 2, -1).blocks)).toEqual(['a', 'b', 'b1', 'b2', 'c']);
+    expect(texts(moveBlock(doc(), 3, 1).blocks)).toEqual(['a', 'b', 'b1', 'b2', 'c']);
+  });
+
+  it('does nothing at the edges', () => {
+    expect(texts(moveBlock(doc(), 0, -1).blocks)).toEqual(['a', 'b', 'b1', 'b2', 'c']);
+    expect(texts(moveBlock(doc(), 4, 1).blocks)).toEqual(['a', 'b', 'b1', 'b2', 'c']);
+  });
+});
+
+describe('hiddenChildCount', () => {
+  it('counts the children of a collapsed toggle only', () => {
+    const blocks = [
+      block('toggle', { text: 't', expanded: false }),
+      block('paragraph', { text: 'x', indent: 1 }),
+      block('paragraph', { text: 'y', indent: 2 }),
+      block('toggle', { text: 'u' }),
+      block('paragraph', { text: 'z', indent: 1 }),
+    ];
+    expect(hiddenChildCount(blocks, 0)).toBe(2);
+    expect(hiddenChildCount(blocks, 3)).toBe(0);
   });
 });
 

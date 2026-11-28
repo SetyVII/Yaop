@@ -17,6 +17,7 @@ import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans
 import { asString } from '../core/model/wire';
 import { idOf, markdownPrefix } from './blockops';
 import { pastedUrl } from './weblink';
+import { parsePastedMarkdown, pastedImages } from './paste';
 import { useEditor } from './context';
 import { displayOf, displayTextOf, paletteOf, runsOf, splitRunsAt } from './runs';
 
@@ -583,12 +584,22 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
       onKeyDown={handleKeyDown}
       onPaste={(event) => {
         event.preventDefault();
+        const images = pastedImages(event.clipboardData);
+        if (images.length > 0) {
+          api.pasteImages(id, images);
+          return;
+        }
         const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
-        const url = pastedUrl(text);
         const root = ref.current;
-        const offsets = url !== null && root ? selectionOffsets(root) : null;
+        const offsets = root ? selectionOffsets(root) : null;
+        const url = pastedUrl(text);
         if (url !== null && offsets) {
           api.pasteUrl(id, offsets.start, offsets.end, url);
+          return;
+        }
+        const parsed = parsePastedMarkdown(text);
+        if (parsed && offsets) {
+          api.pasteBlocks(id, offsets.start, offsets.end, parsed);
           return;
         }
         if (text !== '') document.execCommand('insertText', false, text);

@@ -15,7 +15,7 @@ import type { Shape } from '../i18n';
 import type { es } from '../i18n/es';
 import { useApp } from '../state/app';
 import type { ConvertOptions } from './blockops';
-import { typeOf } from './blockops';
+import { isTextBlock, typeOf } from './blockops';
 import { useEditor, type BlockMenuState, type InlineMenu, type PreviewState } from './context';
 import { inkOf, washOf } from './richText';
 import { paletteOf } from './runs';
@@ -42,6 +42,7 @@ export function slashCommands(t: Shape<typeof es>): Command[] {
     { type: 'heading', label: t.blocks.heading1, level: 1 },
     { type: 'heading', label: t.blocks.heading2, level: 2 },
     { type: 'heading', label: t.blocks.heading3, level: 3 },
+    { type: 'heading', label: t.blocks.heading4, level: 4 },
     { type: 'bullet_list', label: t.blocks.bullet_list },
     { type: 'numbered_list', label: t.blocks.numbered_list },
     { type: 'alphabetic_list', label: t.blocks.alphabetic_list },
@@ -318,7 +319,7 @@ export function InlineMenus(props: InlineMenuProps) {
 function blockIcon(type: string, level?: number): IconName {
   switch (type) {
     case 'heading':
-      return level === 2 ? 'h2' : level === 3 ? 'h3' : 'h1';
+      return level === 2 ? 'h2' : level === 3 ? 'h3' : level === 4 ? 'h4' : 'h1';
     case 'bullet_list':
     case 'alphabetic_list':
       return 'bullet';
@@ -446,6 +447,43 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
               <Icon name="link" size={15} />
               {t.editor.copyLink}
             </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                api.move(state.blockId, -1);
+                onClose();
+              }}
+            >
+              <Icon name="arrowUp" size={15} />
+              {t.editor.moveUp}
+              <span className="menu-hint">{'Ctrl ⇧ ↑'}</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                api.move(state.blockId, 1);
+                onClose();
+              }}
+            >
+              <Icon name="arrowDown" size={15} />
+              {t.editor.moveDown}
+              <span className="menu-hint">{'Ctrl ⇧ ↓'}</span>
+            </button>
+            {block && isTextBlock(block) ? (
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  api.turnIntoObject(state.blockId);
+                  onClose();
+                }}
+              >
+                <Icon name="turnIntoObject" size={15} />
+                {t.editor.turnIntoObject}
+              </button>
+            ) : null}
             <div className="menu-separator" />
             <button
               type="button"
@@ -618,6 +656,18 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
         onClick={() => mark('highlight')}
       >
         <Icon name="highlight" size={15} />
+      </button>
+      <span className="sel-divider" aria-hidden="true" />
+      <button
+        type="button"
+        className="sel-button sel-button-text"
+        title={t.editor.selection.toObject}
+        onClick={() => {
+          api.selectionToObject(info.blockId, info.start, info.end);
+          onClose();
+        }}
+      >
+        {t.editor.selection.toObject}
       </button>
       {panel === 'color' ? (
         <div className="sel-panel">

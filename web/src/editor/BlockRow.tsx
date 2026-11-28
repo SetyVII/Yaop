@@ -18,7 +18,8 @@ import { WEB_TYPE } from './weblink';
 import { Icon } from '../components/Icon';
 import { AssetImage } from '../components/AssetImage';
 import { Orb, Waveform } from '../components/Primitives';
-import { uploadImageAsset } from '../state/assets';
+import { uploadImageAsset, uploadImageFromUrl } from '../state/assets';
+import { extractClipboardImages, normalizeWebUrl } from './paste';
 import { useWorkspace } from '../state/app';
 
 /** Where a block sits inside a `group_id` run (`spec/text.md` §Groups). */
@@ -30,6 +31,8 @@ export interface BlockRowProps {
   sig: string;
   group: GroupPosition;
   first: boolean;
+  /** Children hidden under a collapsed toggle (0 otherwise). */
+  hidden: number;
 }
 
 /** Languages offered by the code block (identifiers, never translated). */
@@ -58,7 +61,7 @@ const CODE_LANGUAGES = [
   'latex',
 ];
 
-function BlockRowBase({ block, group, first }: BlockRowProps) {
+function BlockRowBase({ block, group, first, hidden }: BlockRowProps) {
   const api = useEditor();
   const { t } = api;
   const type = typeOf(block);
@@ -111,7 +114,7 @@ function BlockRowBase({ block, group, first }: BlockRowProps) {
           </span>
         ) : null}
         <div className="block-content">
-          <BlockBody block={block} placeholder={placeholder} />
+          <BlockBody block={block} placeholder={placeholder} hidden={hidden} />
         </div>
       </div>
     </div>
@@ -121,10 +124,10 @@ function BlockRowBase({ block, group, first }: BlockRowProps) {
 export const BlockRow = memo(
   BlockRowBase,
   (prev, next) =>
-    prev.sig === next.sig && prev.group === next.group && prev.first === next.first,
+    prev.sig === next.sig && prev.group === next.group && prev.first === next.first && prev.hidden === next.hidden,
 );
 
-function BlockBody({ block, placeholder }: { block: Block; placeholder?: string }) {
+function BlockBody({ block, placeholder, hidden = 0 }: { block: Block; placeholder?: string; hidden?: number }) {
   const api = useEditor();
   const { t } = api;
   const type = typeOf(block);
@@ -138,7 +141,7 @@ function BlockBody({ block, placeholder }: { block: Block; placeholder?: string 
           <BlockText
             block={block}
             className={`bt-heading bt-h${level}`}
-            label={t.blocks[`heading${Math.min(3, level)}` as 'heading1' | 'heading2' | 'heading3']}
+            label={t.blocks[`heading${Math.min(4, Math.max(1, level))}` as 'heading1' | 'heading2' | 'heading3' | 'heading4']}
           />
           <span className="heading-level-badge mono" aria-hidden="true">{`H${level}`}</span>
         </div>
@@ -190,6 +193,11 @@ function BlockBody({ block, placeholder }: { block: Block; placeholder?: string 
             <Icon name="toggle" size={14} stroke={2} />
           </button>
           <BlockText block={block} label={t.blocks.toggle} />
+          {!expanded && hidden > 0 ? (
+            <span className="toggle-hidden mono" contentEditable={false}>
+              {t.editor.hiddenChildren(hidden)}
+            </span>
+          ) : null}
         </div>
       );
     }
@@ -491,8 +499,12 @@ function ImageBlock({ block }: { block: Block }) {
   const id = asString(block.id);
   const width = Math.round((asNumber(block['width_percent']) ?? 1) * 100);
   const asset = asString(block['asset_id']);
+  const [urlInput, setUrlInput] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const onUpload = async (file: File) => {
+    if (busy) return;
+    setBusy(true);
     try {
       const assetId = await uploadImageAsset(ws, file);
       api.editFields(id, { asset_id: assetId });
@@ -500,11 +512,41 @@ function ImageBlock({ block }: { block: Block }) {
       api.notify(t.toast.saved);
     } catch {
       api.notify(t.toast.error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onUploadUrl = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    const clean = normalizeWebUrl(urlInput);
+    if (!clean) return;
+    setBusy(true);
+    try {
+      const assetId = await uploadImageFromUrl(ws, clean);
+      api.editFields(id, { asset_id: assetId });
+      api.flush(id);
+      setUrlInput('');
+      api.notify(t.toast.saved);
+    } catch {
+      api.notify(t.toast.error);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="block-card image-card">
+    <div
+      className="block-card image-card"
+      onPaste={(event) => {
+        const images = extractClipboardImages(event.clipboardData);
+        if (images.length > 0) {
+          event.preventDefault();
+          void onUpload(images[0]!);
+        }
+      }}
+    >
       <div className="image-frame" style={{ width: `${Math.max(25, Math.min(100, width))}%` }}>
         {asset !== '' ? (
           <AssetImage
@@ -518,20 +560,42 @@ function ImageBlock({ block }: { block: Block }) {
             }
           />
         ) : (
-          <label className="image-upload-empty">
-            <Icon name="upload" size={18} />
-            <span>{t.editor.uploadImage}</span>
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) void onUpload(file);
-              }}
-            />
-          </label>
+          <div className="image-upload-empty-wrap">
+            <label className="image-upload-empty">
+              <Icon name="upload" size={18} />
+              <span>{busy ? t.editor.createModal.uploading : t.editor.pasteImageHint}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) void onUpload(file);
+                }}
+              />
+            </label>
+            <form className="image-upload-url-row" onSubmit={(event) => void onUploadUrl(event)}>
+              <input
+                type="text"
+                inputMode="url"
+                className="input"
+                value={urlInput}
+                placeholder={t.editor.pasteImageUrl}
+                disabled={busy}
+                onChange={(event) => setUrlInput(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="button"
+                data-variant="primary"
+                disabled={busy || normalizeWebUrl(urlInput) === null}
+              >
+                {t.actions.save}
+              </button>
+            </form>
+          </div>
         )}
       </div>
       <div className="card-foot">

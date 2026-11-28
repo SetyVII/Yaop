@@ -520,3 +520,102 @@ button.pill {
   white-space: nowrap;
   border: 0;
 }
+
+/* Special object creation modal (Image / Web link / Audio / PDF) */
+.create-modal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.create-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.create-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 156px;
+  padding: var(--sp-4);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.create-dropzone:hover,
+.create-dropzone.is-dragging {
+  border-color: var(--cta-bg);
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+}
+.create-dropzone.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+.create-dropzone-main {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+.create-dropzone-hint {
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+}
+.create-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
+}
+.create-divider::before,
+.create-divider::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--border);
+}
+.create-url-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.create-field-label {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+.create-url-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.create-url-row .input {
+  flex: 1 1 auto;
+}
+.create-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+}
+.create-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--danger, #dc2626) 10%, transparent);
+  color: var(--danger, #dc2626);
+  font-size: var(--fs-xs);
+}
+.create-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}

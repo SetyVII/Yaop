@@ -76,8 +76,7 @@ export function Library({ typeId }: { typeId?: string }) {
   );
 
   const createObject = async (id: string) => {
-    const object = await ws.create({ typeId: id });
-    app.openObject(object.id);
+    await app.requestCreate(id);
   };
 
   if (!typeId) return <Overview />;

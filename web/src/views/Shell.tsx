@@ -53,10 +53,7 @@ export function Shell() {
   const split = splitTab ? tabs.find((tab) => tab.id === splitTab) : undefined;
 
   const createObject = async (typeId: string, inNewTab = false) => {
-    if (!ws) return;
-    const object = await ws.create({ typeId });
-    if (inNewTab) app.openTab({ id: `object:${object.id}`, kind: 'object', target: object.id });
-    else app.openObject(object.id);
+    await app.requestCreate(typeId, { inNewTab });
   };
 
   // One O(N) pass over the vault whenever workspace version changes (instead of 16 scans per render).
@@ -215,7 +212,7 @@ export function Shell() {
             <div className="nav-heading">
               <span className="label">{t.nav.types}</span>
             </div>
-            {standardList(ws, app.lang).map(({ id, label }) => (
+            {allTypesList(ws, app.lang).map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
@@ -393,7 +390,7 @@ export function Shell() {
           width={240}
         >
           <div className="menu-label">{t.editor.types}</div>
-          {standardList(ws, app.lang).map(({ id, label }) => (
+          {allTypesList(ws, app.lang).map(({ id, label }) => (
             <button
               key={id}
               type="button"
@@ -506,6 +503,14 @@ const STANDARD_IDS = [
   'pdf',
 ];
 
-function standardList(ws: ReturnType<typeof useApp>['ws'], lang: 'es' | 'en' = 'es'): Array<{ id: string; label: string }> {
-  return STANDARD_IDS.map((id) => ({ id, label: ws?.typeLabel(id, lang) ?? id }));
+function allTypesList(
+  ws: ReturnType<typeof useApp>['ws'],
+  lang: 'es' | 'en' = 'es',
+): Array<{ id: string; label: string }> {
+  const standard = STANDARD_IDS.map((id) => ({ id, label: ws?.typeLabel(id, lang) ?? id }));
+  const custom = (ws?.customTypes() ?? []).map((def) => ({
+    id: def.id,
+    label: ws?.typeLabel(def.id, lang) ?? def.id,
+  }));
+  return [...standard, ...custom];
 }

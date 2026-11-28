@@ -8,10 +8,11 @@
 
 import { asString, isJsonObject, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
-import { bareHost, WEB_TYPE } from '../editor/weblink';
+import { normalizeWebUrl } from '../editor/paste';
+import { bareHost, findWebLink, newWebLink, WEB_TYPE } from '../editor/weblink';
 import { uploadImageAsset } from './assets';
 import { loadSyncSettings } from './sync';
-import type { Workspace } from './workspace';
+import { newId, type Workspace } from './workspace';
 
 export interface LinkPreviewResult {
   url: string;
@@ -210,4 +211,23 @@ export function enrichWebLink(
 
   inFlight.set(objectId, task);
   return task;
+}
+
+/**
+ * Ensures an active Web link object exists for `rawUrl` (normalizing and deduplicating by URL),
+ * and starts asynchronous OpenGraph + cover enrichment.
+ */
+export async function ensureAndEnrichWebLink(ws: Workspace, rawUrl: string): Promise<WireObject> {
+  const url = normalizeWebUrl(rawUrl);
+  if (!url) throw new Error('invalid web url');
+  const existing = findWebLink(ws.all(), url);
+  if (existing) {
+    if (shouldAutoEnrichWebLink(existing)) void enrichWebLink(ws, existing.id, url);
+    return existing;
+  }
+  const id = newId(WEB_TYPE);
+  const { title, properties } = newWebLink(url, id);
+  const created = await ws.create({ id, typeId: WEB_TYPE, title, properties });
+  void enrichWebLink(ws, created.id, url);
+  return created;
 }

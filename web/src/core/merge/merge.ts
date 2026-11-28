@@ -390,6 +390,11 @@ function anchorComplete(
 
 const FIXED_TYPES = new Set(['image', 'audio', 'pdf', 'video', 'file', 'journal', 'tag']);
 
+/** Types whose objects never change type nor get duplicated (`pkm::isFixedType`). */
+export function isFixedType(typeId: string): boolean {
+  return FIXED_TYPES.has(typeId);
+}
+
 const SPECIAL_PROPERTY_KEYS = new Set([
   'blocks',
   'icon',

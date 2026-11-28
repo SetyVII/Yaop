@@ -167,6 +167,13 @@ export function visibleIndices(blocks: readonly Block[]): number[] {
   return out;
 }
 
+/** Number of hidden children under a collapsed toggle (0 when expanded or not a toggle). */
+export function hiddenChildCount(blocks: readonly Block[], index: number): number {
+  const block = blocks[index];
+  if (!block || !isCollapsedToggle(block)) return 0;
+  return childIndices(blocks, index).length;
+}
+
 /** Visible rows with their level, for the renderer. */
 export function visibleRows(blocks: readonly Block[]): BlockRowInfo[] {
   return visibleIndices(blocks).map((index) => {
@@ -417,6 +424,29 @@ export function moveSubtree(blocks: readonly Block[], from: number, to: number, 
   return { blocks: renumber(next), focus: { id: idOf(block), start: 0 } };
 }
 
+/**
+ * Ctrl+Shift+↑/↓: swaps a block (with its subtree) with its previous or next sibling. A first
+ * or last child stays under its parent, so the outline never changes shape.
+ */
+export function moveBlock(blocks: readonly Block[], index: number, delta: -1 | 1): BlocksResult {
+  const block = blocks[index];
+  if (!block) return { blocks: [...blocks] };
+  const level = levelOf(block);
+  const children = childIndices(blocks, index);
+  const end = (children[children.length - 1] ?? index) + 1;
+  if (delta === -1) {
+    let target = index - 1;
+    while (target >= 0 && levelOf(blocks[target] as Block) > level) target -= 1;
+    if (target < 0 || levelOf(blocks[target] as Block) < level) return { blocks: [...blocks] };
+    return moveSubtree(blocks, index, target, level);
+  }
+  const next = blocks[end];
+  if (!next || levelOf(next) < level) return { blocks: [...blocks] };
+  const nextChildren = childIndices(blocks, end);
+  const afterNext = (nextChildren[nextChildren.length - 1] ?? end) + 1;
+  return moveSubtree(blocks, index, afterNext, level);
+}
+
 /** Duplicates a block right below itself (children are not copied). */
 export function duplicateBlock(blocks: readonly Block[], index: number): BlocksResult {
   const block = blocks[index];
@@ -471,7 +501,7 @@ export function markdownPrefix(text: string): MarkdownPoint | null {
   if (numbered) return { type: 'numbered_list', length: numbered[0].length, number: Number(numbered[1]) };
   const bullet = /^[-*]\s/.exec(text);
   if (bullet) return { type: 'bullet_list', length: bullet[0].length };
-  const heading = /^(#{1,3})\s/.exec(text);
+  const heading = /^(#{1,4})\s/.exec(text);
   if (heading) return { type: 'heading', length: heading[0].length, level: (heading[1] ?? '#').length };
   const quote = /^>\s/.exec(text);
   if (quote) return { type: 'quote', length: quote[0].length };

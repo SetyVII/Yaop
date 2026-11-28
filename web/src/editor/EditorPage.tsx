@@ -26,7 +26,7 @@ import { Orb, type OrbKind } from '../components/Primitives';
 import { AssetImage } from '../components/AssetImage';
 import { Icon, TypeChip } from '../components/Icon';
 import { formatDay, isoWeek } from '../i18n';
-import { localDate, newId } from '../state/workspace';
+import { localDate } from '../state/workspace';
 import { assetIdOfObject, uploadImageAsset } from '../state/assets';
 import { useApp, useWorkspace } from '../state/app';
 import {
@@ -38,7 +38,9 @@ import {
   editFields,
   idOf,
   indentBlock,
+  moveBlock,
   moveSubtree,
+  hiddenChildCount,
   insertAfter,
   isTextBlock,
   levelOf,
@@ -76,14 +78,14 @@ import {
   WEB_TYPE,
   bookmarkBlock,
   embedBlock,
-  findWebLink,
-  newWebLink,
   placeCard,
   type PasteUrlMode,
 } from './weblink';
 import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } from './richText';
+import { extractClipboardImages, pastedImages, placeImageBlocks, splicePastedBlocks } from './paste';
 import { UndoStack } from './undo';
-import { enrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
+import { ObjectMenu } from './ObjectMenu';
+import { enrichWebLink, ensureAndEnrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
 import './editor.css';
 
 /** Debounce of a keystroke on its way to the vault (flushes immediately on Enter/Blur/Undo). */
@@ -102,6 +104,7 @@ interface Row {
   sig: string;
   group: GroupPosition;
   first: boolean;
+  hidden: number;
 }
 
 interface PendingEdit {
@@ -216,8 +219,13 @@ export function EditorPage({ objectId }: { objectId: string }) {
         const current = drainPending(before);
         const result = change(current);
         if (!result) return null;
+        // One step per real change: the typing that was still pending, then the operation itself.
+        // An unchanged save (a flush with nothing new) leaves the stack alone.
         if (recordUndo && before.length > 0) {
-          undoRef.current.push(before);
+          const beforeSig = JSON.stringify(before);
+          const currentSig = current === before ? beforeSig : JSON.stringify(current);
+          if (currentSig !== beforeSig) undoRef.current.push(before);
+          if (JSON.stringify(result.blocks) !== currentSig) undoRef.current.push(current);
         }
         await ws.patch(objectId, (draft) => {
           draft.properties = { ...draft.properties, blocks: result.blocks };
@@ -436,6 +444,51 @@ export function EditorPage({ objectId }: { objectId: string }) {
           return duplicateBlock(current, index);
         }).then(applyResult);
       },
+      move(blockId, delta) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          const result = moveBlock(current, index, delta);
+          if (!result.focus) return null;
+          const root = listRef.current?.querySelector<HTMLElement>(`[data-text-root="${attr(blockId)}"]`);
+          const caret = root ? (selectionOffsets(root)?.start ?? 0) : -1;
+          return { ...result, focus: { id: blockId, start: caret } };
+        }).then(applyResult);
+      },
+      turnIntoObject(blockId) {
+        if (readOnly) return;
+        const block = liveBlocks().find((candidate) => idOf(candidate) === blockId);
+        if (!block) return;
+        const title = displayTextOf(readRuns(blockId)).replace(/\s+/g, ' ').trim().slice(0, 80);
+        void ws
+          .create({ typeId: 'note', title })
+          .then((created) =>
+            commit((current) => {
+              const index = indexOf(current, blockId);
+              if (index < 0) return null;
+              return placeCard(current, index, [], embedBlock(created.id, 'compact'));
+            }),
+          )
+          .then((result) => {
+            applyResult(result);
+            if (result) appRef.current.toast(t.editor.createdObject(title || t.editor.untitled));
+          })
+          .catch(() => appRef.current.toast(t.toast.error));
+      },
+      selectionToObject(blockId, start, end) {
+        if (readOnly || end <= start) return;
+        const runs = readRuns(blockId);
+        const title = displayTextOf(runs).slice(start, end).replace(/\s+/g, ' ').trim();
+        if (title === '') return;
+        void ws
+          .create({ typeId: 'note', title })
+          .then((created) => {
+            const mention = atomicRun('mention', created.id, created.title || title);
+            this.saveRuns(blockId, replaceRange(runs, start, end, mention), start + displayOf(mention).length);
+            appRef.current.toast(t.editor.createdObject(title));
+          })
+          .catch(() => appRef.current.toast(t.toast.error));
+      },
       insertAfter(blockId, type) {
         void commit((current) => {
           const index = indexOf(current, blockId);
@@ -461,6 +514,35 @@ export function EditorPage({ objectId }: { objectId: string }) {
         const runs = replaceRange(readRuns(blockId), start, end, { text: url, href: url });
         this.saveRuns(blockId, runs, start + url.length);
         setPasteMenu({ blockId, start, end: start + url.length, url, anchor });
+      },
+      pasteImages(blockId, files) {
+        if (readOnly || files.length === 0) return;
+        void (async () => {
+          const uploaded: string[] = [];
+          for (const file of files) {
+            const assetId = await uploadImageAsset(ws, file);
+            uploaded.push(assetId);
+          }
+          if (uploaded.length === 0) return;
+          const result = await commit((current) => {
+            const index = blockId ? indexOf(current, blockId) : current.length - 1;
+            return placeImageBlocks(current, index, uploaded);
+          });
+          applyResult(result);
+          appRef.current.toast(t.toast.saved);
+        })().catch(() => {
+          appRef.current.toast(t.toast.error);
+        });
+      },
+      pasteBlocks(blockId, start, end, pasted) {
+        if (readOnly || pasted.length === 0) return;
+        const currentRuns = readRuns(blockId);
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          const synced = editFields(current, index, { runs: currentRuns }).blocks;
+          return splicePastedBlocks(synced, index, start, end, pasted);
+        }).then(applyResult);
       },
       dragBlock(blockId, event) {
         const list = listRef.current;
@@ -709,24 +791,17 @@ export function EditorPage({ objectId }: { objectId: string }) {
 
   const pickCreate = (target: InlineMenu, typeId: string) => {
     const title = target.query.trim();
-    void ws.create({ typeId, title }).then((created) => {
-      insertAtomic(target, atomicRun('mention', created.id, created.title || t.editor.untitled));
+    api.closeMenu();
+    void app.requestCreate(typeId, {
+      title,
+      onCreated: (created) => {
+        insertAtomic(target, atomicRun('mention', created.id, created.title || t.editor.untitled));
+      },
     });
   };
 
   // ── Paste a URL as… ────────────────────────────────────────────────────────
-  const ensureWebLink = async (url: string) => {
-    const existing = findWebLink(ws.all(), url);
-    if (existing) {
-      if (shouldAutoEnrichWebLink(existing)) void enrichWebLink(ws, existing.id, url);
-      return existing;
-    }
-    const id = newId(WEB_TYPE);
-    const { title, properties } = newWebLink(url, id);
-    const created = await ws.create({ id, typeId: WEB_TYPE, title, properties });
-    void enrichWebLink(ws, created.id, url);
-    return created;
-  };
+  const ensureWebLink = (url: string) => ensureAndEnrichWebLink(ws, url);
 
   const pickPaste = (state: PasteMenuState, mode: PasteUrlMode) => {
     setPasteMenu(null);
@@ -851,9 +926,44 @@ export function EditorPage({ objectId }: { objectId: string }) {
       <div
         className="editor-page"
         data-object={objectId}
+        onPaste={(event) => {
+          if (readOnly || event.defaultPrevented) return;
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('input, textarea, .editor-title, [data-text-root]')) return;
+          const images = pastedImages(event.clipboardData);
+          if (images.length > 0) {
+            event.preventDefault();
+            api.pasteImages(null, images);
+          }
+        }}
+        onDragOver={(event) => {
+          if (readOnly) return;
+          if (event.dataTransfer?.types.includes('Files')) {
+            event.preventDefault();
+          }
+        }}
+        onDrop={(event) => {
+          if (readOnly) return;
+          const images = extractClipboardImages(event.dataTransfer);
+          if (images.length > 0) {
+            event.preventDefault();
+            api.pasteImages(null, images);
+          }
+        }}
         onKeyDown={(event) => {
+          // A block already handled it (its own undo/redo): running it again would skip a step.
+          if (event.defaultPrevented) return;
           if ((event.metaKey || event.ctrlKey) && !event.altKey) {
             const k = event.key.toLowerCase();
+            if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+              const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-block]');
+              const blockId = row?.dataset['block'];
+              if (blockId && !readOnly) {
+                event.preventDefault();
+                api.move(blockId, event.key === 'ArrowUp' ? -1 : 1);
+              }
+              return;
+            }
             if (k === 'z') {
               event.preventDefault();
               if (event.shiftKey) api.redo();
@@ -892,6 +1002,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   {saving ? <span className="saving-dot" /> : <Icon name="check" size={12} />}
                   {saving ? t.editor.saving : t.editor.saved}
                 </span>
+                <ObjectMenu objectId={objectId} />
               </div>
 
               <div className="tag-row">
@@ -1007,6 +1118,11 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   }, 220);
                 }}
                 onBlur={commitTitle}
+                onPaste={(event) => {
+                  event.preventDefault();
+                  const plain = event.clipboardData.getData('text/plain').replace(/\r?\n+/g, ' ');
+                  if (plain !== '') document.execCommand('insertText', false, plain);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === 'ArrowDown') {
                     event.preventDefault();
@@ -1049,6 +1165,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   sig={row.sig}
                   group={row.group}
                   first={row.first}
+                  hidden={row.hidden}
                 />
               ))}
               <button type="button" className="block-tail" onClick={() => api.appendBlock()} aria-label={t.editor.addBlock}>
@@ -1126,7 +1243,7 @@ function buildRows(blocks: Block[]): Row[] {
       const after = next !== undefined && asString(next['group_id']) === groupId;
       group = before && after ? 'middle' : before ? 'end' : after ? 'start' : 'single';
     }
-    rows.push({ block, sig: JSON.stringify(block), group, first: at === 0 });
+    rows.push({ block, sig: JSON.stringify(block), group, first: at === 0, hidden: hiddenChildCount(blocks, index) });
   }
   return rows;
 }

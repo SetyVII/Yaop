@@ -32,6 +32,18 @@ import { es } from '../i18n/es';
 import { forgetAssets } from './assets';
 import { resetLinkPreviewState } from './linkpreview';
 import { retargetTabs } from './tabs';
+import type { WireObject } from '../core/model/wireobject';
+
+export type SpecialCreateType = 'image' | 'web' | 'audio' | 'pdf';
+
+const SPECIAL_TYPES = new Set<string>(['image', 'web', 'audio', 'pdf']);
+
+export interface CreateModalState {
+  typeId: SpecialCreateType;
+  inNewTab?: boolean;
+  initialUrl?: string;
+  onCreated?: (object: WireObject) => void;
+}
 
 export type Theme = 'light' | 'dark';
 export type AppStatus = 'loading' | 'onboarding' | 'locked' | 'ready';
@@ -73,6 +85,17 @@ export interface AppApi {
   paletteOpen: boolean;
   settingsOpen: boolean;
   settingsSection: string;
+  createModal: CreateModalState | null;
+  closeCreateModal: () => void;
+  requestCreate: (
+    typeId: string,
+    options?: {
+      inNewTab?: boolean;
+      title?: string;
+      initialUrl?: string;
+      onCreated?: (object: WireObject) => void;
+    },
+  ) => Promise<WireObject | null>;
   /** Auto-lock timeout in minutes; 0 disables it. */
   autoLock: number;
   openTab: (tab: Tab) => void;
@@ -174,6 +197,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState('account');
+  const [createModal, setCreateModal] = useState<CreateModalState | null>(null);
   const [toastMessage, setToastMessage] = useState('');
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [username, setUsername] = useState('');
@@ -614,6 +638,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('pagehide', onUnload);
   }, [status, ws]);
 
+  const closeCreateModal = useCallback(() => setCreateModal(null), []);
+
+  const requestCreate = useCallback(
+    async (
+      typeId: string,
+      options?: {
+        inNewTab?: boolean;
+        title?: string;
+        initialUrl?: string;
+        onCreated?: (object: WireObject) => void;
+      },
+    ): Promise<WireObject | null> => {
+      if (!ws) return null;
+      if (SPECIAL_TYPES.has(typeId)) {
+        setCreateModal({
+          typeId: typeId as SpecialCreateType,
+          inNewTab: options?.inNewTab,
+          initialUrl: options?.initialUrl,
+          onCreated: options?.onCreated,
+        });
+        return null;
+      }
+      const created = await ws.create({ typeId, title: options?.title });
+      if (options?.onCreated) {
+        options.onCreated(created);
+      } else if (options?.inNewTab) {
+        openTab({ id: `object:${created.id}`, kind: 'object', target: created.id });
+      } else {
+        openObject(created.id);
+      }
+      return created;
+    },
+    [ws, openTab, openObject],
+  );
+
   const api: AppApi = {
     status,
     ws,
@@ -629,6 +688,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     paletteOpen,
     settingsOpen,
     settingsSection,
+    createModal,
+    closeCreateModal,
+    requestCreate,
     autoLock,
     openTab,
     navigateTab,

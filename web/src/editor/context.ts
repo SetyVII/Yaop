@@ -74,9 +74,19 @@ export interface EditorApi {
   toggleField(blockId: string, key: 'checked' | 'expanded', value: boolean): void;
   remove(blockId: string): void;
   duplicate(blockId: string): void;
+  /** Ctrl+Shift+↑/↓: swaps the block (with its children) with its sibling. */
+  move(blockId: string, delta: -1 | 1): void;
+  /** Creates a note titled with the block's text and replaces the block with an embed of it. */
+  turnIntoObject(blockId: string): void;
+  /** "+ Object": creates a note titled with the selection and replaces it with a mention. */
+  selectionToObject(blockId: string, start: number, end: number): void;
   insertAfter(blockId: string, type?: string): void;
   /** A single URL pasted over [start, end): it lands as a link and the paste menu opens. */
   pasteUrl(blockId: string, start: number, end: number, url: string): void;
+  /** Image file(s) pasted or dropped into the editor: creates Image object(s) and image block(s). */
+  pasteImages(blockId: string | null, files: File[]): void;
+  /** Multi-line or Markdown blocks pasted over [start, end) of `blockId`. */
+  pasteBlocks(blockId: string, start: number, end: number, blocks: Block[]): void;
   /** A press on the grip: becomes a drag of the block and its children once the pointer moves. */
   dragBlock(blockId: string, event: PointerEvent): void;
   appendBlock(type?: string): void;

@@ -7,7 +7,7 @@ import { HybridLogicalClock, compareHlc, hlcNodeFor } from '../core/merge/hlc';
 import { stamp } from '../core/merge/stamp';
 import { merge } from '../core/merge/merge';
 import { deriveLinks, tagKey } from '../core/merge/blocks';
-import { changeType } from '../core/merge/merge';
+import { changeType, isFixedType } from '../core/merge/merge';
 import { metaOf, readWireObject, wireObjectJson, type WireObject } from '../core/model/wireobject';
 import { normalizeBlocks } from '../core/model/doc';
 import { STANDARD_TYPES, mergeTypeDef, propertyKeys, readTypeDef, standardType, type TypeDef } from '../core/model/typedef';
@@ -446,6 +446,42 @@ export class Workspace {
   async trash(id: string): Promise<void> {
     await this.patch(id, (object) => {
       object.trashed_at = isoNow(this.nowMs());
+    });
+  }
+
+  /**
+   * A copy as a brand-new object, like desktop's `pkm::duplicateObject`: new id, new block and
+   * group ids, not pinned, alive. Content, properties and references are kept. Fixed types
+   * (media, journal, tag) are never duplicated.
+   */
+  async duplicate(id: string): Promise<WireObject | undefined> {
+    const source = this.objects.get(id);
+    if (!source || isFixedType(source.type_id)) return undefined;
+    const properties = JSON.parse(JSON.stringify(source.properties)) as JsonObject;
+    delete properties['pinned'];
+    const blocks = properties['blocks'];
+    if (Array.isArray(blocks)) {
+      const groups = new Map<string, string>();
+      properties['blocks'] = blocks.map((item) => {
+        const block: JsonObject = { ...(item as JsonObject), id: crypto.randomUUID() };
+        const group = typeof block['group_id'] === 'string' ? block['group_id'] : '';
+        if (group !== '') {
+          if (!groups.has(group)) groups.set(group, crypto.randomUUID());
+          block['group_id'] = groups.get(group)!;
+        }
+        return block;
+      });
+    }
+    return this.create({ typeId: source.type_id, title: source.title, properties });
+  }
+
+  /** Pins or unpins an object in the sidebar; unpinning removes the key, like desktop. */
+  async togglePinned(id: string): Promise<void> {
+    await this.patch(id, (object) => {
+      const properties = { ...object.properties };
+      if (properties['pinned'] === true) delete properties['pinned'];
+      else properties['pinned'] = true;
+      object.properties = properties;
     });
   }
 

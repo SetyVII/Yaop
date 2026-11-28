@@ -287,3 +287,47 @@ describe('workspace: indexes', () => {
     ws.lock();
   });
 });
+
+describe('workspace: duplicate and pin', () => {
+  it('duplicates with new ids, a shared new group id, and without the pin', async () => {
+    const { ws } = await workspace();
+    const object = await ws.create({ typeId: 'note', title: 'Origen' });
+    await ws.patch(object.id, (draft) => {
+      draft.properties = {
+        ...draft.properties,
+        pinned: true,
+        blocks: [
+          { id: 'a', type: 'paragraph', text: 'A', runs: [{ text: 'A' }], group_id: 'g' },
+          { id: 'b', type: 'paragraph', text: 'B', runs: [{ text: 'B' }], group_id: 'g' },
+        ],
+      };
+    });
+    const copy = (await ws.duplicate(object.id))!;
+    expect(copy.id).not.toBe(object.id);
+    expect(copy.title).toBe('Origen');
+    expect(copy.properties['pinned']).toBeUndefined();
+    const blocks = copy.properties['blocks'] as Array<{ id: string; group_id?: string; text: string }>;
+    expect(blocks.map((b) => b.text)).toEqual(['A', 'B']);
+    expect(blocks.map((b) => b.id)).not.toContain('a');
+    expect(blocks[0]!.group_id).toBe(blocks[1]!.group_id);
+    expect(blocks[0]!.group_id).not.toBe('g');
+    ws.lock();
+  });
+
+  it('never duplicates a fixed type', async () => {
+    const { ws } = await workspace();
+    const tag = await ws.create({ typeId: 'tag', title: 'x' });
+    expect(await ws.duplicate(tag.id)).toBeUndefined();
+    ws.lock();
+  });
+
+  it('toggles the pin by adding and removing the key', async () => {
+    const { ws } = await workspace();
+    const object = await ws.create({ typeId: 'note', title: 'Fijar' });
+    await ws.togglePinned(object.id);
+    expect(ws.get(object.id)!.properties['pinned']).toBe(true);
+    await ws.togglePinned(object.id);
+    expect('pinned' in ws.get(object.id)!.properties).toBe(false);
+    ws.lock();
+  });
+});

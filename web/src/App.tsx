@@ -4,6 +4,7 @@ import { Shell } from './views/Shell';
 import { Onboarding } from './views/Onboarding';
 import { LockScreen } from './views/LockScreen';
 import { CommandPalette } from './views/CommandPalette';
+import { CreateObjectModal } from './views/CreateObjectModal';
 import { Toast } from './views/Toast';
 
 // Settings is the biggest screen and nobody opens it on every load.
@@ -22,6 +23,7 @@ export function App() {
     <>
       <Shell />
       <CommandPalette />
+      <CreateObjectModal />
       <Suspense fallback={null}>
         <SettingsModal />
       </Suspense>
