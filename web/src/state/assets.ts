@@ -10,9 +10,10 @@
 
 import { openEnvelope, sealEnvelope } from '../core/crypto/envelope';
 import { wireId } from '../core/crypto/wireid';
-import { asNumber, asString, isJsonObject } from '../core/model/wire';
+import { asNumber, asString, isJsonObject, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { SyncClient } from '../core/sync/client';
+import { normalizeWebUrl } from '../editor/paste';
 import { loadSyncSettings } from './sync';
 import type { Workspace } from './workspace';
 
@@ -91,12 +92,17 @@ export function forgetAssets(): void {
 }
 
 /**
- * Encrypts a local image file into 4 MiB E2EE chunks, uploads them to the sync server (when
+ * Encrypts raw image bytes into 4 MiB E2EE chunks, uploads them to the sync server (when
  * configured), creates the `media_<assetId>` Image object, and caches a local blob URL for
  * instant rendering.
  */
-export async function uploadImageAsset(ws: Workspace, file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+export async function uploadImageBytes(
+  ws: Workspace,
+  bytes: Uint8Array,
+  rawMime: string,
+  fileName?: string,
+  extraProps: JsonObject = {},
+): Promise<string> {
   if (bytes.length === 0 || bytes.length > MAX_CARD_BYTES) {
     throw new Error('image empty or exceeds size limit');
   }
@@ -106,7 +112,9 @@ export async function uploadImageAsset(ws: Workspace, file: File): Promise<strin
   for (const b of idBytes) assetId += b.toString(16).padStart(2, '0');
   const mediaId = mediaIdOf(assetId);
   const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES));
-  const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/webp';
+  const mime = rawMime && rawMime.startsWith('image/') ? rawMime : 'image/webp';
+  const ext = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'webp';
+  const cleanName = (fileName ?? '').trim();
 
   const settings = await loadSyncSettings(ws);
   if (settings.url !== '' && settings.token !== '') {
@@ -124,19 +132,148 @@ export async function uploadImageAsset(ws: Workspace, file: File): Promise<strin
   await ws.create({
     id: mediaId,
     typeId: 'image',
-    title: file.name || assetId,
+    title: cleanName || assetId,
     properties: {
+      ...extraProps,
       asset_id: assetId,
       mime,
-      file_name: file.name || `${assetId}.webp`,
+      file_name: cleanName || `${assetId}.${ext}`,
       chunks,
       total_plain_size: bytes.length,
     },
   });
 
-  const localUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  const localUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
   urls.set(assetId, Promise.resolve(localUrl));
   return assetId;
+}
+
+/**
+ * Encrypts a local image file into 4 MiB E2EE chunks, uploads them to the sync server (when
+ * configured), creates the `media_<assetId>` Image object, and caches a local blob URL for
+ * instant rendering.
+ */
+export async function uploadImageAsset(ws: Workspace, file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/webp';
+  return uploadImageBytes(ws, bytes, mime, file.name);
+}
+
+/**
+ * Downloads an image from an `http(s)://` URL (via `/v1/link-preview` when a server is configured,
+ * falling back to direct `fetch`), encrypts it, and creates the `media_<assetId>` Image object.
+ */
+export async function uploadImageFromUrl(ws: Workspace, rawUrl: string): Promise<string> {
+  const url = normalizeWebUrl(rawUrl);
+  if (!url) throw new Error('invalid image url');
+
+  const guessName = () => {
+    try {
+      const seg = new URL(url).pathname.split('/').filter(Boolean).pop() ?? '';
+      return decodeURIComponent(seg) || '';
+    } catch {
+      return '';
+    }
+  };
+
+  // 1. Prefer the sync server's SSRF-guarded preview proxy when connected (avoids browser CORS).
+  const settings = await loadSyncSettings(ws);
+  if (settings.url !== '' && settings.token !== '') {
+    try {
+      const base = settings.url.replace(/\/+$/, '');
+      const resp = await fetch(`${base}/v1/link-preview`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.token}`,
+        },
+        body: JSON.stringify({ url, include_image: true }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          title?: string;
+          image_base64?: string;
+          image_mime?: string;
+        };
+        if (typeof data.image_base64 === 'string' && data.image_base64 !== '') {
+          const bytes = decodeBase64Bytes(data.image_base64);
+          const mime =
+            typeof data.image_mime === 'string' && data.image_mime.startsWith('image/')
+              ? data.image_mime
+              : 'image/webp';
+          const name = (typeof data.title === 'string' && data.title.trim()) || guessName();
+          return uploadImageBytes(ws, bytes, mime, name, { source_url: url });
+        }
+      }
+    } catch {
+      // Fall through to direct fetch.
+    }
+  }
+
+  // 2. Fallback: direct fetch (works for CORS-enabled hosts or local vaults without a server).
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`image download failed (${resp.status})`);
+  const ct = (resp.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!ct.startsWith('image/')) {
+    throw new Error('url did not return an image');
+  }
+  const bytes = new Uint8Array(await resp.arrayBuffer());
+  return uploadImageBytes(ws, bytes, ct, guessName(), { source_url: url });
+}
+
+/**
+ * Encrypts a local audio or PDF file into E2EE chunks, uploads them when configured, and creates
+ * the canonical `media_<assetId>` object.
+ */
+export async function uploadBinaryAsset(
+  ws: Workspace,
+  file: File,
+  typeId: 'audio' | 'pdf',
+): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length === 0) throw new Error('file empty');
+  const idBytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(idBytes);
+  let assetId = '';
+  for (const b of idBytes) assetId += b.toString(16).padStart(2, '0');
+  const mediaId = mediaIdOf(assetId);
+  const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES));
+  const mime = file.type || (typeId === 'pdf' ? 'application/pdf' : 'audio/mpeg');
+
+  const settings = await loadSyncSettings(ws);
+  if (settings.url !== '' && settings.token !== '') {
+    const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
+    const wire = await wireId(ws.session.keys.ids, mediaId);
+    for (let index = 0; index < chunks; index += 1) {
+      const slice = bytes.subarray(index * CHUNK_BYTES, Math.min(bytes.length, (index + 1) * CHUNK_BYTES));
+      const sealed = sealEnvelope(ws.session.keys.assets, ws.session.epoch, 'assets', wire, slice, {
+        chunkIndex: index,
+      });
+      await client.uploadChunk(wire, sealed, index, chunks);
+    }
+  }
+
+  await ws.create({
+    id: mediaId,
+    typeId,
+    title: file.name || assetId,
+    properties: {
+      asset_id: assetId,
+      mime,
+      file_name: file.name || `${assetId}.${typeId === 'pdf' ? 'pdf' : 'mp3'}`,
+      chunks,
+      total_plain_size: bytes.length,
+    },
+  });
+
+  return assetId;
+}
+
+export function decodeBase64Bytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
 }
 
 async function load(ws: Workspace, assetId: string): Promise<string | null> {

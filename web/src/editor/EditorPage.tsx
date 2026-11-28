@@ -83,6 +83,7 @@ import {
 } from './weblink';
 import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } from './richText';
 import { UndoStack } from './undo';
+import { enrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
 import './editor.css';
 
 /** Debounce of a keystroke on its way to the vault (flushes immediately on Enter/Blur/Undo). */
@@ -262,6 +263,13 @@ export function EditorPage({ objectId }: { objectId: string }) {
     }
     row.scrollIntoView({ block: 'nearest' });
   }, [caret, liveBlocks]);
+
+  // Auto-enrich un-enriched Weblink objects (e.g. title is still bare host, no description/cover).
+  useEffect(() => {
+    if (!object || !shouldAutoEnrichWebLink(object)) return;
+    const url = asString(object.properties['url']).trim();
+    if (url !== '') void enrichWebLink(ws, object.id, url);
+  }, [object, ws]);
 
   // An empty object always opens with a paragraph to write in (`docs/keyboard.md` §4.1).
   const seeded = useRef('');
@@ -709,10 +717,15 @@ export function EditorPage({ objectId }: { objectId: string }) {
   // ── Paste a URL as… ────────────────────────────────────────────────────────
   const ensureWebLink = async (url: string) => {
     const existing = findWebLink(ws.all(), url);
-    if (existing) return existing;
+    if (existing) {
+      if (shouldAutoEnrichWebLink(existing)) void enrichWebLink(ws, existing.id, url);
+      return existing;
+    }
     const id = newId(WEB_TYPE);
     const { title, properties } = newWebLink(url, id);
-    return ws.create({ id, typeId: WEB_TYPE, title, properties });
+    const created = await ws.create({ id, typeId: WEB_TYPE, title, properties });
+    void enrichWebLink(ws, created.id, url);
+    return created;
   };
 
   const pickPaste = (state: PasteMenuState, mode: PasteUrlMode) => {

@@ -31,9 +31,10 @@ type Server struct {
 	tlsFingerprint string
 	mdnsService    *discovery.Service
 	devices        *deviceRegistry
-	limiter        *authLimiter
-	rate           *rateLimiter
-	webRoot        string
+	limiter          *authLimiter
+	rate             *rateLimiter
+	webRoot          string
+	linkPreviewFetch lpFetchFn
 }
 
 func NewServer(
@@ -106,6 +107,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/sync/stream", s.handleSyncStream)
 	mux.HandleFunc("GET /v1/sync/bootstrap", s.handleBootstrapGet)
 	mux.HandleFunc("POST /v1/sync/bootstrap", s.handleBootstrapPromote)
+
+	// Stateless OpenGraph + platform-aware link preview for web clients
+	mux.HandleFunc("POST /v1/link-preview", s.handleLinkPreview)
 
 	// Assets & thumbnails: resumable ciphertext chunks over the blind wire_id.
 	for _, base := range []string{"/v1/assets"} {

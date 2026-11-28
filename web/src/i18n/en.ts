@@ -203,6 +203,8 @@ export const en: Shape<typeof es> = {
     tableAddRow: 'Add row',
     tableAddColumn: 'Add column',
     bookmarkOpen: 'Open link',
+    refreshPreview: 'Refresh preview (OG)',
+    refreshingPreview: 'Fetching preview…',
     imageCaption: 'Caption',
     viewFull: 'View full size',
     openBlock: 'Go to block',

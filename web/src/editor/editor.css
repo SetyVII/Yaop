@@ -923,6 +923,10 @@ button.embed-card:hover {
   padding: var(--sp-2) 44px var(--sp-2) var(--sp-4);
   border-top: 1px solid var(--border-subtle);
   color: var(--ink-muted);
+  text-decoration: none;
+}
+.web-card-foot:hover {
+  color: var(--ink);
 }
 .web-card-address {
   min-width: 0;

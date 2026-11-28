@@ -14,6 +14,7 @@ import type { WireObject } from '../core/model/wireobject';
 import { DayPanel } from './DayPanel';
 import { noteDay } from './journalday';
 import { dailyId, localDate } from '../state/workspace';
+import { enrichWebLink } from '../state/linkpreview';
 import './views.css';
 
 const ORB_KIND: Record<string, OrbKind> = {
@@ -101,14 +102,32 @@ function ObjectInspector({ objectId }: { objectId: string }) {
     .filter((key) => !keys.has(key) && !SPECIAL_KEYS.has(key) && !key.startsWith('d:'))
     .sort();
 
+  const [refreshingPreview, setRefreshingPreview] = useState(false);
+
   const write = (key: string, value: Json | undefined) => {
-    void ws.patch(objectId, (draft) => {
-      const properties = { ...draft.properties };
-      if (value === undefined) delete properties[key];
-      else properties[key] = value;
-      draft.properties = properties;
-    });
+    void ws
+      .patch(objectId, (draft) => {
+        const properties = { ...draft.properties };
+        if (value === undefined) delete properties[key];
+        else properties[key] = value;
+        draft.properties = properties;
+      })
+      .then(() => {
+        if (
+          object.type_id === 'web' &&
+          key === 'url' &&
+          typeof value === 'string' &&
+          /^https?:\/\//i.test(value.trim())
+        ) {
+          setRefreshingPreview(true);
+          void enrichWebLink(ws, objectId, value.trim(), { force: true }).finally(() =>
+            setRefreshingPreview(false),
+          );
+        }
+      });
   };
+
+  const webUrl = object.type_id === 'web' && typeof object.properties['url'] === 'string' ? object.properties['url'].trim() : '';
 
   return (
     <>
@@ -185,6 +204,27 @@ function ObjectInspector({ objectId }: { objectId: string }) {
                   lang={lang}
                 />
               ))}
+            {webUrl !== '' ? (
+              <div className="insp-prop">
+                <span className="insp-prop-label">OG</span>
+                <span className="insp-prop-value">
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={refreshingPreview}
+                    onClick={() => {
+                      setRefreshingPreview(true);
+                      void enrichWebLink(ws, objectId, webUrl, { force: true }).finally(() =>
+                        setRefreshingPreview(false),
+                      );
+                    }}
+                  >
+                    <Icon name="sync" size={13} />
+                    <span>{refreshingPreview ? t.editor.refreshingPreview : t.editor.refreshPreview}</span>
+                  </button>
+                </span>
+              </div>
+            ) : null}
             <div className="insp-prop">
               <span className="insp-prop-label">{t.editor.state}</span>
               <span className="insp-prop-value insp-ok">

@@ -30,6 +30,7 @@ import { I18nProvider, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
 import { es } from '../i18n/es';
 import { forgetAssets } from './assets';
+import { resetLinkPreviewState } from './linkpreview';
 import { retargetTabs } from './tabs';
 
 export type Theme = 'light' | 'dark';
@@ -343,6 +344,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setWs(null);
     }
     forgetAssets();
+    resetLinkPreviewState();
     setUsername('');
     setStatus('locked');
     setTabs([{ id: 'today', kind: 'today' }]);

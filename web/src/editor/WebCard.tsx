@@ -45,9 +45,13 @@ export function WebCard({ block, objectId, size }: { block: Block | null; object
     };
   }, [ws, card.coverAsset, media]);
 
+  const openExternal = () => {
+    if (card.url !== '') window.open(card.url, '_blank', 'noopener,noreferrer');
+  };
+
   const open = () => {
-    if (objectId !== '' && object) api.openObject(objectId);
-    else if (card.url !== '') window.open(card.url, '_blank', 'noopener,noreferrer');
+    if (objectId !== '' && object && objectId !== api.objectId) api.openObject(objectId);
+    else openExternal();
   };
 
   const thumb = cover ? (
@@ -70,13 +74,19 @@ export function WebCard({ block, objectId, size }: { block: Block | null; object
         </span>
       </button>
       {size === 'compact' ? null : (
-        <span className="web-card-foot">
+        <a
+          className="web-card-foot"
+          href={card.url || undefined}
+          target="_blank"
+          rel="noreferrer noopener"
+          title={api.t.editor.bookmarkOpen}
+        >
           <Icon name="web" size={14} />
           <span className="web-card-address">
             <span className="web-card-host">{card.host}</span>
             <span className="web-card-path">{card.path}</span>
           </span>
-        </span>
+        </a>
       )}
       {card.url === '' ? null : (
         <a

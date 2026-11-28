@@ -200,6 +200,8 @@ export const es = {
     tableAddRow: 'Añadir fila',
     tableAddColumn: 'Añadir columna',
     bookmarkOpen: 'Abrir enlace',
+    refreshPreview: 'Actualizar vista previa (OG)',
+    refreshingPreview: 'Obteniendo vista previa…',
     imageCaption: 'Pie de foto',
     viewFull: 'Ver tamaño completo',
     openBlock: 'Ir al bloque',
