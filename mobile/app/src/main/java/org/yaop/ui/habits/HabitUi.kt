@@ -78,11 +78,11 @@ fun HabitRing(habit: PkmObject, date: LocalDate, size: Dp, onClick: () -> Unit, 
             if (done) {
                 drawCircle(HabitGreen)
             } else {
-                drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
+                drawArc(AppColors.BorderSubtle, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
                 if (p > 0f && !skip) drawArc(HabitGreen, -90f, 360f * p, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
             }
         }
-        Text(habit.habitEmoji(), fontSize = (size.value * 0.38f).sp, color = if (done) Color(0xFF0B1F5C) else Color.White)
+        Text(habit.habitEmoji(), fontSize = (size.value * 0.38f).sp, color = if (done) AppColors.AccentInk else AppColors.TextPrimary)
     }
 }
 

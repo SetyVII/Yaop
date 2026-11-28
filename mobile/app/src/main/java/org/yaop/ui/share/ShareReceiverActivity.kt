@@ -25,7 +25,7 @@ class ShareReceiverActivity : ComponentActivity() {
         val incomingShare = parseIncomingIntent(intent)
 
         setContent {
-            YaopTheme {
+            YaopTheme(paintBackground = false) {
                 ShareReceiverSheet(
                     incomingShare = incomingShare,
                     repository = repository,

@@ -1,130 +1,141 @@
 package org.yaop.ui.theme
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 /**
- * Design System Color Tokens (`--color-*`).
- * Deep blue dark canvas paired with 10 semantic content & highlight colors.
+ * ElevenLabs-inspired Design System Color Tokens (`docs/design/yaop-elevenlabs.figcraft`,
+ * matching `web/src/styles/tokens.css`). Warm white canvas, deep warm ink, subtle stone surfaces,
+ * and 10 calibrated pastel/ink semantic colors.
  */
 object TypePalette {
-    // 1. UI Surface Variables (--color-bg-*, --color-shape-*, --color-text-*, --color-control-*)
-    val ColorBgPrimary = Color(0xFF050A26)              // --color-bg-primary (deep ink canvas)
-    val ColorBgSecondary = Color(0xFF0D1850)            // --color-bg-secondary (sheets, toolbars, panels)
-    val ColorBgModal = Color(0xFF12215F)                // --color-bg-modal (cards, elevated pills)
-    val ColorBgNavigation = Color(0xFF050A26)           // Bottom dock & persistent bars
+    // 1. UI Surface Variables (warm ElevenLabs light palette)
+    val ColorBgPrimary = Color(0xFFFFFFFF)              // --bg-canvas
+    val ColorBgSecondary = Color(0xFFF5F4F1)            // --bg-subtle (sheets, toolbars, panels)
+    val ColorBgModal = Color(0xFFFFFFFF)                // --bg-elevated (cards, elevated pills)
+    val ColorBgNavigation = Color(0xFFFAFAFA)           // --bg-sidebar (bottom dock & bars)
 
-    val ColorShapeHighlightLight = Color(0x14FFFFFF)    // --color-shape-highlight-light
-    val ColorShapeHighlightMedium = Color(0x29FFFFFF)   // --color-shape-highlight-medium (1dp borders)
-    val ColorShapeHighlightHeavy = Color(0x3DFFFFFF)    // --color-shape-highlight-heavy (active nav pill, focus border)
+    val ColorShapeHighlightLight = Color(0x0D0C0A09)    // 5% warm ink wash
+    val ColorShapeHighlightMedium = Color(0xFFE7E5E4)   // --border (1dp borders)
+    val ColorShapeHighlightHeavy = Color(0xFFD6D3D1)    // --border-strong (active pill, focus border)
 
-    val ColorTextPrimary = Color(0xFFFFFFFF)            // --color-text-primary (crisp white)
-    val ColorTextSecondary = Color(0xFFAEBFE4)          // --color-text-secondary (metadata, icons)
-    val ColorTextTertiary = Color(0xFF8A9CC8)           // --color-text-tertiary (placeholders, hints)
+    val ColorTextPrimary = Color(0xFF0C0A09)            // --ink-primary
+    val ColorTextSecondary = Color(0xFF57534E)          // --ink-secondary (metadata, icons)
+    val ColorTextTertiary = Color(0xFF78716C)           // --ink-muted (placeholders, hints)
 
-    val ColorControlAccent = Color(0xFFFFFFFF)          // --color-control-accent (primary button fill)
-    val ColorControlAccentSubtle = Color(0x24FFFFFF)    // Translucent accent container tint
-    val ColorControlActive = Color(0xFFBFE3FF)          // --color-control-active
-    val ColorControlInactive = Color(0xFF7189BF)        // --color-control-inactive
+    val ColorControlAccent = Color(0xFF0C0A09)          // --cta-bg (primary button fill)
+    val ColorControlAccentSubtle = Color(0xFFEFECE7)    // --bg-active (active container tint)
+    val ColorControlActive = Color(0xFF1D4ED8)          // --pal-blue-ink
+    val ColorControlInactive = Color(0xFF78716C)        // --ink-muted
 
-    // 2. 10 Content & Highlight Color Variables (--color-*)
-    val ColorYellow = Color(0xFFFFD666)                 // --color-yellow
-    val ColorOrange = Color(0xFFFFB07A)                 // --color-orange
-    val ColorRed = Color(0xFFFF786E)                    // --color-red
-    val ColorPink = Color(0xFFFF8FB3)                    // --color-pink
-    val ColorPurple = Color(0xFFC2B2FF)                 // --color-purple
-    val ColorCobalt = Color(0xFF6EAAFF)                 // --color-cobalt (blue)
-    val ColorIce = Color(0xFFBFE3FF)                    // --color-ice (sky/cyan)
-    val ColorTeal = Color(0xFF7AF0D0)                   // --color-teal
-    val ColorLime = Color(0xFF7FE0A6)                   // --color-lime (green)
-    val ColorGrey = Color(0xFFFFFFFF)                   // --color-grey
+    // 2. 10 Content & Semantic Ink Colors (matching `web/src/styles/tokens.css`)
+    val ColorYellow = Color(0xFFA16207)                 // --pal-yellow-ink
+    val ColorOrange = Color(0xFFC2410C)                 // --pal-orange-ink
+    val ColorRed = Color(0xFFB91C1C)                    // --pal-red-ink
+    val ColorPink = Color(0xFFBE185D)                   // --pal-pink-ink
+    val ColorPurple = Color(0xFF6D28D9)                 // --pal-purple-ink
+    val ColorCobalt = Color(0xFF1D4ED8)                 // --pal-blue-ink
+    val ColorIce = Color(0xFF0E7490)                    // --pal-cyan-ink
+    val ColorTeal = Color(0xFF0F766E)                   // --pal-teal-ink
+    val ColorLime = Color(0xFF15803D)                   // --pal-green-ink
+    val ColorGrey = Color(0xFF57534E)                   // --pal-gray-ink
 
-    // 3. Calibrated Text Highlighting & Block Tints (Carefully balanced for white text legibility)
-    // Inline text foregrounds (slightly softened on dark background to avoid eye strain)
-    val TextYellow = Color(0xFFFFD666)
-    val TextOrange = Color(0xFFFFB07A)
-    val TextRed = Color(0xFFFFC4BC)
-    val TextPink = Color(0xFFFF8FB3)
-    val TextPurple = Color(0xFFC2B2FF)
-    val TextCobalt = Color(0xFF6EAAFF)
-    val TextIce = Color(0xFFBFE3FF)
-    val TextTeal = Color(0xFF7AF0D0)
-    val TextLime = Color(0xFF7FE0A6)
-    val TextGrey = Color(0xFFA9C0EA)
+    // 3. Inline text foregrounds (crisp contrast on warm white canvas)
+    val TextYellow = Color(0xFFA16207)
+    val TextOrange = Color(0xFFC2410C)
+    val TextRed = Color(0xFFB91C1C)
+    val TextPink = Color(0xFFBE185D)
+    val TextPurple = Color(0xFF6D28D9)
+    val TextCobalt = Color(0xFF1D4ED8)
+    val TextIce = Color(0xFF0E7490)
+    val TextTeal = Color(0xFF0F766E)
+    val TextLime = Color(0xFF15803D)
+    val TextGrey = Color(0xFF57534E)
 
-    // Inline background highlights (==highlight== and background color spans)
-    // Uses ~26% alpha so primary white text (#F2F2F7) remains 100% crisp and readable on top
-    val HighlightYellow = ColorYellow.copy(alpha = 0.25f)
-    val HighlightOrange = ColorOrange.copy(alpha = 0.26f)
-    val HighlightRed = ColorRed.copy(alpha = 0.26f)
-    val HighlightPink = ColorPink.copy(alpha = 0.25f)
-    val HighlightPurple = ColorPurple.copy(alpha = 0.26f)
-    val HighlightCobalt = ColorCobalt.copy(alpha = 0.28f)
-    val HighlightIce = ColorIce.copy(alpha = 0.26f)
-    val HighlightTeal = ColorTeal.copy(alpha = 0.25f)
-    val HighlightLime = ColorLime.copy(alpha = 0.24f)
-    val HighlightGrey = ColorGrey.copy(alpha = 0.28f)
+    // Inline background highlights (pastel washes from `tokens.css`)
+    val HighlightYellow = Color(0xFFFEF3C7)
+    val HighlightOrange = Color(0xFFFFEDD5)
+    val HighlightRed = Color(0xFFFEE2E2)
+    val HighlightPink = Color(0xFFFCE7F3)
+    val HighlightPurple = Color(0xFFEDE9FE)
+    val HighlightCobalt = Color(0xFFDBEAFE)
+    val HighlightIce = Color(0xFFCFFAFE)
+    val HighlightTeal = Color(0xFFCCFBF1)
+    val HighlightLime = Color(0xFFDCFCE7)
+    val HighlightGrey = Color(0xFFF1F0EE)
 
-    // Whole-block background tints (subtle 14% wash for colored blocks/callouts)
-    val BlockYellow = ColorYellow.copy(alpha = 0.12f)
-    val BlockOrange = ColorOrange.copy(alpha = 0.12f)
-    val BlockRed = ColorRed.copy(alpha = 0.12f)
-    val BlockPink = ColorPink.copy(alpha = 0.12f)
-    val BlockPurple = ColorPurple.copy(alpha = 0.12f)
-    val BlockCobalt = ColorCobalt.copy(alpha = 0.12f)
-    val BlockIce = ColorIce.copy(alpha = 0.12f)
-    val BlockTeal = ColorTeal.copy(alpha = 0.12f)
-    val BlockLime = ColorLime.copy(alpha = 0.12f)
-    val BlockGrey = ColorGrey.copy(alpha = 0.12f)
+    // Whole-block background tints (soft pastel washes for colored blocks/callouts)
+    val BlockYellow = Color(0x99FEF3C7)
+    val BlockOrange = Color(0x99FFEDD5)
+    val BlockRed = Color(0x99FEE2E2)
+    val BlockPink = Color(0x99FCE7F3)
+    val BlockPurple = Color(0x99EDE9FE)
+    val BlockCobalt = Color(0x99DBEAFE)
+    val BlockIce = Color(0x99CFFAFE)
+    val BlockTeal = Color(0x99CCFBF1)
+    val BlockLime = Color(0x99DCFCE7)
+    val BlockGrey = Color(0xFFF5F4F1)
 }
 
 object AppColors {
-    // Dark Theme Palette mapped to Design System Tokens
-    val Background = TypePalette.ColorBgPrimary               // Primary canvas & doc background
-    val Surface = Color(0x0FFFFFFF)                              // Base `surface`: white 6% to group elements
-    val SurfaceSolid = TypePalette.ColorBgSecondary                // Cards, sheets & grouped containers
-    val SurfaceElevated = TypePalette.ColorBgModal            // Dialogs, elevated pills, slash popup
-    val NavigationBar = TypePalette.ColorBgNavigation         // Dock, bottom bar
-    val BorderSubtle = TypePalette.ColorShapeHighlightMedium  // Discrete 1dp separators & outlines
-    val BorderHover = TypePalette.ColorShapeHighlightHeavy    // Focused borders
-    val Hover = Color(0x0FFFFFFF)                                // Row hover & touch feedback
-    val Selection = TypePalette.ColorShapeHighlightHeavy      // Active item background
+    // ElevenLabs Light Theme Palette mapped to Design System Tokens
+    val Background = TypePalette.ColorBgPrimary               // #FFFFFF primary canvas
+    val Surface = TypePalette.ColorBgSecondary                // #F5F4F1 subtle cards & grouped blocks
+    val SurfaceSolid = TypePalette.ColorBgNavigation          // #FAFAFA sheets & panels
+    val SurfaceElevated = TypePalette.ColorBgModal            // #FFFFFF dialogs, elevated pills, slash popup
+    val NavigationBar = TypePalette.ColorBgNavigation         // #FAFAFA dock & bottom bar
+    val BorderSubtle = TypePalette.ColorShapeHighlightMedium  // #E7E5E4 discrete 1dp separators & outlines
+    val BorderHover = TypePalette.ColorShapeHighlightHeavy    // #D6D3D1 focused borders
+    val Hover = TypePalette.ColorShapeHighlightLight          // Row hover & touch feedback
+    val Selection = TypePalette.ColorControlAccentSubtle      // #EFECE7 active item background
 
     // Typography Colors
-    val TextPrimary = TypePalette.ColorTextPrimary            // Main readable content
-    val TextSecondary = TypePalette.ColorTextSecondary        // Metadata, icons, subtle helpers
-    val TextTertiary = TypePalette.ColorTextTertiary          // Placeholder text, disabled hints
+    val TextPrimary = TypePalette.ColorTextPrimary            // #0C0A09 main readable content
+    val TextSecondary = TypePalette.ColorTextSecondary        // #57534E metadata, icons, subtle helpers
+    val TextTertiary = TypePalette.ColorTextTertiary          // #78716C placeholder text, disabled hints
 
     // Accent & Semantic Highlights
-    val Accent = TypePalette.ColorControlAccent               // Primary control accent
-    val AccentSubtle = TypePalette.ColorControlAccentSubtle   // Active chip background tint
-    val Success = Color(0xFF7FE0A6)                              // Done status, online dot, verified tags
-    val Warning = TypePalette.ColorOrange                     // In-progress, alerts
-    val Danger = Color(0xFFFF8A7A)
-    val Ice = TypePalette.ColorIce                           // Mentions, links, active indicators (`ice`)
-    val AccentInk = Color(0xFF0B1F5C)                           // Text on the white primary button (`accent-ink`)
-    val Violet = Color(0xFF8F7CFF)                              // "Pinned" tag
+    val Accent = TypePalette.ColorControlAccent               // #0C0A09 primary control accent
+    val AccentSubtle = TypePalette.ColorControlAccentSubtle   // #EFECE7 active chip background tint
+    val Success = Color(0xFF047857)                           // --ok (done status, online dot)
+    val Warning = TypePalette.ColorOrange                     // --pal-orange-ink
+    val Danger = Color(0xFFDC2626)                            // --danger
+    val Ice = TypePalette.ColorCobalt                         // #1D4ED8 mentions, links, active indicators
+    val AccentInk = Color(0xFFFFFFFF)                         // --cta-fg (white text on dark #0C0A09 button)
+    val Violet = TypePalette.ColorPurple                      // #6D28D9 pinned tag
 
     // Formatting & Code
-    val CodeBackground = Color(0x8C03081E)                       // ink at 55%
-    val CalloutBackground = Color(0x246EAAFF)                    // blue 14%
-    val CalloutBorder = Color(0x406EAAFF)                        // blue 25%
-    val KeyboardBar = Color(0xFF08103A)
+    val CodeBackground = Color(0xFFF5F4F1)                    // warm stone code block
+    val CalloutBackground = Color(0xFFF5F4F1)                 // subtle stone callout
+    val CalloutBorder = Color(0xFFE7E5E4)                     // warm 1dp callout border
+    val KeyboardBar = Color(0xFFFAFAFA)                       // editor keyboard bar
     val KeyboardBarBorder = TypePalette.ColorShapeHighlightMedium
 }
 
-/** App background gradient: soft vertical sky-to-ink gradient. */
+/** App background: clean warm ElevenLabs white-to-alabaster canvas (no blue gradient). */
 object AppBackgroundBrush {
-    val Background: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(Color(0xFF0B1A4F), Color(0xFF071240), Color(0xFF050A26)),
+    val Background: Brush = Brush.verticalGradient(
+        listOf(Color(0xFFFFFFFF), Color(0xFFFAFAFA)),
     )
 }
 
-/** One colour per base object type; types without one use [AppColors.Ice]. */
+/** One ElevenLabs accent colour per base object type; types without one use [AppColors.Ice]. */
 object AppTypeColors {
     private val byType = mapOf(
-        "note" to Color(0xFFBFE3FF), "book" to Color(0xFF9B8CFF), "person" to Color(0xFFFFB38A),
-        "weblink" to Color(0xFF7AF0D0), "image" to Color(0xFFFF8FB3), "daily" to Color(0xFFE8EEFF),
-        "journal" to Color(0xFFE8EEFF), "tag" to Color(0xFFDCEC4E), "project" to Color(0xFFFFD166),
+        "note" to Color(0xFF475569),
+        "book" to Color(0xFF6D28D9),
+        "person" to Color(0xFFDB2777),
+        "weblink" to Color(0xFF0F766E),
+        "web" to Color(0xFF0F766E),
+        "image" to Color(0xFFE11D48),
+        "daily" to Color(0xFF0284C7),
+        "journal" to Color(0xFF0284C7),
+        "tag" to Color(0xFF059669),
+        "project" to Color(0xFFEA580C),
+        "task" to Color(0xFFEA580C),
+        "habit" to Color(0xFF047857),
+        "audio" to Color(0xFF9333EA),
+        "pdf" to Color(0xFF334155),
     )
     fun of(typeId: String?): Color = byType[typeId] ?: AppColors.Ice
 }

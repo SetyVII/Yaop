@@ -705,7 +705,7 @@ fun FloatingPillDock(
                 .fillMaxWidth()
                 .height(68.dp)
                 .clip(RoundedCornerShape(34.dp))
-                .background(Color(0xFF0B1A4A), RoundedCornerShape(34.dp))
+                .background(AppColors.SurfaceElevated, RoundedCornerShape(34.dp))
                 .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(34.dp))
                 .padding(horizontal = 10.dp),
         ) {

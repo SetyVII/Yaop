@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <color name="yaop_window_bg">#050A26</color>
-    <style name="Theme.YAOP" parent="android:Theme.Material.NoActionBar">
+    <color name="yaop_window_bg">#FFFFFF</color>
+    <style name="Theme.YAOP" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/yaop_window_bg</item>
         <item name="android:colorBackground">@color/yaop_window_bg</item>
     </style>

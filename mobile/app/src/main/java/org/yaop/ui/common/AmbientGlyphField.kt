@@ -73,7 +73,7 @@ fun Modifier.ambientGlyphField(count: Int = 34, molecules: Int = 4): Modifier {
                     val dx = sin(t * 0.20f * g.speed + g.phase) * 14.dp.toPx()
                     val dy = cos(t * 0.16f * g.speed + g.phase * 1.3f) * 18.dp.toPx()
                     val twinkle = 0.65f + 0.35f * sin(t * 0.9f * g.speed + g.phase)
-                    val color = Color.White.copy(alpha = (g.alpha * twinkle).coerceIn(0f, 1f))
+                    val color = org.yaop.ui.theme.AppColors.TextPrimary.copy(alpha = (g.alpha * twinkle * 0.55f).coerceIn(0f, 1f))
                     drawText(layouts[i], color = color, topLeft = Offset(size.width * g.x + dx, size.height * g.y + dy))
                 }
                 mols.forEach { m ->
@@ -84,8 +84,8 @@ fun Modifier.ambientGlyphField(count: Int = 34, molecules: Int = 4): Modifier {
                         val a = m.phase + t * m.spin + k * (6.2832f / m.atoms)
                         Offset(cx + cos(a) * r, cy + sin(a) * r)
                     }
-                    val line = Color.White.copy(alpha = 0.22f)
-                    val atom = Color.White.copy(alpha = 0.5f)
+                    val line = org.yaop.ui.theme.AppColors.TextPrimary.copy(alpha = 0.08f)
+                    val atom = org.yaop.ui.theme.AppColors.TextPrimary.copy(alpha = 0.18f)
                     pts.forEach { p -> drawLine(line, Offset(cx, cy), p, strokeWidth = 1.dp.toPx()) }
                     pts.forEachIndexed { k, p -> drawLine(line, p, pts[(k + 1) % pts.size], strokeWidth = 1.dp.toPx()) }
                     drawCircle(atom, 3.2f.dp.toPx(), Offset(cx, cy))

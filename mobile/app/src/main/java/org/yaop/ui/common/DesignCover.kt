@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
  * so it costs nothing while scrolling.
  */
 fun Modifier.designCover(base: Color): Modifier = drawWithCache {
-    val deep = Color(0xFF1B1B6B)
+    val deep = Color(0xFF292524)
     val brush = Brush.linearGradient(
         colors = listOf(base.copy(alpha = 0.95f), lerp(base, deep, 0.65f)),
         start = Offset(0f, 0f),
