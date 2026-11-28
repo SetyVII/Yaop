@@ -7,6 +7,7 @@ import { Empty, Modal, Orb, Pill } from '../components/Primitives';
 import { RETENTION_DAYS } from '../state/workspace';
 import { formatDay } from '../i18n';
 import type { WireObject } from '../core/model/wireobject';
+import { Icon } from '../components/Icon';
 import './views.css';
 
 export function TrashView() {
@@ -19,8 +20,8 @@ export function TrashView() {
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="note" size={40} />
+        <span className="type-orb type-chip-note">
+          <Icon name="trash" size={20} />
         </span>
         <div className="titles">
           <h1>{t.trash.title}</h1>

@@ -3,7 +3,8 @@
 
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Modal, Orb, Popover } from '../components/Primitives';
+import { Empty, Modal } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { STANDARD_PALETTE, paletteName } from '../core/model/typedef';
 import type { TagEntry } from '../state/workspace';
 import './views.css';
@@ -19,7 +20,7 @@ export function TagsView() {
   const { t } = app;
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [palette, setPalette] = useState<{ name: string; x: number; y: number } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
 
   const tags = useMemo(() => {
     const index = ws.tagIndex();
@@ -42,19 +43,31 @@ export function TagsView() {
     return keys.size;
   }, [tags]);
 
-  const setColor = (name: string, color: string) => {
-    setPalette(null);
-    void ws.setTagMeta(name, { color });
-  };
+  // Parents first, children right after them (screen 40 shows `#e2ee` then `↳ #e2ee/bip39`).
+  const ordered = useMemo(() => {
+    const names = new Set(filtered.map((entry) => entry.name));
+    const roots = filtered.filter((entry) => entry.parent === '' || !names.has(entry.parent));
+    const out: Array<{ entry: TagEntry; depth: number }> = [];
+    const walk = (entry: TagEntry, depth: number) => {
+      out.push({ entry, depth });
+      for (const child of filtered.filter((item) => item.parent === entry.name)) walk(child, depth + 1);
+    };
+    for (const root of roots) walk(root, 0);
+    return out;
+  }, [filtered]);
+  const current = tags.find((entry) => entry.name === selected) ?? ordered[0]?.entry;
 
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="tag" size={40} />
+        <span className="type-orb type-chip-tag">
+          <Icon name="tags" size={20} />
         </span>
         <div className="titles">
-          <h1>{t.tags.title}</h1>
+          <h1>
+            {t.tags.title}
+            <span className="count-pill">{`${tags.length} · ${objectTotal + blockTotal} ${t.tags.uses}`}</span>
+          </h1>
           <span className="sub">
             {`${t.tags.objects}: ${objectTotal} · ${t.tags.blocks}: ${blockTotal}`}
           </span>
@@ -76,103 +89,138 @@ export function TagsView() {
         ) : filtered.length === 0 ? (
           <Empty title={t.views.noResults} hint={t.views.noResultsHint} />
         ) : (
-          <div className="table-wrap">
-            <table className="data-table tag-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t.tags.name}</th>
-                  <th scope="col">{t.tags.color}</th>
-                  <th scope="col">{t.tags.parent}</th>
-                  <th scope="col">{t.tags.objects}</th>
-                  <th scope="col">{t.tags.blocks}</th>
-                  <th scope="col">
-                    <span className="sr-only">{t.actions.more}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((entry) => (
-                  <tr key={entry.name}>
-                    <td>
-                      <button type="button" className="cell-title" onClick={() => app.openView('tag', entry.name)}>
-                        <span
-                          className="tag-dot"
-                          style={{ background: `var(--pal-${paletteName(entry.color)})` }}
-                          aria-hidden="true"
-                        />
-                        #{entry.name}
-                      </button>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="color-chip"
-                        aria-label={t.tags.color}
-                        title={t.tags.color}
-                        style={{ background: `var(--pal-${paletteName(entry.color)})`, color: `var(--pal-${paletteName(entry.color)}-ink)` }}
-                        onClick={(event) => {
-                          const rect = event.currentTarget.getBoundingClientRect();
-                          setPalette({ name: entry.name, x: rect.left, y: rect.bottom + 6 });
-                        }}
-                      >
-                        {entry.color}
-                      </button>
-                    </td>
-                    <td>
-                      <select
-                        className="select inline-select"
-                        value={entry.parent}
-                        aria-label={t.tags.parent}
-                        onChange={(event) => void ws.setTagMeta(entry.name, { parent: event.target.value })}
-                      >
-                        <option value="">—</option>
-                        {tags
-                          .filter((option) => option.name !== entry.name)
-                          .map((option) => (
-                            <option key={option.name} value={option.name}>
-                              #{option.name}
-                            </option>
-                          ))}
-                      </select>
-                    </td>
-                    <td className="mono">{entry.objects.size}</td>
-                    <td className="mono">{uniqueBlocks(entry).length}</td>
-                    <td>
-                      <div className="row tag-actions">
-                        <button type="button" className="link" onClick={() => setDialog({ kind: 'rename', name: entry.name })}>
-                          {t.actions.rename}
-                        </button>
-                        <button type="button" className="link" onClick={() => setDialog({ kind: 'merge', name: entry.name })}>
-                          {t.tags.merge}
-                        </button>
-                      </div>
-                    </td>
+          <div className="tags-layout">
+            <div className="table-wrap tags-table-wrap">
+              <table className="data-table tag-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t.tags.title}</th>
+                    <th scope="col">{t.tags.objects}</th>
+                    <th scope="col">{t.tags.blocks}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="anim-stagger">
+                  {ordered.map(({ entry, depth }) => {
+                    const palette = paletteName(entry.color);
+                    const blocks = uniqueBlocks(entry).length;
+                    return (
+                      <tr
+                        key={entry.name}
+                        className={current?.name === entry.name ? 'is-selected' : undefined}
+                        onClick={() => setSelected(entry.name)}
+                      >
+                        <td>
+                          <span className="tag-cell" style={{ paddingLeft: depth * 22 }}>
+                            {depth > 0 ? <span className="tag-branch" aria-hidden="true">↳</span> : null}
+                            <button
+                              type="button"
+                              className="tag-chip"
+                              style={{ background: `var(--pal-${palette})`, color: `var(--pal-${palette}-ink)` }}
+                              onClick={() => setSelected(entry.name)}
+                              onDoubleClick={() => app.openView('tag', entry.name)}
+                            >
+                              <i aria-hidden="true" />#{entry.name}
+                            </button>
+                          </span>
+                        </td>
+                        <td className="tag-num">{t.tags.objShort(entry.objects.size)}</td>
+                        <td className="tag-num" style={blocks > 0 ? { color: `var(--pal-${palette}-ink)` } : undefined}>
+                          {t.tags.blkShort(blocks)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {current ? (
+              <aside className="tag-inspector" key={current.name}>
+                <div className="tag-inspector-head">
+                  <span
+                    className="tag-chip"
+                    style={{ background: `var(--pal-${paletteName(current.color)})`, color: `var(--pal-${paletteName(current.color)}-ink)` }}
+                  >
+                    <i aria-hidden="true" />#{current.name}
+                  </span>
+                  <span className="kicker">{t.tags.edit}</span>
+                </div>
+
+                <div className="field">
+                  <label>{t.tags.name}</label>
+                  <button type="button" className="input tag-name-button" onClick={() => setDialog({ kind: 'rename', name: current.name })}>
+                    {current.name}
+                    <Icon name="edit" size={13} />
+                  </button>
+                </div>
+
+                <div className="field">
+                  <label>{t.tags.color}</label>
+                  <div className="tag-swatches">
+                    {STANDARD_PALETTE.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className={`tag-swatch${paletteName(current.color) === paletteName(name) ? ' is-active' : ''}`}
+                        aria-label={name}
+                        title={name}
+                        style={{ background: `var(--pal-${paletteName(name)}-ink)` }}
+                        onClick={() => void ws.setTagMeta(current.name, { color: name })}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="tag-parent">{t.tags.parent}</label>
+                  <select
+                    id="tag-parent"
+                    className="select"
+                    value={current.parent}
+                    onChange={(event) => void ws.setTagMeta(current.name, { parent: event.target.value })}
+                  >
+                    <option value="">{t.tags.root}</option>
+                    {tags
+                      .filter((option) => option.name !== current.name)
+                      .map((option) => (
+                        <option key={option.name} value={option.name}>
+                          #{option.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="tag-stats">
+                  <span>
+                    <strong>{current.objects.size}</strong>
+                    {t.tags.objects}
+                  </span>
+                  <span>
+                    <strong style={{ color: `var(--pal-${paletteName(current.color)}-ink)` }}>{uniqueBlocks(current).length}</strong>
+                    {t.tags.blocks}
+                  </span>
+                  <span>
+                    <strong>{current.objects.size + uniqueBlocks(current).length}</strong>
+                    {t.tags.total}
+                  </span>
+                </div>
+
+                <button type="button" className="button tag-open" onClick={() => app.openView('tag', current.name)}>
+                  {t.tags.openPage(current.name)} <Icon name="open" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  data-variant="ghost"
+                  onClick={() => setDialog({ kind: 'merge', name: current.name })}
+                >
+                  {t.tags.mergeWith}
+                </button>
+              </aside>
+            ) : null}
           </div>
         )}
       </div>
-
-      {palette ? (
-        <Popover anchor={{ x: palette.x, y: palette.y }} onClose={() => setPalette(null)} width={220}>
-          <div className="menu-label">{t.tags.color}</div>
-          <div className="swatches">
-            {STANDARD_PALETTE.map((name) => (
-              <button
-                key={name}
-                type="button"
-                className="swatch"
-                aria-label={name}
-                title={name}
-                style={{ background: `var(--pal-${paletteName(name)})` }}
-                onClick={() => setColor(palette.name, name)}
-              />
-            ))}
-          </div>
-        </Popover>
-      ) : null}
 
       {dialog?.kind === 'rename' ? (
         <RenameDialog key={dialog.name} name={dialog.name} onClose={() => setDialog(null)} />

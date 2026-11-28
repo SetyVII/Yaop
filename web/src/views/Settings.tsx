@@ -8,7 +8,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../state/app';
-import { Modal, Pill } from '../components/Primitives';
+import { Modal, Pill, Segmented } from '../components/Primitives';
+import { Icon, type IconName } from '../components/Icon';
 import { PROTOCOL_VERSION } from '../core/sync/client';
 import { loadSyncSettings, saveSyncSettings, type SyncSettings } from '../state/sync';
 import { readWireObject, wireObjectJson } from '../core/model/wireobject';
@@ -123,6 +124,7 @@ export function SettingsModal() {
               aria-current={section === id ? 'true' : undefined}
               onClick={() => app.setSettings(true, id)}
             >
+              <Icon name={SECTION_ICON[id]} size={15} />
               <span>{sectionTitle(id, t)}</span>
             </button>
           ))}
@@ -132,7 +134,15 @@ export function SettingsModal() {
           {visible.length === 0 ? <p className="settings-empty">{t.search.noResults}</p> : null}
           {(visible.includes(section) ? [section] : visible).map((id) => (
             <section key={id} className="settings-section" aria-label={sectionTitle(id, t)}>
-              <h3 className="settings-section-title">{sectionTitle(id, t)}</h3>
+              <header className="settings-hero">
+                <span className="settings-hero-icon" aria-hidden="true">
+                  <Icon name={SECTION_ICON[id]} size={22} />
+                </span>
+                <span className="settings-hero-text">
+                  <h3 className="settings-hero-title">{sectionTitle(id, t)}</h3>
+                  <span className="settings-hero-hint">{t.settings.sectionHints[id]}</span>
+                </span>
+              </header>
               {id === 'account' ? <AccountSection ws={ws} query={q} /> : null}
               {id === 'general' ? <GeneralSection query={q} onSynced={setLastSync} /> : null}
               {id === 'space' ? <SpaceSection ws={ws} query={q} /> : null}
@@ -562,38 +572,39 @@ function GeneralSection({ query, onSynced }: { query: string; onSynced: (at: num
   return (
     <div className="settings-rows">
       <Row label={t.settings.appearance} hint={t.settings.theme} query={query}>
-        <div className="segmented" role="group" aria-label={t.settings.theme}>
-          {(['light', 'dark', 'system'] as const).map((value) => (
-            <button key={value} type="button" aria-pressed={mode === value} onClick={() => pickTheme(value)}>
-              {value === 'light' ? t.settings.themeLight : value === 'dark' ? t.settings.themeDark : t.settings.themeSystem}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t.settings.theme}
+          value={mode}
+          onChange={pickTheme}
+          options={(['light', 'dark', 'system'] as const).map((value) => ({
+            value,
+            label: value === 'light' ? t.settings.themeLight : value === 'dark' ? t.settings.themeDark : t.settings.themeSystem,
+          }))}
+        />
       </Row>
 
       <Row label={t.settings.language} query={query}>
-        <div className="segmented" role="group" aria-label={t.settings.language}>
-          {(['es', 'en'] as const).map((lang) => (
-            <button key={lang} type="button" aria-pressed={app.lang === lang} onClick={() => app.setLang(lang)}>
-              {lang.toUpperCase()}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t.settings.language}
+          value={app.lang}
+          onChange={app.setLang}
+          options={[{ value: 'es', label: 'ES' }, { value: 'en', label: 'EN' }]}
+        />
       </Row>
 
       <Row label={t.settings.autoLock} hint={t.onboarding.autoLock} query={query}>
-        <div className="segmented" role="group" aria-label={t.settings.autoLock}>
-          {AUTO_LOCK_MINUTES.map((minutes) => (
-            <button
-              key={minutes}
-              type="button"
-              aria-pressed={app.autoLock === minutes}
-              onClick={() => app.setAutoLock(minutes)}
-            >
-              {minutes === 0 ? t.settings.never : t.settings.minutes(minutes)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t.settings.autoLock}
+          value={String(app.autoLock)}
+          onChange={(value) => app.setAutoLock(Number(value))}
+          options={AUTO_LOCK_MINUTES.map((minutes) => ({
+            value: String(minutes),
+            label: minutes === 0 ? t.settings.never : t.settings.minutes(minutes),
+          }))}
+        />
       </Row>
 
       <Row label={t.settings.syncNow} hint={t.app.pending(app.pending)} query={query}>
@@ -1006,6 +1017,13 @@ function normalize(value: string): string {
 function isSection(value: string): value is SectionId {
   return (SECTIONS as string[]).includes(value);
 }
+
+const SECTION_ICON: Record<SectionId, IconName> = {
+  account: 'shield',
+  general: 'options',
+  space: 'sets',
+  integrations: 'link',
+};
 
 function sectionTitle(id: SectionId, t: ReturnType<typeof useApp>['t']): string {
   return id === 'account'

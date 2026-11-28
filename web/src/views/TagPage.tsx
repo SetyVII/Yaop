@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, Orb } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { paletteName } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -46,39 +47,58 @@ export function TagPage({ name }: { name: string }) {
     return out;
   }, [entry, app.version]);
 
-  const color = paletteName(entry?.color ?? 'gray');
 
   return (
     <div className="page">
       <header className="page-head">
         <span
-          className="tag-orb"
-          style={{ background: `var(--pal-${color})`, color: `var(--pal-${color}-ink)` }}
+          className="type-orb tag-hash"
+          style={{ background: `var(--pal-${paletteName(entry?.color ?? 'green')})`, color: `var(--pal-${paletteName(entry?.color ?? 'green')}-ink)` }}
           aria-hidden="true"
         >
           #
         </span>
         <div className="titles">
-          <h1>#{clean}</h1>
-          <span className="sub">
-            {`${t.tags.objects}: ${objects.length} · ${t.tags.blocks}: ${blocks.length}`}
-          </span>
+          <h1>
+            {clean}
+            <span className="count-pill">{`${t.tags.objShort(objects.length)} · ${t.tags.blkShort(blocks.length)}`}</span>
+          </h1>
         </div>
         <div className="tools">
           <button type="button" className="button" data-variant="ghost" onClick={() => app.openView('tags')}>
-            {t.tags.title}
+            <Icon name="tags" size={14} /> {t.tags.title}
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              void ws.create({ typeId: 'note' }).then(async (object) => {
+                await ws.addTag(object.id, clean);
+                app.openObject(object.id);
+              });
+            }}
+          >
+            <Icon name="plus" size={14} /> {t.tags.newWith(clean)}
           </button>
         </div>
       </header>
 
-      <div className="toolbar">
-        <div className="segmented" role="group" aria-label={t.actions.filter}>
-          {(['all', 'objects', 'blocks'] as const).map((kind) => (
-            <button key={kind} type="button" aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
-              {kind === 'all' ? t.views.all : kind === 'objects' ? t.tags.objects : t.tags.taggedBlocks}
-            </button>
-          ))}
-        </div>
+      <div className="toolbar filter-chips" role="radiogroup" aria-label={t.actions.filter}>
+        {(['all', 'objects', 'blocks'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            aria-checked={filter === kind}
+            className={`filter-chip${filter === kind ? ' is-active' : ''}`}
+            onClick={() => setFilter(kind)}
+          >
+            <span>{kind === 'all' ? t.views.all : kind === 'objects' ? t.tags.objects : t.tags.taggedBlocks}</span>
+            <span className="filter-chip-count">
+              {kind === 'all' ? objects.length + blocks.length : kind === 'objects' ? objects.length : blocks.length}
+            </span>
+          </button>
+        ))}
       </div>
 
       <div className="page-scroll">
@@ -88,8 +108,8 @@ export function TagPage({ name }: { name: string }) {
           <>
             {filter !== 'blocks' && objects.length > 0 ? (
               <section className="tag-section">
-                {filter === 'all' ? <h2 className="kicker">{t.tags.objects}</h2> : null}
-                <div className="grid-cards">
+                <h2 className="section-kicker">{`${t.tags.taggedObjects} (${objects.length})`}</h2>
+                <div className="grid-cards lib-grid">
                   {objects.map((object) => (
                     <button
                       key={object.id}
@@ -97,10 +117,13 @@ export function TagPage({ name }: { name: string }) {
                       className="card obj-card"
                       onClick={() => app.openObject(object.id)}
                     >
-                      {preview(object) !== '' ? <span className="card-preview">{preview(object)}</span> : null}
+                      <span className={`card-type type-chip-${kindOf(object.type_id)}`}>
+                        <span className="card-type-dot" aria-hidden="true" />
+                        {ws.typeLabel(object.type_id, lang)}
+                      </span>
                       <span className="card-body">
                         <span className="card-title">{object.title || t.editor.untitled}</span>
-                        <span className="card-meta mono">{ws.typeLabel(object.type_id, lang)}</span>
+                        {preview(object) !== '' ? <span className="card-meta tag-preview">{preview(object)}</span> : null}
                         <span className="obj-tags">
                           {tagsOf(object).slice(0, 3).map((tag) => (
                             <span
@@ -124,28 +147,24 @@ export function TagPage({ name }: { name: string }) {
 
             {filter !== 'objects' && blocks.length > 0 ? (
               <section className="tag-section">
-                {filter === 'all' ? <h2 className="kicker">{t.tags.taggedBlocks}</h2> : null}
+                <h2 className="section-kicker">{`${t.tags.blocksWith(clean)} (${blocks.length})`}</h2>
                 <ul className="tag-blocks">
                   {blocks.map((hit) => {
                     const note = ws.get(hit.objectId);
                     return (
                       <li key={`${hit.objectId}:${hit.blockId}`} className="tag-block">
-                        <div className="tag-block-main">
-                          <span className="tag-block-text">{blockText(hit, ws)}</span>
-                          <button
-                            type="button"
-                            className="crumb"
-                            onClick={() => app.openObject(hit.objectId)}
-                            aria-label={t.tags.goToBlock}
-                          >
-                            <Orb kind="note" size={12} />
-                            <span>{note?.title || t.editor.untitled}</span>
-                            <span aria-hidden="true">↗</span>
+                        <div className="tag-block-head">
+                          <Orb kind={kindOf(note?.type_id ?? 'note') as 'note'} size={8} />
+                          <span>
+                            {t.tags.inNote(note?.title || t.editor.untitled)} · {ws.typeLabel(note?.type_id ?? 'note', lang)}
+                          </span>
+                          <button type="button" className="tag-goto" onClick={() => app.openObject(hit.objectId)}>
+                            {t.tags.goToBlock} <Icon name="open" size={12} />
                           </button>
                         </div>
-                        <button type="button" className="link" onClick={() => app.openObject(hit.objectId)}>
-                          {t.tags.goToBlock}
-                        </button>
+                        <div className="tag-block-card">
+                          <span className="tag-block-text">{blockText(hit, ws)}</span>
+                        </div>
                       </li>
                     );
                   })}
@@ -198,4 +217,22 @@ function runsText(block: JsonObject): string {
 
 function isObject(value: Json | undefined): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const KIND_OF: Record<string, string> = {
+  journal: 'journal',
+  project: 'project',
+  task: 'task',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  audio: 'audio',
+  image: 'image',
+  pdf: 'pdf',
+  habit: 'habit',
+  tag: 'tag',
+};
+
+function kindOf(typeId: string): string {
+  return KIND_OF[typeId] ?? 'note';
 }

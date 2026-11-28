@@ -3,8 +3,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, IconButton, Orb, Pill, type OrbKind } from '../components/Primitives';
-import { formatDay } from '../i18n';
+import { Empty, IconButton, Orb, Pill, type OrbKind, Segmented } from '../components/Primitives';
+import { Icon } from '../components/Icon';
+import { formatDay, isoWeek } from '../i18n';
 import { dailyId, localDate } from '../state/workspace';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -199,22 +200,24 @@ export function CalendarView() {
           <span className="sub">{periodLabel}</span>
         </div>
         <div className="tools">
-          <div className="segmented" role="group" aria-label={t.views.calendar}>
-            {(['month', 'week', 'three', 'day'] as const).map((kind) => (
-              <button key={kind} type="button" aria-pressed={mode === kind} onClick={() => setMode(kind)}>
-                {kind === 'month' ? t.views.month : kind === 'week' ? t.views.week : kind === 'three' ? t.views.threeDays : t.views.day}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t.views.calendar}
+            value={mode}
+            onChange={setMode}
+            options={(['month', 'week', 'three', 'day'] as const).map((kind) => ({
+              value: kind,
+              label: kind === 'month' ? t.views.month : kind === 'week' ? t.views.week : kind === 'three' ? t.views.threeDays : t.views.day,
+            }))}
+          />
           <div className="cal-nav">
             <IconButton label={t.actions.previous} onClick={() => stepPeriod(-1)}>
-              ‹
+              <Icon name="back" />
             </IconButton>
             <button type="button" className="button" data-variant="ghost" onClick={() => setSelected(today)}>
               {t.actions.today}
             </button>
             <IconButton label={t.actions.next} onClick={() => stepPeriod(1)}>
-              ›
+              <Icon name="forward" />
             </IconButton>
           </div>
         </div>
@@ -317,15 +320,23 @@ function MonthGrid({
               className={`cal-cell${outside ? ' is-outside' : ''}${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`}
               onClick={() => onPick(day)}
             >
-              <span className="cal-daynum">{Number(day.slice(8, 10))}</span>
-              <span className="cal-dots" aria-hidden="true">
-                {notes.has(day) ? <span className="cal-dot note" /> : null}
-                {items.length > 0 ? <span className="cal-dot created" /> : null}
+              <span className="cal-cell-head">
+                <span className="cal-daynum">{Number(day.slice(8, 10))}</span>
+                <span className="cal-dots" aria-hidden="true">
+                  {notes.has(day) ? <Orb kind="journal" size={7} /> : null}
+                  {[...new Set(items.map((object) => orbOf(object.type_id)))].slice(0, 3).map((kind) => (
+                    <Orb key={kind} kind={kind} size={7} />
+                  ))}
+                </span>
               </span>
               <span className="cal-cell-titles">
                 {items.slice(0, 2).map((object) => (
-                  <span key={object.id}>{displayTitle(object, texts)}</span>
+                  <span key={object.id} className={`cal-ev type-chip-${orbOf(object.type_id)}`}>
+                    <i aria-hidden="true" />
+                    {displayTitle(object, texts)}
+                  </span>
                 ))}
+                {items.length > 2 ? <span className="cal-more">+{items.length - 2}</span> : null}
               </span>
             </button>
           );
@@ -380,19 +391,16 @@ function DayView({
       </header>
 
       <div className="day-tabs">
-        <div className="segmented" role="tablist" aria-label={t.calendar.title}>
-          {(['all', 'note', 'created'] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              role="tab"
-              aria-selected={tab === kind}
-              onClick={() => setTab(kind)}
-            >
-              {kind === 'all' ? t.views.todayTab : kind === 'note' ? t.views.dailyNote : t.views.createdToday}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t.calendar.title}
+          value={tab}
+          onChange={setTab}
+          options={(['all', 'note', 'created'] as const).map((kind) => ({
+            value: kind,
+            label: kind === 'all' ? t.views.todayTab : kind === 'note' ? t.views.dailyNote : t.views.createdToday,
+          }))}
+        />
         <span className="spacer" />
         <button type="button" className="button" onClick={onOpenDaily}>
           {note ? t.actions.open : t.calendar.openDay}
@@ -466,7 +474,7 @@ function DayView({
                       <button type="button" className="cal-chip" onClick={() => app.openObject(task.id)}>
                         <Orb kind="task" size={12} />
                         <span>{task.title || t.editor.untitled}</span>
-                        {task.properties['status'] === 'done' ? <span className="mono">✓</span> : null}
+                        {task.properties['status'] === 'done' ? <Icon name="check" size={12} /> : null}
                       </button>
                     </li>
                   ))}
@@ -552,15 +560,6 @@ function startOfWeek(iso: string): string {
   return addDays(iso, -mondayIndex);
 }
 
-function isoWeek(iso: string): number {
-  const date = toUtcDate(iso);
-  const target = new Date(date.getTime());
-  target.setUTCDate(target.getUTCDate() + 3 - ((target.getUTCDay() + 6) % 7));
-  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
-  firstThursday.setUTCDate(firstThursday.getUTCDate() + 3 - ((firstThursday.getUTCDay() + 6) % 7));
-  const diff = target.getTime() - firstThursday.getTime();
-  return 1 + Math.round(diff / (7 * 86_400_000));
-}
 
 function dateTitle(iso: string, lang: 'es' | 'en'): string {
   return formatDay(iso, lang, { year: undefined });

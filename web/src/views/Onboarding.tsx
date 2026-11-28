@@ -16,7 +16,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useApp } from '../state/app';
-import { IconButton, Orb, Pill } from '../components/Primitives';
+import { IconButton, Orb, Pill, Segmented } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { closeVault, newVaultKey, openVault, vaultFromPhrase, vaultIdOf, vaultPhrase } from '../core/vault';
 import { VaultDb } from '../core/storage/vaultdb';
 import {
@@ -244,23 +245,18 @@ export function Onboarding() {
           <span>{t.app.name}</span>
         </button>
         <span className="spacer" />
-        <div className="segmented" role="group" aria-label={t.settings.language}>
-          {(['es', 'en'] as const).map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              aria-pressed={app.lang === lang}
-              onClick={() => app.setLang(lang)}
-            >
-              {lang.toUpperCase()}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t.settings.language}
+          value={app.lang}
+          onChange={app.setLang}
+          options={[{ value: 'es', label: 'ES' }, { value: 'en', label: 'EN' }]}
+        />
         <IconButton
           label={t.nav.theme}
           onClick={() => app.setTheme(app.theme === 'light' ? 'dark' : 'light')}
         >
-          <span aria-hidden="true">{app.theme === 'light' ? '◐' : '◑'}</span>
+          <Icon name={app.theme === 'light' ? 'sun' : 'moon'} />
         </IconButton>
       </div>
 

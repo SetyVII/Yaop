@@ -3,26 +3,47 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/app';
-import { Orb, type OrbKind } from '../components/Primitives';
+import { Kbd, Orb, type OrbKind } from '../components/Primitives';
+import { Icon, type IconName } from '../components/Icon';
 import './palette.css';
 
 type Result =
   | { kind: 'object'; id: string; title: string; typeId: string }
   | { kind: 'block'; objectId: string; blockId: string; text: string }
   | { kind: 'tag'; name: string }
-  | { kind: 'command'; id: string; label: string; run: () => void };
+  | { kind: 'command'; id: string; label: string; icon: IconName; run: () => void }
+  | { kind: 'create'; title: string };
+
+type Filter = 'all' | 'objects' | 'blocks' | 'commands';
+
+const COMMAND_ICON: Record<string, IconName> = {
+  today: 'today',
+  calendar: 'calendar',
+  tasks: 'tasks',
+  inbox: 'inbox',
+  tags: 'tags',
+  graph: 'graph',
+  settings: 'settings',
+  sync: 'sync',
+  theme: 'moon',
+  lock: 'lock',
+};
 
 export function CommandPalette() {
   const app = useApp();
   const { paletteOpen, ws } = app;
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
+  const [filter, setFilter] = useState<Filter>('all');
+  // Time of the last local search, shown in the footer (a ref: measuring must not re-render).
+  const elapsed = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!paletteOpen) return;
     setQuery('');
     setCursor(0);
+    setFilter('all');
     window.setTimeout(() => inputRef.current?.focus(), 10);
     // Escape closes from anywhere: the palette may not have the focus yet.
     const onKey = (event: KeyboardEvent) => {
@@ -36,21 +57,22 @@ export function CommandPalette() {
     if (!ws) return [];
     const q = query.trim();
     const commands: Result[] = [
-      { kind: 'command', id: 'today', label: app.t.nav.home, run: () => app.openView('today') },
-      { kind: 'command', id: 'calendar', label: app.t.nav.calendar, run: () => app.openView('calendar') },
-      { kind: 'command', id: 'tasks', label: app.t.nav.tasks, run: () => app.openView('tasks') },
-      { kind: 'command', id: 'inbox', label: app.t.nav.review, run: () => app.openView('inbox') },
-      { kind: 'command', id: 'tags', label: app.t.nav.tags, run: () => app.openView('tags') },
-      { kind: 'command', id: 'graph', label: app.t.nav.graph, run: () => app.openView('graph') },
-      { kind: 'command', id: 'settings', label: app.t.nav.settings, run: () => app.setSettings(true) },
-      { kind: 'command', id: 'sync', label: app.t.settings.syncNow, run: () => void app.syncNow() },
+      { kind: 'command', id: 'today', icon: COMMAND_ICON['today'] ?? 'command', label: app.t.nav.home, run: () => app.openView('today') },
+      { kind: 'command', id: 'calendar', icon: COMMAND_ICON['calendar'] ?? 'command', label: app.t.nav.calendar, run: () => app.openView('calendar') },
+      { kind: 'command', id: 'tasks', icon: COMMAND_ICON['tasks'] ?? 'command', label: app.t.nav.tasks, run: () => app.openView('tasks') },
+      { kind: 'command', id: 'inbox', icon: COMMAND_ICON['inbox'] ?? 'command', label: app.t.nav.review, run: () => app.openView('inbox') },
+      { kind: 'command', id: 'tags', icon: COMMAND_ICON['tags'] ?? 'command', label: app.t.nav.tags, run: () => app.openView('tags') },
+      { kind: 'command', id: 'graph', icon: COMMAND_ICON['graph'] ?? 'command', label: app.t.nav.graph, run: () => app.openView('graph') },
+      { kind: 'command', id: 'settings', icon: COMMAND_ICON['settings'] ?? 'command', label: app.t.nav.settings, run: () => app.setSettings(true) },
+      { kind: 'command', id: 'sync', icon: COMMAND_ICON['sync'] ?? 'command', label: app.t.settings.syncNow, run: () => void app.syncNow() },
       {
         kind: 'command',
         id: 'theme',
+        icon: 'moon',
         label: app.t.nav.theme,
         run: () => app.setTheme(app.theme === 'light' ? 'dark' : 'light'),
       },
-      { kind: 'command', id: 'lock', label: app.t.app.lock, run: app.lock },
+      { kind: 'command', id: 'lock', icon: COMMAND_ICON['lock'] ?? 'command', label: app.t.app.lock, run: app.lock },
     ];
     if (q === '') {
       return [
@@ -64,7 +86,9 @@ export function CommandPalette() {
       ];
     }
     const lower = q.toLowerCase();
+    const started = performance.now();
     const found = ws.search.search(q, 8);
+    elapsed.current = performance.now() - started;
     const objects: Result[] = found.objects.map(({ id }) => {
       const object = ws.get(id);
       return {
@@ -85,8 +109,12 @@ export function CommandPalette() {
       .slice(0, 4)
       .map((name) => ({ kind: 'tag' as const, name }));
     const cmds = commands.filter((command) => command.kind === 'command' && command.label.toLowerCase().includes(lower));
-    return [...objects, ...blocks, ...tags, ...cmds];
-  }, [query, ws, app]);
+    const create: Result = { kind: 'create', title: q };
+    if (filter === 'objects') return [...objects, ...tags, create];
+    if (filter === 'blocks') return [...blocks, create];
+    if (filter === 'commands') return cmds;
+    return [...objects, ...blocks, ...tags, ...cmds, create];
+  }, [query, ws, app, filter]);
 
   if (!paletteOpen) return null;
 
@@ -95,6 +123,7 @@ export function CommandPalette() {
     if (result.kind === 'object') app.openObject(result.id);
     else if (result.kind === 'block') app.openObject(result.objectId);
     else if (result.kind === 'tag') app.openView('tag', result.name);
+    else if (result.kind === 'create') void createQuick();
     else result.run();
   };
 
@@ -106,6 +135,18 @@ export function CommandPalette() {
     app.openObject(object.id);
   };
 
+  const found = results.filter((result) => result.kind === 'object' || result.kind === 'block' || result.kind === 'tag');
+  const sections: Array<{ id: string; label: string; items: Result[] }> = [
+    {
+      id: 'found',
+      label: query.trim() === '' ? app.t.search.recent : `${app.t.search.inVault} · ${found.length}`,
+      items: found,
+    },
+    { id: 'commands', label: app.t.search.commands, items: results.filter((result) => result.kind === 'command') },
+    { id: 'create', label: app.t.search.quickCreateTitle, items: results.filter((result) => result.kind === 'create') },
+  ].filter((section) => section.items.length > 0);
+  const order = sections.flatMap((section) => section.items);
+
   return (
     <div className="palette-scrim anim-fade" onMouseDown={() => app.setPalette(false)}>
       <div
@@ -116,9 +157,7 @@ export function CommandPalette() {
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="palette-input">
-          <span aria-hidden="true" className="mono">
-            ⌘K
-          </span>
+          <Icon name="search" size={20} />
           <input
             ref={inputRef}
             value={query}
@@ -131,7 +170,7 @@ export function CommandPalette() {
               if (event.key === 'Escape') app.setPalette(false);
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
-                setCursor((value) => Math.min(results.length - 1, value + 1));
+                setCursor((value) => Math.min(order.length - 1, value + 1));
               }
               if (event.key === 'ArrowUp') {
                 event.preventDefault();
@@ -139,58 +178,117 @@ export function CommandPalette() {
               }
               if (event.key === 'Enter') {
                 event.preventDefault();
-                const result = results[cursor];
+                const result = order[cursor];
                 if (result) run(result);
                 else if (query.trim() !== '') void createQuick();
               }
             }}
           />
+          <Kbd>Esc</Kbd>
         </div>
-        <div className="palette-results">
-          {results.map((result, index) => (
+        <div className="palette-filters" role="radiogroup" aria-label={app.t.actions.filter}>
+          {(['all', 'objects', 'blocks', 'commands'] as const).map((value) => (
             <button
-              key={keyOf(result)}
+              key={value}
               type="button"
-              className="palette-item"
-              aria-selected={index === cursor}
-              onMouseEnter={() => setCursor(index)}
-              onClick={() => run(result)}
+              role="radio"
+              aria-checked={filter === value}
+              className={`filter-chip filter-chip-sm${filter === value ? ' is-active' : ''}`}
+              onClick={() => {
+                setFilter(value);
+                setCursor(0);
+                inputRef.current?.focus();
+              }}
             >
-              <ResultIcon result={result} />
-              <span className="palette-label">{labelOf(result)}</span>
-              <span className="palette-kind mono">{kindLabel(result, app)}</span>
+              {value === 'all'
+                ? app.t.views.all
+                : value === 'objects'
+                  ? app.t.search.objects
+                  : value === 'blocks'
+                    ? app.t.search.blocks
+                    : app.t.search.commands}
             </button>
           ))}
-          {results.length === 0 && query.trim() !== '' ? (
-            <button type="button" className="palette-item" onClick={() => void createQuick()}>
-              <span className="palette-label">{app.t.search.quickCreate(query.trim())}</span>
-            </button>
-          ) : null}
-          {results.length === 0 && query.trim() === '' ? (
-            <div className="palette-empty">{app.t.search.noResults}</div>
-          ) : null}
         </div>
-        <div className="palette-foot mono">{app.t.search.hint}</div>
+        <div className="palette-results">
+          {sections.map((section) => (
+            <div key={section.id} className="palette-section">
+              <div className="palette-section-label">{section.label}</div>
+              {section.items.map((result) => {
+                const index = order.indexOf(result);
+                const selected = index === cursor;
+                return (
+                  <button
+                    key={keyOf(result)}
+                    type="button"
+                    className="palette-item"
+                    aria-selected={selected}
+                    onMouseEnter={() => setCursor(index)}
+                    onClick={() => run(result)}
+                  >
+                    <ResultIcon result={result} />
+                    <span className="palette-text">
+                      <span className="palette-label">{labelOf(result, app)}</span>
+                      {subOf(result, app) ? <span className="palette-sub">{subOf(result, app)}</span> : null}
+                    </span>
+                    {result.kind === 'create' ? null : <span className="palette-kind">{kindLabel(result, app)}</span>}
+                    <span className="palette-enter" aria-hidden="true">
+                      <Icon name="enter" size={14} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {order.length === 0 ? <div className="palette-empty">{app.t.search.noResults}</div> : null}
+        </div>
+        <div className="palette-foot">
+          <span>
+            <Kbd>↑↓</Kbd> {app.t.editor.menuNavigate}
+          </span>
+          <span>
+            <Kbd>↵</Kbd> {app.t.actions.open}
+          </span>
+          <span className="spacer" />
+          <span className="mono">{query.trim() === '' ? app.t.search.hint : app.t.search.timing(elapsed.current)}</span>
+        </div>
       </div>
     </div>
   );
 }
 
 function keyOf(result: Result): string {
+  if (result.kind === 'create') return 'create';
   if (result.kind === 'object') return `o:${result.id}`;
   if (result.kind === 'block') return `b:${result.objectId}:${result.blockId}`;
   if (result.kind === 'tag') return `t:${result.name}`;
   return `c:${result.id}`;
 }
 
-function labelOf(result: Result): string {
-  if (result.kind === 'object') return result.title || '—';
-  if (result.kind === 'block') return result.text;
+function labelOf(result: Result, app: ReturnType<typeof useApp>): string {
+  if (result.kind === 'object') return result.title || app.t.editor.untitled;
+  if (result.kind === 'block') return app.ws?.get(result.objectId)?.title || app.t.editor.untitled;
   if (result.kind === 'tag') return `#${result.name}`;
+  if (result.kind === 'create') return app.t.search.quickCreate(result.title);
   return result.label;
 }
 
-function kindLabel(result: Result, app: ReturnType<typeof useApp>): string {
+function subOf(result: Result, app: ReturnType<typeof useApp>): string {
+  if (result.kind === 'block') return `«${result.text.slice(0, 90)}${result.text.length > 90 ? '…' : ''}»`;
+  if (result.kind === 'object') {
+    const blocks = app.ws?.get(result.id)?.properties['blocks'];
+    if (!Array.isArray(blocks)) return '';
+    for (const block of blocks) {
+      if (block && typeof block === 'object' && !Array.isArray(block) && typeof block['text'] === 'string' && block['text'] !== '') {
+        return block['text'].slice(0, 90);
+      }
+    }
+    return '';
+  }
+  return '';
+}
+
+function kindLabel(result: Exclude<Result, { kind: 'create' }>, app: ReturnType<typeof useApp>): string {
   if (result.kind === 'object') return app.ws?.typeLabel(result.typeId, app.lang) ?? result.typeId;
   if (result.kind === 'block') return app.t.search.blocks;
   if (result.kind === 'tag') return app.t.search.tags;
@@ -198,22 +296,29 @@ function kindLabel(result: Result, app: ReturnType<typeof useApp>): string {
 }
 
 function ResultIcon({ result }: { result: Result }) {
-  if (result.kind === 'tag') return <span className="mono">#</span>;
-  if (result.kind === 'command') return <span className="mono">⌘</span>;
-  if (result.kind === 'block') return <span className="mono">¶</span>;
+  if (result.kind === 'tag') return <span className="palette-icon"><Icon name="tags" size={14} /></span>;
+  if (result.kind === 'command') return <span className="palette-icon"><Icon name={result.icon} size={14} /></span>;
+  if (result.kind === 'create') return <span className="palette-icon is-solid"><Icon name="plus" size={14} /></span>;
+  const typeId = result.kind === 'block' ? 'note' : result.typeId;
   const orb: OrbKind =
-    result.typeId === 'journal'
+    typeId === 'journal'
       ? 'journal'
-      : result.typeId === 'book'
+      : typeId === 'book'
         ? 'book'
-        : result.typeId === 'web'
+        : typeId === 'web'
           ? 'web'
-          : result.typeId === 'person'
+          : typeId === 'person'
             ? 'person'
-            : result.typeId === 'project' || result.typeId === 'task'
+            : typeId === 'project' || typeId === 'task'
               ? 'project'
-              : result.typeId === 'audio'
+              : typeId === 'image'
+                ? 'image'
+                : typeId === 'audio'
                 ? 'audio'
                 : 'note';
-  return <Orb kind={orb} size={16} />;
+  return (
+    <span className="palette-orb">
+      <Orb kind={orb} size={14} />
+    </span>
+  );
 }

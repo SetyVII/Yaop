@@ -13,6 +13,8 @@ import { CALLOUT_TYPES, DEFAULT_EMOJI, levelOf, listMarker, typeOf } from './blo
 import { useEditor } from './context';
 import { BlockText } from './richText';
 import { anchorOf, ObjectPicker } from './Menus';
+import { Icon } from '../components/Icon';
+import { Orb, Waveform } from '../components/Primitives';
 
 /** Where a block sits inside a `group_id` run (`spec/text.md` §Groups). */
 export type GroupPosition = 'none' | 'start' | 'middle' | 'end' | 'single';
@@ -77,7 +79,7 @@ function BlockRowBase({ block, group, first }: BlockRowProps) {
           title={t.editor.addBlock}
           onClick={() => api.insertAfter(id)}
         >
-          +
+          <Icon name="plus" size={14} />
         </button>
         <button
           type="button"
@@ -88,7 +90,7 @@ function BlockRowBase({ block, group, first }: BlockRowProps) {
             api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) });
           }}
         >
-          ⋮⋮
+          <Icon name="grip" size={14} />
         </button>
       </div>
       <div className="block-body">
@@ -155,7 +157,7 @@ function BlockBody({ block, placeholder }: { block: Block; placeholder?: string 
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => api.toggleField(id, 'checked', !checked)}
           >
-            {checked ? '✓' : ''}
+            {checked ? <Icon name="check" size={12} stroke={3} className="todo-check" /> : null}
           </button>
           <BlockText block={block} className={`bt-list-text${checked ? ' is-checked' : ''}`} label={t.blocks.todo} />
         </div>
@@ -173,7 +175,7 @@ function BlockBody({ block, placeholder }: { block: Block; placeholder?: string 
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => api.toggleField(id, 'expanded', !expanded)}
           >
-            {expanded ? '▾' : '▸'}
+            <Icon name="toggle" size={14} stroke={2} />
           </button>
           <BlockText block={block} label={t.blocks.toggle} />
         </div>
@@ -219,7 +221,7 @@ function BlockBody({ block, placeholder }: { block: Block; placeholder?: string 
       return (
         <div className="block-card canvas-card">
           <span className="card-badge" aria-hidden="true">
-            ▦
+            <Icon name="canvas" size={18} />
           </span>
           <div className="card-main">
             <span className="card-title">{t.blocks.canvas}</span>
@@ -429,14 +431,14 @@ function EmbedBlock({ block }: { block: Block }) {
         onClick={() => api.openObject(objectId)}
         title={t.actions.open}
       >
-        <span className="card-badge" aria-hidden="true">
-          ⊞
-        </span>
+        <Orb kind={orbOfType(target.typeId)} size={32} />
         <span className="card-main">
           <span className="card-title">{target.title || t.editor.untitled}</span>
           <span className="card-meta">{api.typeLabel(target.typeId)}</span>
         </span>
-        <span className="card-action">{t.actions.open}</span>
+        <span className="card-action">
+          {t.actions.open} <Icon name="open" size={13} />
+        </span>
       </button>
     );
   }
@@ -444,7 +446,7 @@ function EmbedBlock({ block }: { block: Block }) {
   return (
     <div className="block-card embed-card">
       <span className="card-badge" aria-hidden="true">
-        ⊞
+        <Icon name="link" size={18} />
       </span>
       <span className="card-main">
         <span className="card-title">{t.blocks.embed}</span>
@@ -476,7 +478,13 @@ function ImageBlock({ block }: { block: Block }) {
     <div className="block-card image-card">
       <div className="image-frame" style={{ width: `${Math.max(25, Math.min(100, width))}%` }}>
         <span className="image-placeholder" aria-hidden="true">
-          ▣
+          <span className="image-orbs">
+            <Orb kind="book" size={44} />
+            <i />
+            <Orb kind="journal" size={44} />
+            <i />
+            <Orb kind="project" size={44} />
+          </span>
         </span>
         <span className="card-meta">{asset || t.blocks.image}</span>
       </div>
@@ -505,22 +513,32 @@ function ImageBlock({ block }: { block: Block }) {
 function AudioBlock({ block }: { block: Block }) {
   const api = useEditor();
   const { t } = api;
+  const id = asString(block.id);
   const seconds = asNumber(block['duration_seconds']) ?? 0;
-  const minutes = Math.floor(seconds / 60);
-  const rest = Math.floor(seconds % 60);
+  const clock = (value: number) =>
+    `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
   return (
-    <div className="block-card media-card">
-      <span className="card-badge" aria-hidden="true">
-        ▶
-      </span>
-      <span className="card-main">
-        <span className="card-title">{asString(block['asset_id']) || t.blocks.audio}</span>
-        <span className="card-meta">
-          {t.blocks.audio} · {minutes}:{String(rest).padStart(2, '0')}
+    <div className="block-card audio-card">
+      <button
+        type="button"
+        className="play-button"
+        aria-label={t.editor.play}
+        title={t.editor.mediaNotLocal}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => api.notify(t.editor.mediaNotLocal)}
+      >
+        <Icon name="play" size={18} className="play-glyph" />
+      </button>
+      <span className="audio-main">
+        <span className="audio-head">
+          <span className="card-title">{asString(block['asset_id']) || t.blocks.audio}</span>
+          <span className="type-pill">
+            <Orb kind="audio" size={8} />
+            {t.blocks.audio}
+          </span>
+          <span className="audio-time">00:00 / {clock(seconds)}</span>
         </span>
-      </span>
-      <span className="card-action" aria-hidden="true">
-        ♪
+        <Waveform seed={id} bars={64} height={30} />
       </span>
     </div>
   );
@@ -532,8 +550,8 @@ function PdfBlock({ block }: { block: Block }) {
   const read = asNumber(block['last_read_page']) ?? 1;
   return (
     <div className="block-card media-card">
-      <span className="card-badge" aria-hidden="true">
-        ▤
+      <span className="pdf-badge" aria-hidden="true">
+        PDF
       </span>
       <span className="card-main">
         <span className="card-title">{asString(block['file_name'])}</span>
@@ -573,9 +591,26 @@ function BookmarkBlock({ block }: { block: Block }) {
       </div>
       {url === '' ? null : (
         <a className="pill" href={url} target="_blank" rel="noreferrer noopener">
-          {t.editor.bookmarkOpen}
+          {t.editor.bookmarkOpen} <Icon name="open" size={12} />
         </a>
       )}
     </div>
   );
+}
+
+const ORB_BY_TYPE: Record<string, Parameters<typeof Orb>[0]['kind']> = {
+  journal: 'journal',
+  project: 'project',
+  task: 'project',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  audio: 'audio',
+  image: 'image',
+  pdf: 'pdf',
+  tag: 'tag',
+};
+
+function orbOfType(typeId: string) {
+  return ORB_BY_TYPE[typeId] ?? 'note';
 }

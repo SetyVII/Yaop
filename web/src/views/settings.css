@@ -361,3 +361,78 @@ label.button:focus-within {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Screen 36: search on top of the nav, icon rows, a hero per section (icon tile, title, hint). */
+.settings {
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 0;
+  margin: calc(-1 * var(--sp-5));
+  min-height: min(70vh, 640px);
+}
+.settings-nav {
+  padding: 20px 16px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+  align-self: stretch;
+  top: 0;
+}
+.settings-search {
+  height: 38px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+.settings-tab {
+  justify-content: flex-start;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+.settings-tab .icon {
+  color: var(--ink-muted);
+}
+.settings-tab[aria-current='true'] .icon {
+  color: var(--ink-primary);
+}
+.settings-body {
+  padding: 28px 36px 36px;
+  gap: 36px;
+}
+.settings-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 22px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.settings-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--pal-yellow);
+  color: var(--pal-yellow-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+}
+.settings-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-hero-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+.settings-hero-hint {
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+}

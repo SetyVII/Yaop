@@ -23,6 +23,9 @@ import type { Run } from '../core/model/spans';
 import { asString, type Json, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { Orb, type OrbKind } from '../components/Primitives';
+import { Icon } from '../components/Icon';
+import { formatDay, isoWeek } from '../i18n';
+import { localDate } from '../state/workspace';
 import { useApp, useWorkspace } from '../state/app';
 import {
   appendBlock,
@@ -647,6 +650,10 @@ export function EditorPage({ objectId }: { objectId: string }) {
     : [];
   const tagIndex = ws.tagIndex();
   const firstId = rows[0] ? idOf(rows[0].block) : null;
+  // A daily note keeps its ISO date as title (spec); the page shows it the way people read it.
+  const journalDay =
+    object.type_id === 'journal' && /^\d{4}-\d{2}-\d{2}$/.test(object.title) ? object.title : null;
+  const isToday = journalDay !== null && journalDay === localDate(new Date());
 
   return (
     <EditorContext.Provider value={api}>
@@ -664,9 +671,20 @@ export function EditorPage({ objectId }: { objectId: string }) {
           <div className="editor-doc">
             <header className="editor-head">
               <div className="editor-type">
-                <Orb kind={ORB_OF[object.type_id] ?? 'note'} size={16} />
-                <span>{ws.typeLabel(object.type_id, lang)}</span>
-                <span className="editor-status">{saving ? t.editor.saving : t.editor.saved}</span>
+                <Orb kind={ORB_OF[object.type_id] ?? 'note'} size={10} />
+                {journalDay ? (
+                  <span className="editor-kicker">
+                    {isToday ? <span>{t.actions.today}</span> : null}
+                    <span>{t.views.weekN(isoWeek(journalDay))}</span>
+                    <span>{formatDay(journalDay, lang, { weekday: undefined, year: 'numeric' })}</span>
+                  </span>
+                ) : (
+                  <span>{ws.typeLabel(object.type_id, lang)}</span>
+                )}
+                <span className="editor-status" data-saving={saving ? 'true' : 'false'}>
+                  {saving ? <span className="saving-dot" /> : <Icon name="check" size={12} />}
+                  {saving ? t.editor.saving : t.editor.saved}
+                </span>
               </div>
 
               <div className="tag-row">
@@ -681,13 +699,19 @@ export function EditorPage({ objectId }: { objectId: string }) {
                 ))}
                 <span className="tag-add-wrap">
                   <button type="button" className="tag-add" onClick={() => setTagOpen((open) => !open)}>
-                    + {t.actions.addTag}
+                    <Icon name="plus" size={12} /> {t.actions.addTag}
                   </button>
                   {tagOpen ? <TagPicker objectId={objectId} onClose={() => setTagOpen(false)} /> : null}
                 </span>
               </div>
 
+              {journalDay ? (
+                <h1 className="editor-title editor-title-day">
+                  {capitalize(formatDay(journalDay, lang, { month: 'long', weekday: 'long' }))}
+                </h1>
+              ) : null}
               <h1
+                hidden={journalDay !== null}
                 ref={titleRef}
                 className="editor-title"
                 contentEditable={!readOnly}
@@ -738,7 +762,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
                 />
               ))}
               <button type="button" className="block-tail" onClick={() => api.appendBlock()} aria-label={t.editor.addBlock}>
-                +
+                <Icon name="plus" size={14} />
               </button>
             </div>
           </div>
@@ -801,3 +825,7 @@ function attr(id: string): string {
   return id.replace(/["\\]/g, '\\$&');
 }
 
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

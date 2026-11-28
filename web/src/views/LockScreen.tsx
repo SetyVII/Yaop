@@ -6,7 +6,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../state/app';
-import { IconButton, Orb } from '../components/Primitives';
+import { IconButton, Segmented } from '../components/Primitives';
+import { Icon, YaopMark } from '../components/Icon';
 import './onboarding.css';
 
 export function LockScreen() {
@@ -35,30 +36,27 @@ export function LockScreen() {
     <div className="onboard is-locked">
       <div className="onboard-top">
         <span className="onboard-brand">
-          <Orb kind="journal" size={22} />
+          <YaopMark size={22} />
           <span>{t.app.name}</span>
         </span>
         <span className="spacer" />
-        <div className="segmented" role="group" aria-label={t.settings.language}>
-          {(['es', 'en'] as const).map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              aria-pressed={app.lang === lang}
-              onClick={() => app.setLang(lang)}
-            >
-              {lang.toUpperCase()}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t.settings.language}
+          value={app.lang}
+          onChange={app.setLang}
+          options={[{ value: 'es', label: 'ES' }, { value: 'en', label: 'EN' }]}
+        />
         <IconButton label={t.nav.theme} onClick={() => app.setTheme(app.theme === 'light' ? 'dark' : 'light')}>
-          <span aria-hidden="true">{app.theme === 'light' ? '◐' : '◑'}</span>
+          <Icon name={app.theme === 'light' ? 'sun' : 'moon'} />
         </IconButton>
       </div>
 
       <main className="onboard-main">
         <form className="lock-card anim-fade-up" onSubmit={(event) => void unlock(event)}>
-          <Orb kind="journal" size={38} />
+          <span className="lock-mark">
+            <YaopMark size={64} />
+          </span>
           <h1>{t.onboarding.lockTitle}</h1>
           <div className="field">
             <label htmlFor="lock-phrase">{t.onboarding.usePhrase}</label>
@@ -78,7 +76,7 @@ export function LockScreen() {
             />
           </div>
           <p className="lock-hint">
-            <span aria-hidden="true">⏻</span>
+            <Icon name="lock" size={13} />
             {t.onboarding.autoLock}
           </p>
           <p id="lock-error" className="onboard-error" role="alert" aria-live="polite">

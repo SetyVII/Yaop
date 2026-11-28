@@ -10,6 +10,7 @@ import './styles/app.css';
 import './views/palette.css';
 
 import { StrictMode } from 'react';
+import { MotionConfig } from 'motion/react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { AppProvider } from './state/app';
@@ -19,8 +20,10 @@ if (!root) throw new Error('missing #root');
 
 createRoot(root).render(
   <StrictMode>
-    <AppProvider>
-      <App />
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider>
+        <App />
+      </AppProvider>
+    </MotionConfig>
   </StrictMode>,
 );

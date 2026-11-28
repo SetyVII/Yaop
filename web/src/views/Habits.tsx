@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, IconButton, Orb, Pill } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { localDate } from '../state/workspace';
 import type { Json } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -90,19 +91,20 @@ export function HabitsView() {
           </form>
           <div className="cal-nav">
             <IconButton label={t.actions.previous} onClick={() => setWeekStart(addDays(weekStart, -7))}>
-              ‹
+              <Icon name="back" />
             </IconButton>
             <button type="button" className="button" data-variant="ghost" onClick={() => setWeekStart(startOfWeek(today))}>
               {t.habits.week}
             </button>
             <IconButton label={t.actions.next} onClick={() => setWeekStart(addDays(weekStart, 7))}>
-              ›
+              <Icon name="forward" />
             </IconButton>
           </div>
         </div>
       </header>
 
       <div className="page-scroll">
+        {habits.length > 0 ? <HabitStats habits={habits} days={days} today={today} /> : null}
         {habits.length === 0 ? (
           <Empty title={t.habits.noHabits} hint={t.views.emptyHint} />
         ) : (
@@ -151,13 +153,13 @@ export function HabitsView() {
                       <span key={day} role="cell" className={`habit-cell${day === today ? ' is-today' : ''}`}>
                         <button
                           type="button"
-                          className={`habit-mark${met ? ' is-met' : ''}${skip ? ' is-skip' : ''}`}
+                          className={`habit-mark${met ? ' is-met' : ''}${skip ? ' is-skip' : ''}${day === today && !met && !skip ? ' is-pending' : ''}${typeof value === 'number' && !met ? ' is-count' : ''}`}
                           disabled={future}
                           aria-label={`${habit.title} ${day}`}
                           aria-pressed={met}
                           onClick={() => toggle(habit, day)}
                         >
-                          {skip ? '–' : met ? '✓' : typeof value === 'number' ? String(value) : ''}
+                          {skip ? t.habits.skip : met ? null : typeof value === 'number' ? `${value}/${goalOf(habit)}` : null}
                         </button>
                       </span>
                     );
@@ -171,6 +173,47 @@ export function HabitsView() {
             })}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Three numbers on top of the grid (screen 16): best streak, this week's rate, today. */
+function HabitStats({ habits, days, today }: { habits: WireObject[]; days: string[]; today: string }) {
+  const { t } = useApp();
+  const best = habits.reduce(
+    (top, habit) => {
+      const streak = streakOf(habit, today);
+      return streak > top.streak ? { streak, title: habit.title } : top;
+    },
+    { streak: 0, title: '' },
+  );
+  const elapsed = days.filter((day) => day <= today);
+  const slots = habits.length * elapsed.length;
+  let met = 0;
+  for (const habit of habits) for (const day of elapsed) if (isMet(habit.properties[`d:${day}`], habit)) met += 1;
+  const rate = slots === 0 ? 0 : Math.round((met / slots) * 100);
+  const doneToday = habits.filter((habit) => isMet(habit.properties[`d:${today}`], habit)).length;
+  return (
+    <div className="habit-stats anim-stagger">
+      <div className="stat-card">
+        <span className="kicker">{t.habits.longest}</span>
+        <strong>{t.habits.days(best.streak)}</strong>
+        <span className="stat-note is-ok">{best.title}</span>
+      </div>
+      <div className="stat-card">
+        <span className="kicker">{t.habits.weekRate}</span>
+        <strong>{rate}%</strong>
+        <span className="stat-bar">
+          <span style={{ transform: `scaleX(${rate / 100})` }} />
+        </span>
+      </div>
+      <div className="stat-card">
+        <span className="kicker">{t.habits.todayProgress}</span>
+        <strong>
+          {doneToday} / {habits.length}
+        </strong>
+        <span className="stat-note">{t.views.objectsCount(habits.length)}</span>
       </div>
     </div>
   );

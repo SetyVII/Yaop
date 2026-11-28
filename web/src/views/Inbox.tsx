@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, IconButton, Modal, Orb, Pill, TagPill } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { paletteName, propertyLabel } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -72,8 +73,8 @@ export function InboxView() {
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="web" size={40} />
+        <span className="type-orb type-chip-web">
+          <Icon name="inbox" size={20} />
         </span>
         <div className="titles">
           <h1>{t.nav.review}</h1>
@@ -81,18 +82,21 @@ export function InboxView() {
         </div>
       </header>
 
-      <div className="toolbar inbox-chips" role="group" aria-label={t.actions.filter}>
-        {chips.map((chip) => (
-          <Pill
-            key={chip.id}
-            as="button"
-            active={filter === chip.id}
-            onClick={() => setFilter(chip.id)}
-            aria-pressed={filter === chip.id}
-          >
-            {chip.label}
-            <span className="mono">{chip.count}</span>
-          </Pill>
+      <div className="toolbar filter-chips" role="radiogroup" aria-label={t.actions.filter}>
+        {chips.map((chip, position) => (
+          <span key={chip.id} className="filter-chip-wrap">
+            {position === 2 ? <span className="filter-sep" aria-hidden="true" /> : null}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={filter === chip.id}
+              className={`filter-chip${filter === chip.id ? ' is-active' : ''}`}
+              onClick={() => setFilter(chip.id)}
+            >
+              <span>{chip.label}</span>
+              <span className="filter-chip-count">{chip.count}</span>
+            </button>
+          </span>
         ))}
       </div>
 
@@ -100,45 +104,63 @@ export function InboxView() {
         {queue.length === 0 ? (
           <Empty title={filter === 'reviewed' ? t.views.empty : t.views.noResults} hint={t.views.noResultsHint} />
         ) : (
-          <div className="grid-cards inbox-grid">
-            {queue.map((object) => (
-              <article key={object.id} className="card inbox-card">
-                <button type="button" className="inbox-open" onClick={() => setOpenId(object.id)}>
-                  <span className="media web-cover">{t.views.noCover}</span>
-                  <span className="card-body">
-                    <span className="card-title">{object.title || t.editor.untitled}</span>
-                    <span className="card-meta web-line">
-                      <span className="favicon" aria-hidden="true">
-                        {(domainOf(object).charAt(0) || '·').toUpperCase()}
+          <div className="inbox-list">
+            {queue.map((object, position) => {
+              const category = categoryLabel(object, lang, typeDef);
+              const media = object.properties['category'] === 'video' || object.properties['category'] === 'podcast';
+              const summary = str(object.properties['description']) || blockLines(object)[0] || '';
+              return (
+                <article key={object.id} className="inbox-row" style={{ animationDelay: `${Math.min(position, 8) * 35}ms` }}>
+                  <button type="button" className={`inbox-cover inbox-cover-${position % 4}`} onClick={() => setOpenId(object.id)} aria-label={object.title || t.editor.untitled}>
+                    {media ? (
+                      <span className="inbox-play">
+                        <Icon name="play" size={18} className="play-glyph" />
                       </span>
-                      <span className="domain mono">{domainOf(object)}</span>
-                      <span aria-hidden="true">↗</span>
+                    ) : (
+                      <Orb kind={position % 4 === 2 ? 'audio' : position % 4 === 3 ? 'project' : 'web'} size={64} />
+                    )}
+                  </button>
+                  <div className="inbox-main">
+                    <span className="inbox-kicker">
+                      {category !== '' ? <span>{category}</span> : null}
+                      {domainOf(object) !== '' ? <span>{domainOf(object)}</span> : null}
+                      <span>{dayOf(object.created_at, lang)}</span>
                     </span>
-                    <span className="obj-tags">
-                      {categoryLabel(object, lang, typeDef) !== '' ? (
-                        <span className="pill">{categoryLabel(object, lang, typeDef)}</span>
-                      ) : null}
-                      {tagsOf(object)
-                        .slice(0, 2)
-                        .map((name) => (
-                          <span key={name} className="mono task-tag">
-                            #{name}
-                          </span>
-                        ))}
-                    </span>
-                  </span>
-                </button>
-                <div className="inbox-actions">
-                  {object.properties['reviewed'] === true ? (
-                    <Pill tone="ok">{t.views.reviewed}</Pill>
-                  ) : (
-                    <button type="button" className="button" data-variant="ghost" onClick={() => markReviewed(object)}>
-                      ✓ {t.actions.review}
+                    <button type="button" className="inbox-title" onClick={() => setOpenId(object.id)}>
+                      {object.title || t.editor.untitled}
                     </button>
-                  )}
-                </div>
-              </article>
-            ))}
+                    {summary !== '' ? <p className="inbox-summary">{summary}</p> : null}
+                    {tagsOf(object).length > 0 ? (
+                      <span className="obj-tags">
+                        {tagsOf(object)
+                          .slice(0, 3)
+                          .map((name) => (
+                            <span key={name} className="soft-tag">
+                              {name}
+                            </span>
+                          ))}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="inbox-actions">
+                    {object.properties['reviewed'] === true ? (
+                      <Pill tone="ok">
+                        <Icon name="check" size={12} /> {t.views.reviewed}
+                      </Pill>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button"
+                        data-variant={position === 0 ? undefined : 'ghost'}
+                        onClick={() => markReviewed(object)}
+                      >
+                        <Icon name="check" size={14} /> {t.actions.review}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
@@ -150,7 +172,7 @@ export function InboxView() {
               {open.properties['category'] === 'video' || open.properties['category'] === 'podcast' ? (
                 <div className="player">
                   <span aria-hidden="true" className="player-glyph">
-                    ▶
+                    <Icon name="play" size={26} className="play-glyph" />
                   </span>
                   <Orb kind="audio" size={56} />
                   <span className="mono">{categoryLabel(open, lang, typeDef)}</span>
@@ -172,7 +194,7 @@ export function InboxView() {
               )}
               <div className="lightbox-pager">
                 <IconButton label={t.actions.previous} onClick={() => step(-1)} disabled={index <= 0}>
-                  ‹
+                  <Icon name="back" />
                 </IconButton>
                 <span className="mono">{`${index < 0 ? 1 : index + 1} / ${queue.length}`}</span>
                 <IconButton
@@ -180,7 +202,7 @@ export function InboxView() {
                   onClick={() => step(1)}
                   disabled={index < 0 || index >= queue.length - 1}
                 >
-                  ›
+                  <Icon name="forward" />
                 </IconButton>
               </div>
             </div>
@@ -271,7 +293,7 @@ export function InboxView() {
                   <Pill tone="ok">{t.views.reviewed}</Pill>
                 ) : (
                   <button type="button" className="button" onClick={() => markReviewed(open)}>
-                    ✓ {t.actions.review}
+                    <Icon name="check" size={14} /> {t.actions.review}
                   </button>
                 )}
                 <span className="spacer" />
@@ -393,4 +415,12 @@ async function copyUrl(object: WireObject, toast: (message: string) => void, mes
   } catch {
     /* clipboard blocked: nothing happens */
   }
+}
+
+function dayOf(iso: string, lang: 'es' | 'en'): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return '';
+  return new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    .format(new Date(time))
+    .toUpperCase();
 }

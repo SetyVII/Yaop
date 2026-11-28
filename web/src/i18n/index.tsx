@@ -47,3 +47,13 @@ export function formatDay(iso: string, lang: Lang, opts: Intl.DateTimeFormatOpti
     ...opts,
   }).format(date);
 }
+
+/** ISO-8601 week number of a `YYYY-MM-DD` day (Monday first, week 1 holds the first Thursday). */
+export function isoWeek(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  const target = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
+  target.setUTCDate(target.getUTCDate() + 3 - ((target.getUTCDay() + 6) % 7));
+  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
+  firstThursday.setUTCDate(firstThursday.getUTCDate() + 3 - ((firstThursday.getUTCDay() + 6) % 7));
+  return 1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86_400_000));
+}

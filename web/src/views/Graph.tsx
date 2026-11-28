@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Orb, Pill } from '../components/Primitives';
+import { Empty, Orb, type OrbKind } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { paletteName } from '../core/model/typedef';
 import type { WireObject } from '../core/model/wireobject';
 import './views.css';
@@ -41,6 +42,9 @@ export function GraphView() {
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 });
   const [types, setTypes] = useState<Set<string>>(new Set());
   const [hovered, setHovered] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  // Entrance: nodes grow out of the centre once per graph (0 → 1 over 650 ms).
+  const [appear, setAppear] = useState(0);
 
   const signature = useMemo(() => {
     const parts: string[] = [];
@@ -53,6 +57,33 @@ export function GraphView() {
   }, [ws, app.version]);
 
   const graph = useMemo(() => buildGraph(ws.all(), MAX_NODES), [ws, signature]);
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setAppear(1);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, Math.max(0, (now - start) / 650));
+      setAppear(1 - Math.pow(1 - progress, 3));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [graph]);
+
+  const degree = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const edge of graph.edges) {
+      const a = graph.nodes[edge.a]?.id;
+      const b = graph.nodes[edge.b]?.id;
+      if (a) counts.set(a, (counts.get(a) ?? 0) + 1);
+      if (b) counts.set(b, (counts.get(b) ?? 0) + 1);
+    }
+    return counts;
+  }, [graph]);
 
   const typeCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -78,19 +109,19 @@ export function GraphView() {
 
   const screenOf = useCallback(
     (node: GNode) => {
-      const base = Math.min(size.width, size.height) * 0.86;
+      const base = Math.min(size.width, size.height) * 0.86 * appear;
       return {
         x: size.width / 2 + (node.x - 0.5) * base * view.scale + view.tx,
         y: size.height / 2 + (node.y - 0.5) * base * view.scale + view.ty,
       };
     },
-    [size, view],
+    [size, view, appear],
   );
 
   const nodeAt = useCallback(
     (px: number, py: number): GNode | null => {
       let best: GNode | null = null;
-      let bestDistance = 16 * 16;
+      let bestDistance = 20 * 20;
       graph.nodes.forEach((node, index) => {
         if (!visible[index]) return;
         const point = screenOf(node);
@@ -118,11 +149,35 @@ export function GraphView() {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, size.width, size.height);
     const styles = getComputedStyle(element);
-    const edgeColor = styles.getPropertyValue('--border-strong').trim();
-    const inkColor = styles.getPropertyValue('--ink-primary').trim();
+    const token = (name: string) => styles.getPropertyValue(name).trim();
+    const edgeColor = token('--border-strong');
+    const ringColor = token('--border-subtle');
+    const inkColor = token('--ink-primary');
+    const labelColor = token('--ink-body');
+    const canvasColor = token('--bg-canvas');
+    const focus = selected ?? hovered;
+    const linked = new Set<string>();
+    if (focus) {
+      for (const edge of graph.edges) {
+        const a = graph.nodes[edge.a]?.id;
+        const b = graph.nodes[edge.b]?.id;
+        if (a === focus && b) linked.add(b);
+        if (b === focus && a) linked.add(a);
+      }
+    }
 
+    // Concentric rings around the centre (screen 05).
+    const cx = size.width / 2 + view.tx;
+    const cy = size.height / 2 + view.ty;
+    const unit = Math.min(size.width, size.height) * 0.86 * view.scale * appear;
     ctx.lineWidth = 1;
-    ctx.strokeStyle = edgeColor;
+    ctx.strokeStyle = ringColor;
+    for (const r of [0.18, 0.34, 0.5]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, unit * r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     for (const edge of graph.edges) {
       if (!visible[edge.a] || !visible[edge.b]) continue;
       const a = graph.nodes[edge.a];
@@ -130,29 +185,94 @@ export function GraphView() {
       if (!a || !b) continue;
       const from = screenOf(a);
       const to = screenOf(b);
+      const lit = focus !== null && (a.id === focus || b.id === focus);
+      ctx.globalAlpha = focus === null ? 0.9 : lit ? 1 : 0.35;
+      ctx.lineWidth = lit ? 1.6 : 1;
+      ctx.strokeStyle = lit ? token('--ink-secondary') : edgeColor;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(to.x, to.y);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
 
+    const labels = graph.nodes.length <= 60 || view.scale > 1.3;
+    ctx.font = '500 12px "Inter Variable", Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
     graph.nodes.forEach((node, index) => {
       if (!visible[index]) return;
       const point = screenOf(node);
-      const colour = styles.getPropertyValue(`--pal-${paletteName(NODE_PALETTE[node.typeId] ?? 'gray')}-ink`).trim();
-      const radius = node.id === hovered ? 9 : 5.5;
+      const colour = token(`--pal-${paletteName(NODE_PALETTE[node.typeId] ?? 'gray')}-ink`);
+      const active = node.id === focus;
+      const dim = focus !== null && !active && !linked.has(node.id);
+      const radius = (active ? 13 : 7 + Math.min(5, (degree.get(node.id) ?? 0) * 0.8)) * Math.max(0.6, Math.min(1.4, view.scale));
+      ctx.globalAlpha = dim ? 0.35 : 1;
+      if (active) {
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, radius + 10, 0, Math.PI * 2);
+        ctx.fillStyle = colour;
+        ctx.globalAlpha = 0.16;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      // The orb: a light highlight up-left fading into the type colour, with a canvas ring.
+      const gradient = ctx.createRadialGradient(
+        point.x - radius * 0.35,
+        point.y - radius * 0.4,
+        radius * 0.1,
+        point.x,
+        point.y,
+        radius,
+      );
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      gradient.addColorStop(0.45, colour);
+      gradient.addColorStop(1, colour);
       ctx.beginPath();
       ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = colour;
+      ctx.fillStyle = gradient;
+      ctx.shadowColor = colour;
+      ctx.shadowBlur = active ? 18 : 8;
       ctx.fill();
-      if (node.id === hovered) {
-        ctx.lineWidth = 2;
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = canvasColor;
+      ctx.stroke();
+      if (active) {
+        ctx.lineWidth = 1.5;
         ctx.strokeStyle = inkColor;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, radius + 3, 0, Math.PI * 2);
         ctx.stroke();
       }
+      if (labels && !active) {
+        ctx.fillStyle = labelColor;
+        const text = node.title.length > 26 ? `${node.title.slice(0, 25)}…` : node.title;
+        ctx.fillText(text, point.x, point.y + radius + 6);
+      }
+      ctx.globalAlpha = 1;
     });
 
-  }, [graph, visible, screenOf, hovered, size, app.theme]);
+    // The focused node gets a dark pill label (screen 05: «Proyecto Yaop · 7»).
+    if (focus) {
+      const index = graph.nodes.findIndex((node) => node.id === focus);
+      const node = graph.nodes[index];
+      if (node && visible[index]) {
+        const point = screenOf(node);
+        const text = `${node.title || '—'} · ${degree.get(node.id) ?? 0}`;
+        ctx.font = '600 12.5px "Inter Variable", Inter, system-ui, sans-serif';
+        const width = ctx.measureText(text).width + 28;
+        const top = point.y + 22;
+        ctx.fillStyle = token('--bg-floating');
+        ctx.beginPath();
+        ctx.roundRect(point.x - width / 2, top, width, 28, 14);
+        ctx.fill();
+        ctx.fillStyle = token('--fg-floating');
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, point.x, top + 14);
+      }
+    }
+  }, [graph, visible, screenOf, hovered, selected, size, app.theme, degree, appear, view]);
 
 
   // Native wheel listener: React's onWheel is passive and cannot preventDefault.
@@ -213,7 +333,7 @@ export function GraphView() {
     drag.current = null;
     if (!current || current.moved) return;
     const node = nodeAt(event.clientX - rect.left, event.clientY - rect.top);
-    if (node) app.openObject(node.id);
+    setSelected(node?.id ?? null);
   };
 
   const reset = () => {
@@ -232,47 +352,24 @@ export function GraphView() {
 
   const shown = visible.filter(Boolean).length;
 
+  const focusId = selected ?? hovered;
+  const focusObject = focusId ? ws.get(focusId) : undefined;
+  const connections = focusId
+    ? graph.edges
+        .map((edge) => {
+          const a = graph.nodes[edge.a];
+          const b = graph.nodes[edge.b];
+          if (a?.id === focusId) return b;
+          if (b?.id === focusId) return a;
+          return undefined;
+        })
+        .filter((node): node is GNode => Boolean(node))
+    : [];
+  const zoomBy = (factor: number) =>
+    setView((current) => ({ ...current, scale: Math.min(4, Math.max(0.35, current.scale * factor)) }));
+
   return (
     <div className="page graph-page">
-      <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="note" size={40} />
-        </span>
-        <div className="titles">
-          <h1>{t.graph.title}</h1>
-          <span className="sub">
-            {types.size === 0
-              ? t.graph.nodes(graph.nodes.length)
-              : `${t.graph.nodes(graph.nodes.length)} · ${shown}`}
-          </span>
-        </div>
-        <div className="tools">
-          <button type="button" className="button" data-variant="ghost" onClick={reset}>
-            {t.graph.reset}
-          </button>
-        </div>
-      </header>
-
-      <div className="toolbar graph-filters" role="group" aria-label={t.graph.filter}>
-        {typeCounts.map(([typeId, count]) => (
-          <Pill
-            key={typeId}
-            as="button"
-            active={types.has(typeId)}
-            onClick={() => toggleType(typeId)}
-            aria-pressed={types.has(typeId)}
-          >
-            <span
-              className="graph-dot"
-              style={{ background: `var(--pal-${paletteName(NODE_PALETTE[typeId] ?? 'gray')}-ink)` }}
-              aria-hidden="true"
-            />
-            {ws.typeLabel(typeId, lang)}
-            <span className="mono">{count}</span>
-          </Pill>
-        ))}
-      </div>
-
       <div className="graph-shell" ref={shell}>
         <canvas
           ref={canvas}
@@ -284,16 +381,76 @@ export function GraphView() {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onDoubleClick={() => {
+            if (focusId) app.openObject(focusId);
+          }}
           onPointerLeave={() => setHovered(null)}
           onPointerCancel={() => {
             drag.current = null;
           }}
         />
-        {hovered ? (
-          <div className="graph-hint mono">
-            {ws.get(hovered)?.title || t.editor.untitled} · {ws.typeLabel(ws.get(hovered)?.type_id ?? 'note', lang)}
-          </div>
+
+        <div className="graph-float graph-filters" role="group" aria-label={t.graph.filter}>
+          <button
+            type="button"
+            className={`filter-chip filter-chip-sm${types.size === 0 ? ' is-active' : ''}`}
+            onClick={() => setTypes(new Set())}
+          >
+            {t.graph.global}
+            <span className="filter-chip-count">{graph.nodes.length}</span>
+          </button>
+          {typeCounts.map(([typeId, count]) => (
+            <button
+              key={typeId}
+              type="button"
+              aria-pressed={types.has(typeId)}
+              className={`filter-chip filter-chip-sm${types.has(typeId) ? ' is-active' : ''}`}
+              onClick={() => toggleType(typeId)}
+            >
+              <Orb kind={(ORB_OF[typeId] ?? 'note') as OrbKind} size={8} />
+              {ws.typeLabel(typeId, lang)}
+              <span className="filter-chip-count">{count}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="graph-float graph-zoom">
+          <button type="button" aria-label={t.graph.zoomOut} onClick={() => zoomBy(1 / 1.2)}>
+            −
+          </button>
+          <button type="button" className="graph-zoom-value" onClick={reset} title={t.graph.reset}>
+            {Math.round(view.scale * 100)}%
+          </button>
+          <button type="button" aria-label={t.graph.zoomIn} onClick={() => zoomBy(1.2)}>
+            +
+          </button>
+        </div>
+
+        {focusObject ? (
+          <aside className="graph-card" key={focusObject.id}>
+            <header>
+              <Orb kind={(ORB_OF[focusObject.type_id] ?? 'note') as OrbKind} size={18} />
+              <h3>{focusObject.title || t.editor.untitled}</h3>
+              <button type="button" className="button" onClick={() => app.openObject(focusObject.id)}>
+                {t.actions.open} <Icon name="open" size={13} />
+              </button>
+            </header>
+            <p className="graph-card-type">{ws.typeLabel(focusObject.type_id, lang)}</p>
+            <div className="graph-card-label">{`${t.graph.direct} · ${connections.length}`}</div>
+            <ul>
+              {connections.slice(0, 3).map((node) => (
+                <li key={node.id}>
+                  <button type="button" onClick={() => setSelected(node.id)}>
+                    <Orb kind={(ORB_OF[node.typeId] ?? 'note') as OrbKind} size={8} />
+                    <span>{node.title || t.editor.untitled}</span>
+                  </button>
+                </li>
+              ))}
+              {connections.length > 3 ? <li className="graph-card-more">{t.graph.more(connections.length - 3)}</li> : null}
+            </ul>
+          </aside>
         ) : null}
+
         {graph.nodes.length === 0 ? (
           <div className="graph-empty">
             <Empty title={t.views.empty} hint={t.views.emptyHint} />
@@ -304,12 +461,26 @@ export function GraphView() {
   );
 }
 
+const ORB_OF: Record<string, string> = {
+  journal: 'journal',
+  project: 'project',
+  task: 'project',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  audio: 'audio',
+  image: 'image',
+  pdf: 'pdf',
+  habit: 'journal',
+  tag: 'tag',
+};
+
 const NODE_PALETTE: Record<string, string> = {
   journal: 'teal',
   project: 'orange',
   book: 'purple',
-  audio: 'pink',
-  person: 'orange',
+  audio: 'purple',
+  person: 'pink',
   web: 'cyan',
   note: 'gray',
   task: 'orange',

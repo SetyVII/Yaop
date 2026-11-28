@@ -2,8 +2,10 @@
 // (overdue in --danger), a one-click done toggle through `ws.patch` and a quick "+ Task" input.
 
 import { useMemo, useState } from 'react';
+import { LayoutGroup, motion } from 'motion/react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Orb, Pill } from '../components/Primitives';
+import { Empty, Pill } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import type { Json } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import './views.css';
@@ -48,6 +50,23 @@ export function TasksView() {
     });
   };
 
+  const statusOf = (column: Column): string => {
+    if (column === 'done') return doneStatus;
+    if (column === 'not_started') return openStatus;
+    return options.find((option) => option.id === 'in_progress' || option.id === 'doing')?.id ?? 'in_progress';
+  };
+  const moveTo = (taskId: string, column: Column) => {
+    const task = ws.get(taskId);
+    if (!task || columnOf(task) === column) return;
+    void ws.patch(taskId, (object) => {
+      object.properties = { ...object.properties, status: statusOf(column) };
+    });
+  };
+  const [over, setOver] = useState<Column | null>(null);
+  const addIn = (column: Column) => {
+    void ws.create({ typeId: 'task', properties: { status: statusOf(column) } }).then((object) => app.openObject(object.id));
+  };
+
   const addTask = () => {
     const title = draft.trim();
     if (title === '') return;
@@ -61,8 +80,8 @@ export function TasksView() {
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="task" size={40} />
+        <span className="type-orb type-chip-task">
+          <Icon name="tasks" size={20} />
         </span>
         <div className="titles">
           <h1>{t.tasks.title}</h1>
@@ -96,48 +115,89 @@ export function TasksView() {
         {tasks.length === 0 ? (
           <Empty title={t.views.empty} hint={t.views.emptyHint} />
         ) : (
-          <div className="task-board">
-            {columns.map((column) => {
-              const items = tasks.filter((task) => columnOf(task) === column.id);
-              return (
-                <section key={column.id} className={`task-col task-col-${column.id}`} aria-label={column.label}>
-                  <header className="task-col-head">
-                    <span className="kicker">{column.label}</span>
-                    <span className="pill">{items.length}</span>
-                  </header>
-                  <div className="task-col-body">
-                    {items.map((task) => (
-                      <article key={task.id} className="task-card">
-                        <button
-                          type="button"
-                          className={`task-check${column.id === 'done' ? ' is-done' : ''}`}
-                          aria-label={t.editor.checked}
-                          aria-pressed={column.id === 'done'}
-                          onClick={() => toggle(task)}
+          <LayoutGroup>
+            <div className="task-board">
+              {columns.map((column) => {
+                const items = tasks.filter((task) => columnOf(task) === column.id);
+                return (
+                  <section
+                    key={column.id}
+                    className={`task-col task-col-${column.id}${over === column.id ? ' is-over' : ''}`}
+                    aria-label={column.label}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      if (over !== column.id) setOver(column.id);
+                    }}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setOver(null);
+                      const id = event.dataTransfer.getData('text/x-yaop-task');
+                      if (id) moveTo(id, column.id);
+                    }}
+                  >
+                    <header className="task-col-head">
+                      <span className={`task-col-dot task-col-dot-${column.id}`} aria-hidden="true" />
+                      <span className="task-col-title">{column.label}</span>
+                      <span className="pill">{items.length}</span>
+                    </header>
+                    <div className="task-col-body">
+                      {items.map((task) => (
+                        <motion.div
+                          key={task.id}
+                          layout
+                          layoutId={`task-${task.id}`}
+                          transition={{ type: 'spring', stiffness: 460, damping: 38 }}
                         >
-                          {column.id === 'done' ? '✓' : ''}
-                        </button>
-                        <div className="task-main">
-                          <button type="button" className="task-title" onClick={() => app.openObject(task.id)}>
-                            {task.title || t.editor.untitled}
-                          </button>
-                          <div className="task-meta">
-                            {duePill(task, t, lang)}
-                            {tagsOf(task).slice(0, 2).map((name) => (
-                              <span key={name} className="mono task-tag">
-                                #{name}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                    {items.length === 0 ? <p className="muted task-col-empty">{t.views.empty}</p> : null}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+                          <article
+                            className="task-card"
+                            draggable
+                            onDragStart={(event) => {
+                              event.dataTransfer.setData('text/x-yaop-task', task.id);
+                              event.dataTransfer.effectAllowed = 'move';
+                              event.currentTarget.classList.add('is-dragging');
+                            }}
+                            onDragEnd={(event) => event.currentTarget.classList.remove('is-dragging')}
+                          >
+                            <button
+                              type="button"
+                              className={`task-check${column.id === 'done' ? ' is-done' : ''}`}
+                              aria-label={t.editor.checked}
+                              aria-pressed={column.id === 'done'}
+                              onClick={() => toggle(task)}
+                            >
+                              {column.id === 'done' ? <Icon name="check" size={12} stroke={3} className="todo-check" /> : null}
+                            </button>
+                            <div className="task-main">
+                              <button type="button" className="task-title" onClick={() => app.openObject(task.id)}>
+                                {task.title || t.editor.untitled}
+                              </button>
+                              <div className="task-meta">
+                                {duePill(task, t, lang)}
+                                {tagsOf(task).slice(0, 2).map((name) => (
+                                  <span key={name} className="mono task-tag">
+                                    #{name}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                            <Icon name="grip" size={14} className="task-grip" />
+                          </article>
+                        </motion.div>
+                      ))}
+                      {items.length === 0 ? <p className="muted task-col-empty">{t.tasks.dropHere}</p> : null}
+                    </div>
+                    <button type="button" className="task-col-add" onClick={() => addIn(column.id)}>
+                      <Icon name="plus" size={14} /> {t.tasks.addIn(column.label)}
+                    </button>
+                  </section>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         )}
       </div>
     </div>

@@ -5,7 +5,8 @@
 
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Orb, Popover, SplitButton, type OrbKind } from '../components/Primitives';
+import { Empty, Orb, Popover, Segmented, SplitButton, Waveform, type OrbKind } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type PropertyOption, type TypeDef } from '../core/model/typedef';
 import { formatDay } from '../i18n';
 import type { Json, JsonObject } from '../core/model/wire';
@@ -81,8 +82,8 @@ export function Library({ typeId }: { typeId?: string }) {
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind={pinned ? 'tag' : orbOf(typeId)} size={44} />
+        <span className={`type-orb type-chip-${pinned ? 'tag' : orbOf(typeId)}`}>
+          {pinned ? <Icon name="pinned" size={20} /> : <Orb kind={orbOf(typeId)} size={22} />}
         </span>
         <div className="titles">
           <h1>{heading}</h1>
@@ -92,7 +93,8 @@ export function Library({ typeId }: { typeId?: string }) {
           {pinned ? null : (
             <>
               <SplitButton
-                label={`+ ${t.nav.new}`}
+                label={t.nav.new}
+                icon={<Icon name="plus" size={15} />}
                 onPrimary={() => void createObject(typeId)}
                 onSecondary={(anchor) => {
                   const rect = anchor.getBoundingClientRect();
@@ -125,18 +127,20 @@ export function Library({ typeId }: { typeId?: string }) {
       </header>
 
       <div className="toolbar">
-        <div className="segmented" role="group" aria-label={t.actions.filter}>
-          {(['gallery', 'table', 'list'] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={view === kind}
-              onClick={() => setView(kind)}
-            >
-              {kind === 'gallery' ? t.views.gallery : kind === 'table' ? t.views.table : t.views.list}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t.actions.filter}
+          value={view}
+          onChange={setView}
+          options={(['gallery', 'table', 'list'] as const).map((kind) => ({
+            value: kind,
+            label: (
+              <>
+                <Icon name={kind === 'gallery' ? 'gallery' : kind === 'table' ? 'table' : 'list'} size={14} />
+                {kind === 'gallery' ? t.views.gallery : kind === 'table' ? t.views.table : t.views.list}
+              </>
+            ),
+          }))}
+        />
         <input
           className="input toolbar-search"
           value={query}
@@ -188,127 +192,144 @@ function Overview() {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
+  const [filter, setFilter] = useState<string>('all');
 
-  const sections = useMemo(() => {
-    const byType = new Map<string, WireObject[]>();
-    for (const object of ws.all()) {
-      if (object.trashed_at !== '' || object.properties['is_template'] === true) continue;
-      const list = byType.get(object.type_id);
-      if (list) list.push(object);
-      else byType.set(object.type_id, [object]);
-    }
-    for (const list of byType.values()) list.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  const { all, counts, defs } = useMemo(() => {
     const skip = new Set(['tag', 'set', 'collection', 'whiteboard']);
-    const defs = [...ws.standardTypes(), ...ws.customTypes()].filter((def) => !skip.has(def.id));
-    return defs
-      .map((def) => ({ def, objects: byType.get(def.id) ?? [] }))
-      .filter((section) => section.objects.length > 0);
+    const list = ws
+      .all()
+      .filter((object) => object.trashed_at === '' && object.properties['is_template'] !== true && !skip.has(object.type_id))
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+    const byType = new Map<string, number>();
+    for (const object of list) byType.set(object.type_id, (byType.get(object.type_id) ?? 0) + 1);
+    const known = [...ws.standardTypes(), ...ws.customTypes()].filter((def) => byType.has(def.id));
+    return { all: list, counts: byType, defs: known };
   }, [ws, app.version]);
 
-  const pinned = useMemo(() => ws.pinned(), [ws, app.version]);
-  const total = useMemo(
-    () => ws.all().filter((object) => object.trashed_at === '').length,
-    [ws, app.version],
-  );
-
-  if (sections.length === 0 && pinned.length === 0) {
-    return (
-      <div className="page">
-        <header className="page-head">
-          <span className="type-orb">
-            <Orb kind="note" size={44} />
-          </span>
-          <div className="titles">
-            <h1>{t.nav.library}</h1>
-            <span className="sub">{t.views.objectsCount(0)}</span>
-          </div>
-        </header>
-        <div className="page-scroll">
-          <Empty title={t.views.empty} hint={t.views.emptyHint} />
-        </div>
-      </div>
-    );
-  }
+  const pinnedCount = useMemo(() => ws.pinned().length, [ws, app.version]);
+  const shown =
+    filter === 'all' ? all : filter === 'pinned' ? ws.pinned() : all.filter((object) => object.type_id === filter);
 
   return (
     <div className="page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="note" size={44} />
+        <span className="type-orb type-chip-note">
+          <Icon name="library" size={20} />
         </span>
         <div className="titles">
           <h1>{t.nav.library}</h1>
-          <span className="sub">{t.views.objectsCount(total)}</span>
+          <span className="sub">
+            {t.views.objectsCount(all.length)} · {t.views.libraryHint}
+          </span>
         </div>
         <div className="tools">
           <button type="button" className="button" data-variant="ghost" onClick={() => app.setPalette(true)}>
-            {t.nav.search}
+            <Icon name="search" size={14} /> {t.nav.search}
           </button>
         </div>
       </header>
 
-      <div className="page-scroll">
-        {pinned.length > 0 ? (
-          <section className="lib-section">
-            <header className="lib-section-head">
-              <Orb kind="tag" size={18} />
-              <h2>{t.nav.pinned}</h2>
-              <span className="mono count">{pinned.length}</span>
-              <button type="button" className="link" onClick={() => app.openView('library', 'pinned')}>
-                {t.views.seeAll}
-              </button>
-            </header>
-            <div className="grid-cards lib-grid">
-              {pinned.slice(0, 4).map((object) => (
-                <ObjectCard key={object.id} object={object} />
-              ))}
-            </div>
-          </section>
+      <div className="toolbar filter-chips" role="radiogroup" aria-label={t.actions.filter}>
+        <FilterChip active={filter === 'all'} onClick={() => setFilter('all')} label={t.views.all} count={all.length} />
+        {pinnedCount > 0 ? (
+          <FilterChip
+            active={filter === 'pinned'}
+            onClick={() => setFilter('pinned')}
+            label={t.nav.pinned}
+            count={pinnedCount}
+            icon={<Icon name="pinned" size={12} />}
+          />
         ) : null}
-
-        {sections.map(({ def, objects }) => (
-          <section className="lib-section" key={def.id}>
-            <header className="lib-section-head">
-              <Orb kind={orbOf(def.id)} size={18} />
-              <h2>{typeLabel(def, lang)}</h2>
-              <span className="mono count">{objects.length}</span>
-              <button type="button" className="link" onClick={() => app.openView('library', def.id)}>
-                {t.views.seeAll}
-              </button>
-            </header>
-            <div className={`grid-cards lib-grid lib-grid-${def.id}`}>
-              {objects.slice(0, 4).map((object) => (
-                <ObjectCard key={object.id} object={object} />
-              ))}
-            </div>
-          </section>
+        {defs.map((def) => (
+          <FilterChip
+            key={def.id}
+            active={filter === def.id}
+            onClick={() => setFilter(def.id)}
+            label={typeLabel(def, lang)}
+            count={counts.get(def.id) ?? 0}
+            icon={<Orb kind={orbOf(def.id)} size={8} />}
+          />
         ))}
+      </div>
+
+      <div className="page-scroll">
+        {shown.length === 0 ? (
+          <Empty title={t.views.empty} hint={t.views.emptyHint} />
+        ) : (
+          <div className="grid-cards lib-grid" key={filter}>
+            {shown.slice(0, 60).map((object) => (
+              <ObjectCard key={object.id} object={object} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+function FilterChip({
+  active,
+  onClick,
+  label,
+  count,
+  icon,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  count: number;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <button type="button" role="radio" aria-checked={active} className={`filter-chip${active ? ' is-active' : ''}`} onClick={onClick}>
+      {icon}
+      <span>{label}</span>
+      <span className="filter-chip-count">{count}</span>
+    </button>
+  );
+}
+
 function ObjectCard({ object }: { object: WireObject }) {
   const app = useApp();
+  const ws = useWorkspace();
   const { t, lang } = app;
   const open = () => app.openObject(object.id);
   const tags = readTags(object);
   const title = object.title || t.editor.untitled;
   const preview = object.type_id === 'task' ? '' : blockPreview(object);
+  const kind = orbOf(object.type_id);
+
+  const chip = (
+    <span className={`card-type type-chip-${kind}`}>
+      <span className="card-type-dot" aria-hidden="true" />
+      {ws.typeLabel(object.type_id, lang)}
+    </span>
+  );
+
+  const foot = (
+    <span className="card-foot-row">
+      <span className="obj-tags">
+        <Icon name="tag" size={13} className="card-foot-icon" />
+        {tags.length === 0 ? (
+          <span className="card-none">{t.views.none}</span>
+        ) : (
+          tags.slice(0, 3).map((name) => <MiniTag key={name} name={name} />)
+        )}
+      </span>
+      <span className="mono card-date">{dateLabel(object.updated_at, lang)}</span>
+    </span>
+  );
 
   const body = (
     <span className="card-body">
-      <span className="card-title">{title}</span>
-      {preview === '' ? null : <span className="card-preview">{preview}</span>}
+      <span className={`card-title${object.title ? '' : ' is-untitled'}`}>{title}</span>
       {object.type_id === 'web' && domainOf(object) !== '' ? (
         <span className="card-meta web-line">
           <span className="favicon" aria-hidden="true">
             {(domainOf(object).charAt(0) || '·').toUpperCase()}
           </span>
-          <span className="domain mono">{domainOf(object)}</span>
-          <span aria-hidden="true" className="ext">
-            ↗
-          </span>
+          <span className="domain">{domainOf(object)}</span>
+          <Icon name="open" size={13} className="ext" />
         </span>
       ) : null}
       {object.type_id === 'book' ? <BookMeta object={object} /> : null}
@@ -317,62 +338,67 @@ function ObjectCard({ object }: { object: WireObject }) {
       {object.type_id === 'image' && str(object.properties['file_name']) !== '' ? (
         <span className="card-meta mono">{str(object.properties['file_name'])}</span>
       ) : null}
-      {tags.length > 0 ? (
-        <span className="obj-tags">
-          {tags.slice(0, 3).map((name) => (
-            <MiniTag key={name} name={name} />
-          ))}
-        </span>
-      ) : null}
-      {object.type_id !== 'book' && object.type_id !== 'web' && object.type_id !== 'task' ? (
-        <span className="card-meta">
-          <span className="mono">{dateLabel(object.updated_at, lang)}</span>
-        </span>
-      ) : null}
     </span>
   );
 
+  let media: React.ReactNode = null;
   if (object.type_id === 'book') {
-    return (
-      <button type="button" className="card obj-card obj-book" onClick={open}>
-        <span className="cover" aria-hidden="true">
-          <span className="cover-title">{title}</span>
+    media = (
+      <span className="media book-shelf" aria-hidden="true">
+        <span className={`cover cover-${kind}`}>
+          <Orb kind="book" size={34} />
+          <span className="cover-title">{str(object.properties['author']) || title}</span>
         </span>
-        {body}
-      </button>
+      </span>
     );
-  }
-  if (object.type_id === 'image') {
-    return (
-      <button type="button" className="card obj-card obj-image" onClick={open}>
-        <span className="media square image-tile" aria-hidden="true">
-          <Orb kind="image" size={30} />
+  } else if (object.type_id === 'image') {
+    media = (
+      <span className="media square image-tile" aria-hidden="true">
+        <Orb kind="image" size={44} />
+      </span>
+    );
+  } else if (object.type_id === 'audio') {
+    media = (
+      <span className="media media-band audio-band" aria-hidden="true">
+        <span className="mini-play">
+          <Icon name="play" size={14} className="play-glyph" />
         </span>
-        {body}
-      </button>
+        <Waveform seed={object.id} bars={28} height={26} progress={0.4} />
+      </span>
+    );
+  } else if (object.type_id === 'pdf') {
+    media = (
+      <span className="media media-band pdf-band" aria-hidden="true">
+        <span className="pdf-badge">PDF</span>
+      </span>
+    );
+  } else if (object.type_id === 'web') {
+    media = (
+      <span className={`media web-cover${object.properties['cover'] ? '' : ' is-empty'}`}>
+        <Orb kind="web" size={40} />
+        <span className="web-cover-note">{t.views.noCover}</span>
+      </span>
+    );
+  } else if (preview !== '') {
+    media = (
+      <span className="media block-peek" aria-hidden="true">
+        {preview}
+      </span>
+    );
+  } else {
+    media = (
+      <span className={`media orb-band orb-band-${kind}`} aria-hidden="true">
+        <Orb kind={kind} size={40} />
+      </span>
     );
   }
-  if (object.type_id === 'audio' || object.type_id === 'pdf') {
-    return (
-      <button type="button" className={`card obj-card obj-${object.type_id}`} onClick={open}>
-        <span className="media media-band">
-          <Orb kind={orbOf(object.type_id)} size={40} />
-        </span>
-        {body}
-      </button>
-    );
-  }
-  if (object.type_id === 'web') {
-    return (
-      <button type="button" className="card obj-card obj-web" onClick={open}>
-        <span className="media web-cover">{t.views.noCover}</span>
-        {body}
-      </button>
-    );
-  }
+
   return (
     <button type="button" className={`card obj-card obj-${object.type_id}`} onClick={open}>
+      {chip}
+      {media}
       {body}
+      {foot}
     </button>
   );
 }
@@ -383,7 +409,7 @@ function BookMeta({ object }: { object: WireObject }) {
   return (
     <span className="card-meta book-meta">
       <span>
-        <span aria-hidden="true">○</span> {author}
+        <Icon name="person" size={13} /> {author}
       </span>
     </span>
   );

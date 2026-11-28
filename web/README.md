@@ -23,6 +23,12 @@ web/
   tests/                fixtures + storage/sync/workspace + an opt-in real-server suite
 ```
 
+UI: React 19, icons from `lucide-react` (the set ElevenLabs UI uses; every view asks
+`src/components/Icon.tsx` for a semantic name) and `motion` for the sliding tab/nav/segmented
+highlights and the kanban reflow. Both are bundled; nothing is fetched at runtime (product §18).
+Spacing and type follow `docs/design/yaop-elevenlabs.figcraft`, screen 29 (sidebar 236, tab bar
+42, Explorar 400, content column 700).
+
 ## Develop
 
 ```bash

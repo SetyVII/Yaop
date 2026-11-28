@@ -50,7 +50,7 @@ await page.waitForSelector('.editor-page');
 check(true, 'vault opens into the editor');
 
 // A brand-new note through the split "+ Nuevo" button, then title and a block.
-await page.getByRole('button', { name: /^\+ Nuevo/ }).click();
+await page.getByRole('button', { name: /^Nuevo$/ }).first().click();
 await page.waitForTimeout(300);
 await page.locator('.editor-title').click();
 await page.keyboard.type('Nota end to end');

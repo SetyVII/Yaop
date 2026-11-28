@@ -4,7 +4,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Orb, Pill } from '../components/Primitives';
+import { Empty, Orb, Pill, Segmented } from '../components/Primitives';
+import { Icon } from '../components/Icon';
 import { evaluate, type QueryGroup } from '../core/query/query';
 import { wireObjectJson, type WireObject } from '../core/model/wireobject';
 import { localDate } from '../state/workspace';
@@ -106,16 +107,16 @@ export function SetsView({ setId }: { setId?: string }) {
   return (
     <div className="page sets-page">
       <header className="page-head">
-        <span className="type-orb">
-          <Orb kind="set" size={40} />
+        <span className="type-orb type-chip-set">
+          <Icon name="sets" size={20} />
         </span>
         <div className="titles">
           <h1>{t.sets.title}</h1>
           <span className="sub">{active?.title || t.sets.title}</span>
         </div>
         <div className="tools">
-          <button type="button" className="button" data-variant="ghost" onClick={() => void createSet()}>
-            {t.sets.newSet}
+          <button type="button" className="button" onClick={() => void createSet()}>
+            <Icon name="plus" size={14} /> {t.sets.newSet}
           </button>
           {active ? (
             <button type="button" className="button" data-variant="ghost" onClick={() => app.openObject(active.id)}>
@@ -145,18 +146,25 @@ export function SetsView({ setId }: { setId?: string }) {
 
         <div className="sets-main">
           <div className="toolbar sets-toolbar">
-            <div className="segmented" role="group" aria-label={t.views.overview}>
-              {VIEWS.map((kind) => (
-                <button key={kind} type="button" aria-pressed={viewKind === kind} onClick={() => setView(kind)}>
-                  {kind === 'table' ? t.views.table : kind === 'list' ? t.views.list : kind === 'gallery' ? t.views.gallery : t.views.kanban}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={t.views.overview}
+              value={viewKind}
+              onChange={setView}
+              options={VIEWS.map((kind) => ({
+                value: kind,
+                label: (
+                  <>
+                    <Icon name={kind === 'table' ? 'table' : kind === 'list' ? 'list' : kind === 'gallery' ? 'gallery' : 'kanban'} size={14} />
+                    {kind === 'table' ? t.views.table : kind === 'list' ? t.views.list : kind === 'gallery' ? t.views.gallery : t.views.kanban}
+                  </>
+                ),
+              }))}
+            />
             <span className="spacer" />
             <span className="kicker">{t.views.objectsCount(ordered.length)}</span>
           </div>
 
-          {query ? <QueryPills query={query} /> : null}
+          {query ? <QueryPills query={query} {...(active ? { onEdit: () => app.openObject(active.id) } : {})} /> : null}
 
           <div className="sets-scroll">
             {result === null ? null : 'error' in result ? (
@@ -279,7 +287,8 @@ function Kanban({
             }}
           >
             <header className="kanban-head">
-              <span className="kicker">{groupLabel(key, defs, lang, t.views.empty)}</span>
+              <span className="kanban-dot" aria-hidden="true" data-key={key ?? ''} />
+              <span className="kanban-col-title">{groupLabel(key, defs, lang, t.views.empty)}</span>
               <span className="pill">{column.ids.length}</span>
             </header>
             <div className="kanban-body">
@@ -297,10 +306,12 @@ function Kanban({
                     }}
                   >
                     <button type="button" className="kanban-title" onClick={() => app.openObject(id)}>
-                      <Orb kind="note" size={12} />
                       <span>{object.title || t.editor.untitled}</span>
                     </button>
-                    <span className="mono kanban-type">{ws.typeLabel(object.type_id, lang)}</span>
+                    <span className={`card-type type-chip-${orbKindOf(object.type_id)}`}>
+                      <span className="card-type-dot" aria-hidden="true" />
+                      {ws.typeLabel(object.type_id, lang)}
+                    </span>
                   </article>
                 );
               })}
@@ -313,7 +324,22 @@ function Kanban({
   );
 }
 
-function QueryPills({ query }: { query: JsonObject }) {
+const OP_SYMBOL: Record<string, string> = {
+  eq: '=',
+  neq: '≠',
+  lt: '<',
+  lte: '≤',
+  gt: '>',
+  gte: '≥',
+  contains: '∋',
+  has_any: '∋',
+  has_all: '⊇',
+  empty: '∅',
+  not_empty: '≠ ∅',
+};
+
+/** The query as a sentence of pills (screen 25): CONSULTA · Tipo = X AND prop op value | Orden · Agrupar. */
+function QueryPills({ query, onEdit }: { query: JsonObject; onEdit?: () => void }) {
   const app = useApp();
   const { t, lang } = app;
   const ws = useWorkspace();
@@ -321,22 +347,68 @@ function QueryPills({ query }: { query: JsonObject }) {
   const filters = Array.isArray(query['filters']) ? (query['filters'] as Json[]) : [];
   const sort = Array.isArray(query['sort']) ? (query['sort'] as Json[]) : [];
   const group = isObject(query['group']) ? (query['group'] as JsonObject) : null;
-  const limit = query['limit'];
+  const joiner = query['match'] === 'any' ? 'OR' : 'AND';
+  const conditions: React.ReactNode[] = [];
+  if (types.length > 0) {
+    conditions.push(
+      <span key="types" className="query-pill">
+        <span className="query-key">{t.editor.types}</span>
+        <span className="query-op">=</span>
+        <strong>{types.map((id) => ws.typeLabel(id, lang)).join(', ')}</strong>
+      </span>,
+    );
+  }
+  filters.forEach((filter, index) => {
+    if (!isObject(filter)) return;
+    const node = filter as JsonObject;
+    if (Array.isArray(node['filters'])) {
+      conditions.push(
+        <span key={`g-${index}`} className="query-pill">
+          <strong>{`${t.sets.filters} · ${node['filters'].length}`}</strong>
+        </span>,
+      );
+      return;
+    }
+    const value = node['value'];
+    const shown = Array.isArray(value) ? value.join(', ') : value === undefined || value === null ? '' : String(value);
+    conditions.push(
+      <span key={`f-${index}`} className="query-pill">
+        <span className="query-key">{String(node['prop'] ?? '')}</span>
+        <span className="query-op">{OP_SYMBOL[String(node['op'] ?? '')] ?? String(node['op'] ?? '')}</span>
+        {shown !== '' ? <strong>{shown}</strong> : null}
+      </span>,
+    );
+  });
   return (
-    <div className="query-pills">
-      {types.map((id) => (
-        <Pill key={id}>{ws.typeLabel(id, lang)}</Pill>
+    <div className="query-bar">
+      <span className="query-label">{t.sets.query}</span>
+      {conditions.map((condition, index) => (
+        <span key={index} className="query-chain">
+          {index > 0 ? <span className="query-join">{joiner}</span> : null}
+          {condition}
+        </span>
       ))}
-      {filters.length > 0 ? <Pill>{`${t.sets.filters} · ${filters.length}`}</Pill> : null}
+      {sort.length > 0 || group ? <span className="query-sep" aria-hidden="true" /> : null}
       {sort.map((criterion, index) =>
         isObject(criterion) ? (
-          <Pill key={`sort-${index}`} className="mono">
-            {`${String(criterion['prop'] ?? '')} ${String(criterion['dir'] ?? 'asc')}`}
-          </Pill>
+          <span key={`sort-${index}`} className="query-pill">
+            <span className="query-key">{t.actions.sort}:</span>
+            <strong>{String(criterion['prop'] ?? '')}</strong>
+            <Icon name={criterion['dir'] === 'desc' ? 'arrowRight' : 'arrowRight'} size={12} className={criterion['dir'] === 'desc' ? 'query-dir is-desc' : 'query-dir'} />
+          </span>
         ) : null,
       )}
-      {group ? <Pill className="mono">{`${t.actions.group}: ${String(group['prop'] ?? '')}`}</Pill> : null}
-      {typeof limit === 'number' ? <Pill>{t.views.objectsCount(limit)}</Pill> : null}
+      {group ? (
+        <span className="query-pill">
+          <span className="query-key">{t.actions.group}:</span>
+          <strong>{String(group['prop'] ?? '')}</strong>
+        </span>
+      ) : null}
+      {onEdit ? (
+        <button type="button" className="query-add" onClick={onEdit}>
+          <Icon name="plus" size={13} /> {t.sets.addFilter}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -566,4 +638,23 @@ function summary(object: WireObject): string {
 
 function isObject(value: Json | undefined): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const ORB_KIND_OF: Record<string, string> = {
+  journal: 'journal',
+  project: 'project',
+  task: 'task',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  audio: 'audio',
+  image: 'image',
+  pdf: 'pdf',
+  habit: 'habit',
+  set: 'set',
+  tag: 'tag',
+};
+
+function orbKindOf(typeId: string): string {
+  return ORB_KIND_OF[typeId] ?? 'note';
 }

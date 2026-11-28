@@ -5,8 +5,9 @@
 // closing it does not steal the caret. Every action arrives as a callback or through the editor
 // API, so nothing here mutates the vault directly except the tag picker (`ws.addTag`).
 
-import { useMemo, useState } from 'react';
-import { Popover } from '../components/Primitives';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Kbd, Orb, Popover } from '../components/Primitives';
+import { Icon, type IconName } from '../components/Icon';
 import { STANDARD_PALETTE } from '../core/model/typedef';
 import { asString } from '../core/model/wire';
 import { formatDay } from '../i18n';
@@ -153,9 +154,48 @@ export function InlineMenus(props: InlineMenuProps) {
     return out;
   }, [api.lang, menu.query, t]);
 
+  // Keyboard first: ↑↓ move, Enter/Tab insert. The listener runs in the capture phase so the
+  // block underneath never sees those keys while the menu has something to pick.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [active, setActive] = useState(0);
+  useEffect(() => setActive(0), [menu.kind, menu.query]);
+  useEffect(() => {
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>('.menu-item') ?? []);
+    items.forEach((item, index) => item.setAttribute('aria-selected', index === active ? 'true' : 'false'));
+    items[active]?.scrollIntoView({ block: 'nearest' });
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>('.menu-item') ?? []);
+      if (items.length === 0) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActive((current) => (current + step + items.length) % items.length);
+      } else if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        items[Math.min(active, items.length - 1)]?.click();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [active]);
+
   return (
     <div className="menu-host" data-menu-for={menu.blockId}>
-      <Popover anchor={menu.anchor} onClose={onClose} width={280}>
+      <Popover anchor={menu.anchor} onClose={onClose} width={300}>
+        <div
+          ref={listRef}
+          className="menu-list"
+          onMouseMove={(event) => {
+            const item = (event.target as HTMLElement).closest('.menu-item');
+            if (!item || !listRef.current) return;
+            const index = Array.from(listRef.current.querySelectorAll('.menu-item')).indexOf(item);
+            if (index >= 0 && index !== active) setActive(index);
+          }}
+        >
         {menu.kind === 'slash' ? (
           <div>
             <div className="menu-label">{t.editor.slashTitle}</div>
@@ -168,9 +208,12 @@ export function InlineMenus(props: InlineMenuProps) {
                 onClick={() => props.onSlash(command)}
               >
                 <span className="menu-icon" aria-hidden="true">
-                  {command.type.startsWith('heading') || command.type === 'heading' ? 'H' : blockGlyph(command.type)}
+                  <Icon name={blockIcon(command.type, command.level)} size={16} />
                 </span>
-                {command.label}
+                <span className="menu-title">{command.label}</span>
+                {markdownHint(command.type, command.level) ? (
+                  <span className="shortcut">{markdownHint(command.type, command.level)}</span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -181,10 +224,11 @@ export function InlineMenus(props: InlineMenuProps) {
             <div className="menu-label">{t.editor.dates}</div>
             {dates.map((entry) => (
               <button key={entry.iso} type="button" className="menu-item" onClick={() => props.onDate(entry.iso)}>
-                <span className="menu-icon" aria-hidden="true">
-                  ▤
+                <span className="menu-icon menu-icon-date" aria-hidden="true">
+                  {entry.iso.slice(8, 10)}
                 </span>
-                <span>{entry.label}</span>
+                <span className="menu-title">{entry.label}</span>
+                {entry.today ? <Icon name="enter" size={13} className="menu-enter" /> : null}
               </button>
             ))}
             <div className="menu-separator" />
@@ -197,9 +241,7 @@ export function InlineMenus(props: InlineMenuProps) {
                 className="menu-item"
                 onClick={() => props.onMention(object.id, object.title || t.editor.untitled)}
               >
-                <span className="menu-icon" aria-hidden="true">
-                  @
-                </span>
+                <Orb kind={orbOf(object.type_id)} size={10} />
                 <span className="menu-title">{object.title || t.editor.untitled}</span>
                 <span className="menu-hint">{ws?.typeLabel(object.type_id, api.lang)}</span>
               </button>
@@ -214,7 +256,7 @@ export function InlineMenus(props: InlineMenuProps) {
                 onClick={() => props.onCreate(def.id)}
               >
                 <span className="menu-icon" aria-hidden="true">
-                  +
+                  <Icon name="plus" size={15} />
                 </span>
                 {t.editor.createAs(menu.query.trim() || t.editor.untitled, ws?.typeLabel(def.id, api.lang) ?? def.id)}
               </button>
@@ -247,7 +289,7 @@ export function InlineMenus(props: InlineMenuProps) {
                 <div className="menu-separator" />
                 <button type="button" className="menu-item" onClick={() => props.onTag(menu.query.trim())}>
                   <span className="menu-icon" aria-hidden="true">
-                    +
+                    <Icon name="plus" size={15} />
                   </span>
                   {t.actions.newTag}: #{menu.query.trim()}
                 </button>
@@ -255,49 +297,105 @@ export function InlineMenus(props: InlineMenuProps) {
             )}
           </div>
         ) : null}
+        </div>
+        <div className="menu-footer" aria-hidden="true">
+          <span>
+            <Kbd>↑↓</Kbd> {t.editor.menuNavigate}
+          </span>
+          <span>
+            <Kbd>↵</Kbd> {t.editor.menuInsert}
+          </span>
+          <span>
+            <Kbd>Esc</Kbd>
+          </span>
+        </div>
       </Popover>
     </div>
   );
 }
 
-function blockGlyph(type: string): string {
+function blockIcon(type: string, level?: number): IconName {
   switch (type) {
+    case 'heading':
+      return level === 2 ? 'h2' : level === 3 ? 'h3' : 'h1';
     case 'bullet_list':
-    case 'numbered_list':
     case 'alphabetic_list':
+      return 'bullet';
+    case 'numbered_list':
     case 'roman_list':
-      return '•';
+      return 'numbered';
     case 'todo':
-      return '☑';
+      return 'todo';
     case 'toggle':
-      return '▾';
+      return 'toggle';
     case 'quote':
-      return '❝';
+      return 'quote';
     case 'callout':
-      return '!';
+      return 'callout';
     case 'code':
-      return '</>';
+      return 'code';
     case 'math':
-      return '∑';
+      return 'math';
     case 'divider':
-      return '—';
+      return 'divider';
     case 'table':
-      return '▦';
+      return 'table';
     case 'image':
-      return '▣';
+      return 'image';
     case 'audio':
-      return '▶';
+      return 'audio';
     case 'pdf':
-      return '▤';
+      return 'pdf';
     case 'bookmark':
-      return '⌘';
+      return 'web';
     case 'embed':
-      return '⊞';
+      return 'link';
     case 'canvas':
-      return '▧';
+      return 'canvas';
     default:
-      return 'T';
+      return 'paragraph';
   }
+}
+
+/** The Markdown shortcut that also creates the block (docs/keyboard.md), shown as a hint. */
+function markdownHint(type: string, level?: number): string {
+  switch (type) {
+    case 'heading':
+      return '#'.repeat(level ?? 1);
+    case 'bullet_list':
+      return '-';
+    case 'numbered_list':
+      return '1.';
+    case 'todo':
+      return '[]';
+    case 'quote':
+      return '>';
+    case 'code':
+      return '```';
+    case 'divider':
+      return '---';
+    case 'math':
+      return '$$';
+    default:
+      return '';
+  }
+}
+
+const ORB_OF_TYPE: Record<string, Parameters<typeof Orb>[0]['kind']> = {
+  journal: 'journal',
+  project: 'project',
+  task: 'project',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  audio: 'audio',
+  image: 'image',
+  pdf: 'pdf',
+  tag: 'tag',
+};
+
+function orbOf(typeId: string) {
+  return ORB_OF_TYPE[typeId] ?? 'note';
 }
 
 // ── Block actions menu (`⋮⋮`) ───────────────────────────────────────────────
@@ -315,12 +413,14 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
         {view === 'root' ? (
           <div>
             <button type="button" className="menu-item" onClick={() => setView('turn')}>
+              <Icon name="paragraph" size={15} />
               {t.editor.turnInto}
-              <span className="shortcut">›</span>
+              <Icon name="chevron" size={14} className="shortcut-icon" />
             </button>
             <button type="button" className="menu-item" onClick={() => setView('color')}>
+              <Icon name="color" size={15} />
               {t.editor.color}
-              <span className="shortcut">›</span>
+              <Icon name="chevron" size={14} className="shortcut-icon" />
             </button>
             <div className="menu-separator" />
             <button
@@ -331,6 +431,7 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
                 onClose();
               }}
             >
+              <Icon name="copy" size={15} />
               {t.editor.duplicateBlock}
             </button>
             <button
@@ -341,6 +442,7 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
                 onClose();
               }}
             >
+              <Icon name="link" size={15} />
               {t.editor.copyLink}
             </button>
             <div className="menu-separator" />
@@ -352,6 +454,7 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
                 onClose();
               }}
             >
+              <Icon name="trash" size={15} />
               {t.editor.deleteBlock}
             </button>
           </div>
@@ -360,7 +463,7 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
         {view === 'turn' ? (
           <div>
             <button type="button" className="menu-item" onClick={() => setView('root')}>
-              <span className="shortcut">‹</span>
+              <Icon name="back" size={14} />
               {t.editor.turnInto}
             </button>
             <div className="menu-separator" />
@@ -377,7 +480,7 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
                 }}
               >
                 <span className="menu-icon" aria-hidden="true">
-                  {blockGlyph(command.type)}
+                  <Icon name={blockIcon(command.type, command.level)} size={16} />
                 </span>
                 {command.label}
               </button>
@@ -388,7 +491,7 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
         {view === 'color' ? (
           <div>
             <button type="button" className="menu-item" onClick={() => setView('root')}>
-              <span className="shortcut">‹</span>
+              <Icon name="back" size={14} />
               {t.editor.color}
             </button>
             <div className="menu-separator" />
@@ -473,19 +576,19 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
       onMouseDown={(event) => event.preventDefault()}
     >
       <button type="button" className="sel-button" title={t.editor.selection.bold} aria-label={t.editor.selection.bold} onClick={() => mark('bold')}>
-        <b>B</b>
+        <Icon name="bold" size={15} stroke={2.25} />
       </button>
       <button type="button" className="sel-button" title={t.editor.selection.italic} aria-label={t.editor.selection.italic} onClick={() => mark('italic')}>
-        <i>I</i>
+        <Icon name="italic" size={15} />
       </button>
       <button type="button" className="sel-button" title={t.editor.selection.underline} aria-label={t.editor.selection.underline} onClick={() => mark('underline')}>
-        <u>U</u>
+        <Icon name="underline" size={15} />
       </button>
       <button type="button" className="sel-button" title={t.editor.selection.strike} aria-label={t.editor.selection.strike} onClick={() => mark('strike')}>
-        <s>S</s>
+        <Icon name="strike" size={15} />
       </button>
       <button type="button" className="sel-button" title={t.editor.selection.code} aria-label={t.editor.selection.code} onClick={() => mark('code')}>
-        {'</>'}
+        <Icon name="code" size={15} />
       </button>
       <span className="sel-divider" aria-hidden="true" />
       <button
@@ -495,7 +598,7 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
         aria-label={t.editor.selection.link}
         onClick={() => setPanel(panel === 'link' ? 'none' : 'link')}
       >
-        ↗
+        <Icon name="link" size={15} />
       </button>
       <button
         type="button"
@@ -504,7 +607,7 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
         aria-label={t.editor.selection.color}
         onClick={() => setPanel(panel === 'color' ? 'none' : 'color')}
       >
-        ●
+        <Icon name="color" size={15} />
       </button>
       <button
         type="button"
@@ -513,7 +616,7 @@ export function SelectionToolbar({ info, onClose }: { info: SelectionInfo; onClo
         aria-label={t.editor.selection.highlight}
         onClick={() => mark('highlight')}
       >
-        ▮
+        <Icon name="highlight" size={15} />
       </button>
       {panel === 'color' ? (
         <div className="sel-panel">
@@ -775,7 +878,7 @@ export function HeaderTag({ name, color, onRemove, onClick }: { name: string; co
         #{name}
       </button>
       <button type="button" className="header-tag-remove" aria-label={`${api.t.actions.remove} #${name}`} onClick={onRemove}>
-        ×
+        <Icon name="close" size={11} stroke={2.25} />
       </button>
     </span>
   );

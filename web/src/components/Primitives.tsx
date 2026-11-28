@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
+import { motion } from 'motion/react';
+import { Icon } from './Icon';
 
 /* Primitives of the ElevenLabs UI kit (docs/design/yaop-elevenlabs.figcraft, Página 2).
    Each one is the smallest thing that matches the design: no state, no data. */
@@ -20,19 +22,31 @@ export type OrbKind =
   | 'set'
   | 'canvas';
 
+const ORB_ALIAS: Partial<Record<OrbKind, OrbKind>> = {
+  task: 'project',
+  habit: 'journal',
+  file: 'pdf',
+  set: 'note',
+  canvas: 'web',
+};
+
+/** The ElevenLabs signature orb: a pastel radial with a soft specular highlight. `live` makes it
+ *  breathe (audio playing, sync running); it never moves under prefers-reduced-motion. */
 export function Orb({
   kind = 'note',
   size = 28,
   label,
+  live = false,
 }: {
   kind?: OrbKind;
   size?: number;
   label?: string;
+  live?: boolean;
 }) {
-  const key: OrbKind = kind === 'tag' ? 'note' : kind === 'task' ? 'project' : kind === 'habit' ? 'journal' : kind === 'image' || kind === 'pdf' || kind === 'file' || kind === 'set' || kind === 'canvas' ? 'note' : kind;
+  const key: OrbKind = ORB_ALIAS[kind] ?? kind;
   return (
     <span
-      className={`orb orb-${key}`}
+      className={`orb orb-${key}${live ? ' is-live' : ''}${size <= 16 ? ' is-dot' : ''}`}
       style={{ width: size, height: size }}
       role={label ? 'img' : undefined}
       aria-label={label}
@@ -98,11 +112,13 @@ export function IconButton({
 
 export function SplitButton({
   label,
+  icon,
   onPrimary,
   onSecondary,
   secondaryLabel,
 }: {
   label: string;
+  icon?: ReactNode;
   onPrimary: () => void;
   onSecondary: (anchor: HTMLElement) => void;
   secondaryLabel: string;
@@ -110,6 +126,7 @@ export function SplitButton({
   return (
     <span className="split-button">
       <button type="button" className="split-main" onClick={onPrimary}>
+        {icon}
         {label}
       </button>
       <button
@@ -119,7 +136,7 @@ export function SplitButton({
         title={secondaryLabel}
         onClick={(event) => onSecondary(event.currentTarget)}
       >
-        ▾
+        <Icon name="caret" size={14} />
       </button>
     </span>
   );
@@ -221,7 +238,7 @@ export function Modal({
         <header className="modal-header">
           <h2>{title}</h2>
           <IconButton label="Cerrar" onClick={onClose}>
-            ×
+            <Icon name="close" />
           </IconButton>
         </header>
         <div className="modal-body">{children}</div>
@@ -287,5 +304,123 @@ export function Empty({
       {hint ? <p>{hint}</p> : null}
       {action}
     </div>
+  );
+}
+
+/** Segmented control (Galería | Lista | Tabla): the active pill slides between options. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  size = 'md',
+}: {
+  options: ReadonlyArray<{ value: T; label: ReactNode }>;
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+  size?: 'sm' | 'md';
+}) {
+  const group = useId();
+  return (
+    <div className={`segmented segmented-${size}`} role="radiogroup" aria-label={label}>
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            className={`segmented-option${active ? ' is-active' : ''}`}
+            onClick={() => onChange(option.value)}
+          >
+            {active ? (
+              <motion.span
+                layoutId={`seg-${group}`}
+                className="segmented-thumb"
+                transition={{ type: 'spring', stiffness: 520, damping: 40, mass: 0.7 }}
+              />
+            ) : null}
+            <span className="segmented-label">{option.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Keyboard hint chip (⌘K, Esc, ↵). */
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}
+
+function seeded(seed: string, count: number): number[] {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  const bars: number[] = [];
+  for (let i = 0; i < count; i++) {
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    const noise = ((h >>> 0) % 1000) / 1000;
+    const envelope = 0.55 + 0.45 * Math.sin((i / count) * Math.PI * 3 + seed.length);
+    bars.push(0.18 + 0.82 * noise * envelope);
+  }
+  return bars;
+}
+
+/** ElevenLabs-style waveform: rounded bars, played part in ink, the rest muted. The shape comes
+ *  from a seed (the object id) so a note always draws the same wave on every device. */
+export function Waveform({
+  seed,
+  bars = 48,
+  progress = 0,
+  height = 32,
+  playing = false,
+  onSeek,
+}: {
+  seed: string;
+  bars?: number;
+  progress?: number;
+  height?: number;
+  playing?: boolean;
+  onSeek?: (ratio: number) => void;
+}) {
+  const values = useMemo(() => seeded(seed, bars), [seed, bars]);
+  const gap = 3;
+  const width = bars * gap * 1.4;
+  const barWidth = gap * 0.8;
+  return (
+    <svg
+      className={`waveform${playing ? ' is-playing' : ''}${onSeek ? ' is-seekable' : ''}`}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      height={height}
+      aria-hidden="true"
+      onClick={
+        onSeek
+          ? (event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              onSeek(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)));
+            }
+          : undefined
+      }
+    >
+      {values.map((value, index) => {
+        const h = Math.max(3, value * height);
+        const played = index / bars < progress;
+        return (
+          <rect
+            key={index}
+            x={index * gap * 1.4}
+            y={(height - h) / 2}
+            width={barWidth}
+            height={h}
+            rx={barWidth / 2}
+            className={played ? 'wave-bar is-played' : 'wave-bar'}
+            style={{ animationDelay: `${(index % 12) * 60}ms` }}
+          />
+        );
+      })}
+    </svg>
   );
 }

@@ -266,3 +266,36 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Lock: the YAOP tile with a breathing sky halo (design row 8, screen 28). */
+.lock-mark {
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+}
+.lock-mark::before {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: 28px;
+  background: radial-gradient(closest-side, rgba(56, 189, 248, 0.55), rgba(56, 189, 248, 0));
+  filter: blur(8px);
+  animation: yaop-orb-halo 3s var(--ease-soft) infinite;
+}
+.lock-mark .yaop-mark {
+  border-radius: 18px;
+  box-shadow: 0 14px 30px -14px rgba(12, 10, 9, 0.6);
+}
+.lock-hint .icon {
+  margin-right: 6px;
+}
+.lock-card {
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding-top: 40px;
+}
+.lock-card .lock-hint {
+  justify-content: center;
+}
