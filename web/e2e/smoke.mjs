@@ -28,6 +28,9 @@ function check(condition, message) {
 await page.goto(url, { waitUntil: 'networkidle' });
 await page.getByRole('button', { name: 'Crear bóveda nueva' }).click();
 await page.locator('#vault-name').fill('Bóveda E2E');
+await page.locator('#vault-username').fill('sety_e2e');
+await page.locator('#vault-password').fill('clave-inicial-123');
+await page.locator('#vault-password-confirm').fill('clave-inicial-123');
 await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
 await page.waitForSelector('.phrase-word');
 const phrase = (await page.locator('.phrase-text').allInnerTexts()).join(' ');
@@ -100,14 +103,36 @@ await page.waitForSelector('.palette');
 await page.keyboard.press('Escape');
 check((await page.locator('.palette').count()) === 0, '⌘K palette opens and closes');
 
-// Dark mode, then reload and unlock with the phrase.
+// Dark mode, then reload and sign in with username + password.
 await page.getByRole('button', { name: 'Cambiar tema' }).click();
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${shots}/yaop-dark.png` });
 await page.reload({ waitUntil: 'networkidle' });
-await page.locator('#lock-phrase').fill(phrase);
-await page.getByRole('button', { name: 'Desbloquear' }).click();
+
+// Wrong password is rejected.
+await page.locator('#login-username').fill('sety_e2e');
+await page.locator('#login-password').fill('wrong-password');
+await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+await page.waitForFunction(() => (document.querySelector('#lock-error')?.textContent ?? '').trim() !== '');
+check(true, 'wrong password is rejected');
+
+// Correct password unlocks the vault.
+await page.locator('#login-password').fill('clave-inicial-123');
+await page.getByRole('button', { name: 'Iniciar sesión' }).click();
 await page.waitForSelector('.editor-page');
+check((await page.locator('.session-user').innerText()) === 'sety_e2e', 'top bar shows signed-in username');
+
+// Sign out from the top bar, recover password using the 24-word phrase, and verify notes survive.
+await page.getByRole('button', { name: 'Cerrar sesión' }).first().click();
+await page.getByRole('button', { name: /Olvidaste tu contraseña/i }).click();
+await page.locator('#recover-phrase').fill(phrase);
+await page.locator('#recover-username').fill('sety_e2e');
+await page.locator('#recover-password').fill('clave-nueva-456');
+await page.locator('#recover-password-confirm').fill('clave-nueva-456');
+await page.getByRole('button', { name: 'Guardar contraseña y entrar' }).click();
+await page.waitForSelector('.editor-page');
+check(true, 'password recovery with 24-word phrase unlocks vault');
+
 await page.getByRole('button', { name: /^Nota\b/ }).first().click();
 await page.waitForSelector('.card');
 const cardText = await page.locator('.card').first().innerText();
@@ -143,9 +168,10 @@ check((await page.locator('.modal').count()) === 0, 'settings modal opens and cl
 const narrow = await context.newPage();
 await narrow.setViewportSize({ width: 800, height: 900 });
 await narrow.goto(url, { waitUntil: 'networkidle' });
-if ((await narrow.locator('#lock-phrase').count()) > 0) {
-  await narrow.locator('#lock-phrase').fill(phrase);
-  await narrow.getByRole('button', { name: 'Desbloquear' }).click();
+if ((await narrow.locator('#login-password').count()) > 0) {
+  await narrow.locator('#login-username').fill('sety_e2e');
+  await narrow.locator('#login-password').fill('clave-nueva-456');
+  await narrow.getByRole('button', { name: 'Iniciar sesión' }).click();
 }
 await narrow.waitForSelector('.editor-page');
 const layout = await narrow.evaluate(() => {

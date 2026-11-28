@@ -28,7 +28,7 @@ import {
 } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import { vaultIdOf, vaultPhrase } from '../core/vault';
-import { deleteDatabase } from '../core/storage/vaultdb';
+import { MIN_PASSWORD_LENGTH } from '../core/storage/keystore';
 import {
   RECORD_OBJECT,
   RECORD_TYPE,
@@ -162,6 +162,10 @@ function AccountSection({ ws, query }: { ws: Workspace; query: string }) {
   const { t } = app;
   const [vaultName, setVaultName] = useState('');
   const [savedName, setSavedName] = useState('');
+  const [loginUser, setLoginUser] = useState(app.username);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [credError, setCredError] = useState('');
   const [phrase, setPhrase] = useState('');
   const [copied, setCopied] = useState(false);
   const [sync, setSync] = useState<SyncSettings>({ url: '', token: '' });
@@ -216,6 +220,33 @@ function AccountSection({ ws, query }: { ws: Workspace; query: string }) {
     await ws.setMeta('vault_name', vaultName.trim());
     setSavedName(vaultName.trim());
     app.toast(t.toast.saved);
+  };
+
+  const saveCredentials = async () => {
+    setCredError('');
+    if (loginUser.trim() === '') {
+      setCredError(t.onboarding.usernameRequired);
+      return;
+    }
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      setCredError(t.onboarding.passwordTooShort);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setCredError(t.onboarding.passwordMismatch);
+      return;
+    }
+    setBusy('credentials');
+    try {
+      await app.updateCredentials(loginUser.trim(), newPassword);
+      setNewPassword('');
+      setConfirmPassword('');
+      app.toast(t.toast.saved);
+    } catch {
+      setCredError(t.toast.error);
+    } finally {
+      setBusy('');
+    }
   };
 
   const revealPhrase = async () => {
@@ -349,12 +380,7 @@ function AccountSection({ ws, query }: { ws: Workspace; query: string }) {
 
   const clearLocal = async () => {
     const vaultId = vaultIdOf(ws.session);
-    app.lock();
-    try {
-      await deleteDatabase(vaultId);
-    } catch {
-      /* the database may already be gone: locking was the point */
-    }
+    await app.forgetVault(vaultId);
   };
 
   const canPair = sync.url !== '' && sync.token !== '';
@@ -375,6 +401,50 @@ function AccountSection({ ws, query }: { ws: Workspace; query: string }) {
           <button type="button" className="button" disabled={vaultName.trim() === savedName} onClick={() => void saveName()}>
             {t.actions.save}
           </button>
+        </div>
+      </Row>
+
+      <Row label={t.onboarding.changeCredentials} hint={t.onboarding.credentialsHint} query={query} wide>
+        <div className="settings-devices">
+          <div className="row settings-wrap">
+            <input
+              className="input"
+              value={loginUser}
+              placeholder={t.onboarding.usernamePlaceholder}
+              aria-label={t.onboarding.usernameLabel}
+              onChange={(event) => setLoginUser(event.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <input
+              className="input"
+              type="password"
+              value={newPassword}
+              placeholder={t.onboarding.newPasswordLabel}
+              aria-label={t.onboarding.newPasswordLabel}
+              onChange={(event) => setNewPassword(event.target.value)}
+              autoComplete="new-password"
+            />
+            <input
+              className="input"
+              type="password"
+              value={confirmPassword}
+              placeholder={t.onboarding.confirmPasswordLabel}
+              aria-label={t.onboarding.confirmPasswordLabel}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className="button"
+              disabled={busy !== '' || loginUser.trim() === '' || newPassword === '' || confirmPassword === ''}
+              onClick={() => void saveCredentials()}
+            >
+              {t.actions.save}
+            </button>
+          </div>
+          {credError === '' ? null : <p className="settings-error">{credError}</p>}
         </div>
       </Row>
 

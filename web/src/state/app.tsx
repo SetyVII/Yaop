@@ -14,13 +14,22 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { VaultDb, databaseName } from '../core/storage/vaultdb';
+import { VaultDb, databaseName, deleteDatabase } from '../core/storage/vaultdb';
+import {
+  deleteAccountByVaultId,
+  listAccounts,
+  loginWithPassword,
+  saveAccount,
+  wrapVaultKey,
+  type AccountSummary,
+} from '../core/storage/keystore';
 import { openVault, vaultFromPhrase, vaultPhrase, vaultIdOf, type VaultSession } from '../core/vault';
 import { Workspace } from './workspace';
 import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
 import { I18nProvider, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
 import { es } from '../i18n/es';
+import { forgetAssets } from './assets';
 import { retargetTabs } from './tabs';
 
 export type Theme = 'light' | 'dark';
@@ -83,6 +92,15 @@ export interface AppApi {
   toast: (message: string) => void;
   toastMessage: string;
   lock: () => void;
+  accounts: AccountSummary[];
+  username: string;
+  login: (username: string, password: string) => Promise<void>;
+  registerVault: (vk: Uint8Array, username: string, password: string) => Promise<void>;
+  recoverWithPhrase: (phrase: string, username: string, password: string) => Promise<void>;
+  updateCredentials: (username: string, password: string) => Promise<void>;
+  openOnboarding: () => void;
+  openLogin: () => void;
+  forgetVault: (vaultId: string) => Promise<void>;
   createVault: (name: string) => Promise<string>;
   restoreVault: (phrase: string) => Promise<void>;
   unlock: (phrase: string) => Promise<void>;
@@ -156,6 +174,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState('account');
   const [toastMessage, setToastMessage] = useState('');
+  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [username, setUsername] = useState('');
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const toastTimer = useRef<number | null>(null);
@@ -178,13 +198,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [autoLock]);
 
   useEffect(() => {
-    let hasVault = false;
-    try {
-      hasVault = localStorage.getItem(VAULT_KEY) === '1';
-    } catch {
-      hasVault = false;
-    }
-    setStatus(hasVault ? 'locked' : 'onboarding');
+    let cancelled = false;
+    void (async () => {
+      let hasVault = false;
+      try {
+        hasVault = localStorage.getItem(VAULT_KEY) === '1';
+      } catch {
+        hasVault = false;
+      }
+      let known: AccountSummary[] = [];
+      try {
+        known = await listAccounts();
+      } catch {
+        known = [];
+      }
+      if (cancelled) return;
+      setAccounts(known);
+      setStatus(known.length > 0 || hasVault ? 'locked' : 'onboarding');
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Re-render on every workspace change (save, merge, sync).
@@ -250,16 +284,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [boot],
   );
 
+  const login = useCallback(
+    async (user: string, password: string) => {
+      const { vk, account } = await loginWithPassword(user, password);
+      try {
+        const session = await openVault(vk);
+        setUsername(account.displayName);
+        await boot(session);
+      } finally {
+        vk.fill(0);
+      }
+    },
+    [boot],
+  );
+
+  const registerVault = useCallback(
+    async (vk: Uint8Array, user: string, password: string) => {
+      const session = await openVault(vk);
+      const vaultId = vaultIdOf(session);
+      const wrapped = await wrapVaultKey(session.vk, user, password, vaultId);
+      await saveAccount(wrapped);
+      const known = await listAccounts();
+      setAccounts(known);
+      setUsername(wrapped.displayName);
+      await boot(session);
+    },
+    [boot],
+  );
+
+  const recoverWithPhrase = useCallback(
+    async (phrase: string, user: string, password: string) => {
+      const vk = await vaultFromPhrase(phrase);
+      try {
+        await registerVault(vk, user, password);
+      } finally {
+        vk.fill(0);
+      }
+    },
+    [registerVault],
+  );
+
+  const updateCredentials = useCallback(
+    async (user: string, password: string) => {
+      if (!ws) throw new Error('workspace not ready');
+      const vaultId = vaultIdOf(ws.session);
+      const wrapped = await wrapVaultKey(ws.session.vk, user, password, vaultId);
+      await saveAccount(wrapped);
+      const known = await listAccounts();
+      setAccounts(known);
+      setUsername(wrapped.displayName);
+    },
+    [ws],
+  );
+
   const lock = useCallback(() => {
     if (ws) {
       ws.lock();
       setWs(null);
     }
+    forgetAssets();
+    setUsername('');
     setStatus('locked');
     setTabs([{ id: 'today', kind: 'today' }]);
     setActiveTab('today');
     setSplitTab(null);
   }, [ws]);
+
+  const openOnboarding = useCallback(() => {
+    setStatus('onboarding');
+  }, []);
+
+  const openLogin = useCallback(() => {
+    setStatus('locked');
+  }, []);
+
+  const forgetVault = useCallback(
+    async (vaultId: string) => {
+      lock();
+      try {
+        await deleteDatabase(vaultId);
+      } catch {
+        /* ignore */
+      }
+      try {
+        await deleteAccountByVaultId(vaultId);
+      } catch {
+        /* ignore */
+      }
+      let remaining: AccountSummary[] = [];
+      try {
+        remaining = await listAccounts();
+      } catch {
+        remaining = [];
+      }
+      setAccounts(remaining);
+      if (remaining.length === 0) {
+        try {
+          localStorage.removeItem(VAULT_KEY);
+        } catch {
+          /* ignore */
+        }
+        setStatus('onboarding');
+      }
+    },
+    [lock],
+  );
 
   // Idle lock: any interaction resets the timer (product §18).
   useEffect(() => {
@@ -413,6 +542,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast,
     toastMessage,
     lock,
+    accounts,
+    username,
+    login,
+    registerVault,
+    recoverWithPhrase,
+    updateCredentials,
+    openOnboarding,
+    openLogin,
+    forgetVault,
     createVault,
     restoreVault,
     unlock,

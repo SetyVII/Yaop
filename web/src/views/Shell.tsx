@@ -265,7 +265,7 @@ export function Shell() {
           </button>
           <span className="spacer" />
           <IconButton label={t.app.lock} onClick={app.lock}>
-            <Icon name="lock" size={15} />
+            <Icon name="logout" size={15} />
           </IconButton>
         </div>
       </aside>
@@ -354,6 +354,20 @@ export function Shell() {
               className={app.inspectorOpen ? 'is-on' : undefined}
             >
               <Icon name="inspector" />
+            </IconButton>
+            {app.username !== '' ? (
+              <button
+                type="button"
+                className="session-chip"
+                title={t.settings.account}
+                onClick={() => app.setSettings(true, 'account')}
+              >
+                <Icon name="person" size={13} />
+                <span className="session-user">{app.username}</span>
+              </button>
+            ) : null}
+            <IconButton label={t.app.lock} onClick={app.lock}>
+              <Icon name="logout" size={15} />
             </IconButton>
           </div>
         </div>

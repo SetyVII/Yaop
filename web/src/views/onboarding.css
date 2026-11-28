@@ -148,6 +148,19 @@
   line-height: var(--lh-snug);
 }
 
+.onboard-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.onboard-code-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xl);
+  letter-spacing: 0.14em;
+  color: var(--ink-primary);
+}
+
 .onboard-warning {
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-sm);
@@ -298,4 +311,78 @@
 }
 .lock-card .lock-hint {
   justify-content: center;
+}
+
+.lock-card-wide {
+  width: min(500px, 100%);
+  text-align: left;
+  align-items: stretch;
+  padding-top: var(--sp-6);
+}
+.lock-card-wide .lock-mark {
+  align-self: center;
+}
+.lock-card-wide h1,
+.lock-card-wide .onboard-hint {
+  text-align: center;
+}
+
+.lock-card .field {
+  text-align: left;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+@media (max-width: 540px) {
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.password-wrap .input {
+  width: 100%;
+  padding-right: 36px;
+}
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  color: var(--ink-muted);
+}
+.password-toggle:hover {
+  color: var(--ink-primary);
+  background: var(--bg-subtle);
+}
+
+.lock-actions {
+  width: 100%;
+}
+.lock-submit {
+  width: 100%;
+  justify-content: center;
+}
+
+.lock-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+}
+.lock-links .onboard-link {
+  align-self: center;
+  text-align: center;
 }

@@ -3,6 +3,7 @@
 // swapping a drawing touches this file only. Bundled, never fetched (product §18).
 
 import {
+  AlignLeft,
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
@@ -29,6 +30,7 @@ import {
   Ellipsis,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   Filter,
   Focus,
@@ -54,6 +56,7 @@ import {
   List,
   ListOrdered,
   Lock,
+  LogOut,
   Maximize2,
   Mic,
   Minus,
@@ -114,6 +117,7 @@ const ICONS = {
   settings: Settings,
   search: Search,
   lock: Lock,
+  logout: LogOut,
   sun: Sun,
   moon: Moon,
   sidebar: PanelLeft,
@@ -146,6 +150,7 @@ const ICONS = {
   sort: ArrowUpDown,
   options: SlidersHorizontal,
   view: Eye,
+  eyeOff: EyeOff,
   sync: RefreshCw,
   download: Download,
   upload: Upload,
@@ -175,6 +180,7 @@ const ICONS = {
   highlight: Highlighter,
   color: Palette,
   link: Link2,
+  inlineText: AlignLeft,
   mention: AtSign,
   play: Play,
   pause: Pause,

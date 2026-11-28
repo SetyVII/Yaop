@@ -20,9 +20,9 @@ import { IconButton, Orb, Pill, Segmented } from '../components/Primitives';
 import { Icon } from '../components/Icon';
 import { closeVault, newVaultKey, openVault, vaultFromPhrase, vaultIdOf, vaultPhrase } from '../core/vault';
 import { VaultDb } from '../core/storage/vaultdb';
+import { MIN_PASSWORD_LENGTH } from '../core/storage/keystore';
 import {
   PairingFlowError,
-  checkCode,
   enrollFromMaster,
   joinPairing,
   newDeviceId,
@@ -34,7 +34,7 @@ import {
 } from './pairingflow';
 import './onboarding.css';
 
-type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair';
+type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'pairCredentials';
 
 /** Four positions to confirm, as 0-based indexes of the phrase. */
 const CHALLENGE = 4;
@@ -44,6 +44,9 @@ export function Onboarding() {
   const { t } = app;
   const [step, setStep] = useState<Step>('home');
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [phrase, setPhrase] = useState('');
   const [key, setKey] = useState<Uint8Array | null>(null);
   const [positions, setPositions] = useState<number[]>([]);
@@ -81,9 +84,27 @@ export function Onboarding() {
     setKey(null);
     setPhrase('');
     setPendingPhrase(null);
+    setPassword('');
+    setConfirmPassword('');
     setStep('home');
     setBusy('');
     clearMessages();
+  };
+
+  const validateCredentials = (): boolean => {
+    if (username.trim() === '') {
+      setError(t.onboarding.usernameRequired);
+      return false;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(t.onboarding.passwordTooShort);
+      return false;
+    }
+    if (password !== confirmPassword) {
+      setError(t.onboarding.passwordMismatch);
+      return false;
+    }
+    return true;
   };
 
   // ── Create ─────────────────────────────────────────────────────────────────
@@ -92,6 +113,7 @@ export function Onboarding() {
     event.preventDefault();
     if (busy !== '') return;
     clearMessages();
+    if (!validateCredentials()) return;
     setBusy('phrase');
     try {
       const fresh = newVaultKey();
@@ -139,12 +161,12 @@ export function Onboarding() {
     setBusy('open');
     let derived: Uint8Array | null = null;
     try {
+      const vk = key ?? (derived = await vaultFromPhrase(target));
       if (withServer) {
         if (serverUrl.trim() === '' || masterToken.trim() === '') {
           setError(t.toast.error);
           return;
         }
-        const vk = key ?? (derived = await vaultFromPhrase(target));
         const deviceId = await seedDeviceId(vk);
         const enrolled = await enrollFromMaster({
           serverUrl: serverUrl.trim(),
@@ -155,10 +177,13 @@ export function Onboarding() {
         queueSetup({ serverUrl: enrolled.serverUrl, token: enrolled.token });
       }
       if (name.trim() !== '') queueSetup({ vaultName: name.trim() });
-      await app.restoreVault(target);
+      await app.registerVault(vk, username.trim(), password);
+      key?.fill(0);
       setKey(null);
       setPhrase('');
       setPendingPhrase(null);
+      setPassword('');
+      setConfirmPassword('');
     } catch (cause) {
       setError(describe(cause, t));
     } finally {
@@ -173,11 +198,13 @@ export function Onboarding() {
     event.preventDefault();
     if (busy !== '') return;
     clearMessages();
+    if (!validateCredentials()) return;
     setBusy('phrase');
     try {
       const typed = restoreText.replace(/\s+/g, ' ').trim().toLowerCase();
       try {
-        await vaultFromPhrase(typed);
+        const probe = await vaultFromPhrase(typed);
+        probe.fill(0);
       } catch {
         setError(t.onboarding.invalidPhrase);
         return;
@@ -204,15 +231,16 @@ export function Onboarding() {
     let join: PairingJoin | null = null;
     try {
       join = await joinPairing(qrText);
-      checkCode(join, code);
+      // The holder only derives the digits once this device has joined, so they are shown here
+      // to compare, and the human approves on the holder's screen (spec/crypto.md §Pairing).
+      setCode(join.code);
       const transferred = await waitForVaultKey(join, controller.signal);
-      const phraseOfPeer = await vaultPhrase(transferred.vk);
       // The token is bound to the device id, so the id has to exist before the vault opens.
       const deviceId = await seedDeviceId(transferred.vk);
       const token = await redeemDeviceToken(pairingTarget(join), deviceId, t.app.name);
-      transferred.vk.fill(0);
       queueSetup({ serverUrl: join.serverUrl, token });
-      await app.restoreVault(phraseOfPeer);
+      setKey(transferred.vk);
+      setStep('pairCredentials');
     } catch (cause) {
       if (controller.signal.aborted) return;
       setError(pairingMessage(cause, t));
@@ -222,10 +250,30 @@ export function Onboarding() {
     }
   };
 
+  const finishPairCredentials = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!key || busy !== '') return;
+    clearMessages();
+    if (!validateCredentials()) return;
+    setBusy('open');
+    try {
+      await app.registerVault(key, username.trim(), password);
+      key.fill(0);
+      setKey(null);
+      setPassword('');
+      setConfirmPassword('');
+    } catch (cause) {
+      setError(describe(cause, t));
+    } finally {
+      setBusy('');
+    }
+  };
+
   const cancelPairing = () => {
     joining.current?.abort();
     joining.current = null;
     setBusy('');
+    setCode('');
     clearMessages();
   };
 
@@ -245,6 +293,11 @@ export function Onboarding() {
           <span>{t.app.name}</span>
         </button>
         <span className="spacer" />
+        {app.accounts.length > 0 ? (
+          <button type="button" className="button" data-variant="ghost" onClick={app.openLogin}>
+            {t.onboarding.unlock}
+          </button>
+        ) : null}
         <Segmented
           size="sm"
           label={t.settings.language}
@@ -301,7 +354,45 @@ export function Onboarding() {
                 spellCheck={false}
               />
             </div>
-            <p className="onboard-hint">{t.onboarding.subtitle}</p>
+            <div className="field">
+              <label htmlFor="vault-username">{t.onboarding.usernameLabel}</label>
+              <input
+                id="vault-username"
+                className="input"
+                value={username}
+                placeholder={t.onboarding.usernamePlaceholder}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="vault-password">{t.onboarding.passwordLabel}</label>
+                <input
+                  id="vault-password"
+                  className="input"
+                  type="password"
+                  value={password}
+                  placeholder={t.onboarding.passwordPlaceholder}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="vault-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
+                <input
+                  id="vault-password-confirm"
+                  className="input"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
+            <p className="onboard-hint">{t.onboarding.credentialsHint}</p>
             <Actions>
               <button type="button" className="button" data-variant="ghost" onClick={goHome}>
                 {t.onboarding.back}
@@ -448,11 +539,53 @@ export function Onboarding() {
                 spellCheck={false}
               />
             </div>
+            <div className="field">
+              <label htmlFor="restore-username">{t.onboarding.usernameLabel}</label>
+              <input
+                id="restore-username"
+                className="input"
+                value={username}
+                placeholder={t.onboarding.usernamePlaceholder}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="restore-password">{t.onboarding.passwordLabel}</label>
+                <input
+                  id="restore-password"
+                  className="input"
+                  type="password"
+                  value={password}
+                  placeholder={t.onboarding.passwordPlaceholder}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="restore-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
+                <input
+                  id="restore-password-confirm"
+                  className="input"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
             <Actions>
               <button type="button" className="button" data-variant="ghost" onClick={goHome}>
                 {t.onboarding.back}
               </button>
-              <button type="submit" className="button" disabled={busy !== '' || restoreText.trim() === ''}>
+              <button
+                type="submit"
+                className="button"
+                disabled={busy !== '' || restoreText.trim() === '' || username.trim() === '' || password === ''}
+              >
                 {t.onboarding.restoreGo}
               </button>
             </Actions>
@@ -477,19 +610,13 @@ export function Onboarding() {
                 spellCheck={false}
               />
             </div>
-            <div className="field">
-              <label htmlFor="pairing-code">{t.onboarding.pairCode}</label>
-              <input
-                id="pairing-code"
-                className="input mono"
-                inputMode="numeric"
-                maxLength={6}
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
-                autoComplete="off"
-              />
-            </div>
-            {busy === 'pair' ? (
+            {busy === 'pair' && code !== '' ? (
+              <div className="onboard-code" role="status">
+                <span className="onboard-hint">{t.onboarding.pairCode}</span>
+                <span className="mono onboard-code-value">{code}</span>
+                <span className="onboard-hint">{t.onboarding.pairCompare}</span>
+              </div>
+            ) : busy === 'pair' ? (
               <p className="onboard-hint" role="status">
                 {t.onboarding.pairWait}
               </p>
@@ -507,7 +634,7 @@ export function Onboarding() {
               <button
                 type="submit"
                 className="button"
-                disabled={busy !== '' || qrText.trim() === '' || code.length !== 6}
+                disabled={busy !== '' || qrText.trim() === ''}
               >
                 {t.onboarding.connect}
               </button>
@@ -515,6 +642,65 @@ export function Onboarding() {
             <button type="button" className="onboard-link" onClick={goHome}>
               {t.onboarding.offline}
             </button>
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+
+        {step === 'pairCredentials' ? (
+          <form className="onboard-panel anim-fade-up" onSubmit={(event) => void finishPairCredentials(event)}>
+            <h2>{t.onboarding.pairCredentialsTitle}</h2>
+            <p className="onboard-hint">{t.onboarding.pairCredentialsHint}</p>
+            <div className="field">
+              <label htmlFor="pair-username">{t.onboarding.usernameLabel}</label>
+              <input
+                id="pair-username"
+                className="input"
+                autoFocus
+                value={username}
+                placeholder={t.onboarding.usernamePlaceholder}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="pair-password">{t.onboarding.passwordLabel}</label>
+                <input
+                  id="pair-password"
+                  className="input"
+                  type="password"
+                  value={password}
+                  placeholder={t.onboarding.passwordPlaceholder}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="pair-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
+                <input
+                  id="pair-password-confirm"
+                  className="input"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
+            <Actions>
+              <button type="button" className="button" data-variant="ghost" onClick={goHome}>
+                {t.actions.cancel}
+              </button>
+              <button
+                type="submit"
+                className="button"
+                disabled={busy !== '' || username.trim() === '' || password === '' || confirmPassword === ''}
+              >
+                {t.onboarding.restoreGo}
+              </button>
+            </Actions>
             <ErrorLine message={error} />
           </form>
         ) : null}
