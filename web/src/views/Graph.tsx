@@ -4,8 +4,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Orb, type OrbKind } from '../components/Primitives';
-import { Icon } from '../components/Icon';
+import { Empty } from '../components/Primitives';
+import { Icon, TypeChip, typeIconName } from '../components/Icon';
 import { paletteName } from '../core/model/typedef';
 import type { WireObject } from '../core/model/wireobject';
 import './views.css';
@@ -166,17 +166,20 @@ export function GraphView() {
       }
     }
 
-    // Concentric rings around the centre (screen 05).
+    // Concentric guide rings around the centre (flat editorial dashed hairlines).
     const cx = size.width / 2 + view.tx;
     const cy = size.height / 2 + view.ty;
     const unit = Math.min(size.width, size.height) * 0.86 * view.scale * appear;
+    ctx.save();
     ctx.lineWidth = 1;
     ctx.strokeStyle = ringColor;
+    ctx.setLineDash([2, 5]);
     for (const r of [0.18, 0.34, 0.5]) {
       ctx.beginPath();
       ctx.arc(cx, cy, unit * r, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
 
     for (const edge of graph.edges) {
       if (!visible[edge.a] || !visible[edge.b]) continue;
@@ -186,9 +189,9 @@ export function GraphView() {
       const from = screenOf(a);
       const to = screenOf(b);
       const lit = focus !== null && (a.id === focus || b.id === focus);
-      ctx.globalAlpha = focus === null ? 0.9 : lit ? 1 : 0.35;
+      ctx.globalAlpha = focus === null ? 0.65 : lit ? 0.92 : 0.14;
       ctx.lineWidth = lit ? 1.6 : 1;
-      ctx.strokeStyle = lit ? token('--ink-secondary') : edgeColor;
+      ctx.strokeStyle = lit ? inkColor : edgeColor;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(to.x, to.y);
@@ -196,59 +199,62 @@ export function GraphView() {
     }
     ctx.globalAlpha = 1;
 
-    const labels = graph.nodes.length <= 60 || view.scale > 1.3;
-    ctx.font = '500 12px "Inter Variable", Inter, system-ui, sans-serif';
+    const showAllLabels = graph.nodes.length <= 45 || view.scale > 1.25;
+    const zoomScale = Math.max(0.65, Math.min(1.35, view.scale));
+    ctx.font = '500 11.5px "Inter Variable", Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
+
+    // Draw flat ElevenLabs 2D circles: zero 3D gradients, zero drop shadows.
     graph.nodes.forEach((node, index) => {
       if (!visible[index]) return;
       const point = screenOf(node);
-      const colour = token(`--pal-${paletteName(NODE_PALETTE[node.typeId] ?? 'gray')}-ink`);
+      const pal = paletteName(NODE_PALETTE[node.typeId] ?? 'gray');
+      const ink = token(`--pal-${pal}-ink`);
+      const tint = token(`--pal-${pal}`);
+      const deg = degree.get(node.id) ?? 0;
       const active = node.id === focus;
-      const dim = focus !== null && !active && !linked.has(node.id);
-      const radius = (active ? 13 : 7 + Math.min(5, (degree.get(node.id) ?? 0) * 0.8)) * Math.max(0.6, Math.min(1.4, view.scale));
-      ctx.globalAlpha = dim ? 0.35 : 1;
-      if (active) {
+      const isLinked = linked.has(node.id);
+      const dim = focus !== null && !active && !isLinked;
+      const baseRadius = deg === 0 ? 5 : 6.2 + Math.min(5.5, deg * 0.85);
+      const radius = (active ? baseRadius + 2.5 : baseRadius) * zoomScale;
+
+      ctx.globalAlpha = dim ? 0.22 : 1;
+
+      // Soft flat pastel halo ring for hubs and focused/linked nodes (no blur, pure 2D).
+      if (active || isLinked || deg >= 2) {
         ctx.beginPath();
-        ctx.arc(point.x, point.y, radius + 10, 0, Math.PI * 2);
-        ctx.fillStyle = colour;
-        ctx.globalAlpha = 0.16;
+        ctx.arc(point.x, point.y, radius + (active ? 6.5 : 3.5), 0, Math.PI * 2);
+        ctx.fillStyle = tint;
         ctx.fill();
-        ctx.globalAlpha = 1;
       }
-      // The orb: a light highlight up-left fading into the type colour, with a canvas ring.
-      const gradient = ctx.createRadialGradient(
-        point.x - radius * 0.35,
-        point.y - radius * 0.4,
-        radius * 0.1,
-        point.x,
-        point.y,
-        radius,
-      );
-      gradient.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-      gradient.addColorStop(0.45, colour);
-      gradient.addColorStop(1, colour);
+
+      // Main flat circle with a clean canvas hairline separator.
       ctx.beginPath();
       ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = gradient;
-      ctx.shadowColor = colour;
-      ctx.shadowBlur = active ? 18 : 8;
+      ctx.fillStyle = deg === 0 && !active && !isLinked ? tint : ink;
       ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = canvasColor;
+
+      ctx.lineWidth = deg === 0 && !active && !isLinked ? 1.5 : 1.75;
+      ctx.strokeStyle = deg === 0 && !active && !isLinked ? ink : canvasColor;
       ctx.stroke();
+
+      // Focused node gets a crisp obsidian outer ring.
       if (active) {
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = inkColor;
         ctx.beginPath();
-        ctx.arc(point.x, point.y, radius + 3, 0, Math.PI * 2);
+        ctx.arc(point.x, point.y, radius + 3.5, 0, Math.PI * 2);
         ctx.stroke();
       }
-      if (labels && !active) {
-        ctx.fillStyle = labelColor;
-        const text = node.title.length > 26 ? `${node.title.slice(0, 25)}…` : node.title;
-        ctx.fillText(text, point.x, point.y + radius + 6);
+
+      const showLabel =
+        !active &&
+        (isLinked || showAllLabels || (deg >= 2 && view.scale >= 0.85 && !dim));
+      if (showLabel) {
+        ctx.fillStyle = isLinked ? inkColor : labelColor;
+        const text = node.title.length > 24 ? `${node.title.slice(0, 23)}…` : node.title;
+        ctx.fillText(text, point.x, point.y + radius + (deg >= 2 ? 7 : 5));
       }
       ctx.globalAlpha = 1;
     });
@@ -407,7 +413,7 @@ export function GraphView() {
               className={`filter-chip filter-chip-sm${types.has(typeId) ? ' is-active' : ''}`}
               onClick={() => toggleType(typeId)}
             >
-              <Orb kind={(ORB_OF[typeId] ?? 'note') as OrbKind} size={8} />
+              <Icon name={typeIconName(typeId)} size={12} />
               {ws.typeLabel(typeId, lang)}
               <span className="filter-chip-count">{count}</span>
             </button>
@@ -429,7 +435,7 @@ export function GraphView() {
         {focusObject ? (
           <aside className="graph-card" key={focusObject.id}>
             <header>
-              <Orb kind={(ORB_OF[focusObject.type_id] ?? 'note') as OrbKind} size={18} />
+              <TypeChip typeId={focusObject.type_id} size={22} />
               <h3>{focusObject.title || t.editor.untitled}</h3>
               <button type="button" className="button" onClick={() => app.openObject(focusObject.id)}>
                 {t.actions.open} <Icon name="open" size={13} />
@@ -441,7 +447,7 @@ export function GraphView() {
               {connections.slice(0, 3).map((node) => (
                 <li key={node.id}>
                   <button type="button" onClick={() => setSelected(node.id)}>
-                    <Orb kind={(ORB_OF[node.typeId] ?? 'note') as OrbKind} size={8} />
+                    <TypeChip typeId={node.typeId} size={16} />
                     <span>{node.title || t.editor.untitled}</span>
                   </button>
                 </li>
@@ -461,37 +467,23 @@ export function GraphView() {
   );
 }
 
-const ORB_OF: Record<string, string> = {
-  journal: 'journal',
-  project: 'project',
-  task: 'project',
-  book: 'book',
-  web: 'web',
-  person: 'person',
-  audio: 'audio',
-  image: 'image',
-  pdf: 'pdf',
-  habit: 'journal',
-  tag: 'tag',
-};
-
 const NODE_PALETTE: Record<string, string> = {
-  journal: 'teal',
+  journal: 'blue',
   project: 'orange',
   book: 'purple',
-  audio: 'purple',
-  person: 'pink',
-  web: 'cyan',
+  audio: 'green',
+  person: 'orange',
+  web: 'teal',
   note: 'gray',
-  task: 'orange',
-  habit: 'green',
-  image: 'purple',
-  pdf: 'red',
-  set: 'yellow',
-  tag: 'yellow',
-  canvas: 'gray',
+  task: 'yellow',
+  habit: 'cyan',
+  image: 'pink',
+  pdf: 'gray',
+  set: 'purple',
+  tag: 'green',
+  canvas: 'pink',
   collection: 'blue',
-  whiteboard: 'gray',
+  whiteboard: 'pink',
 };
 
 function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edges: GEdge[] } {
