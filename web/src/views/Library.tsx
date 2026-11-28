@@ -350,11 +350,23 @@ function ObjectCard({ object }: { object: WireObject }) {
 
   let media: React.ReactNode = null;
   if (object.type_id === 'book') {
+    const bookCover = assetIdOfObject(object);
     media = (
       <span className="media book-shelf" aria-hidden="true">
         <span className={`cover cover-${kind}`}>
-          <Orb kind="book" size={34} />
-          <span className="cover-title">{str(object.properties['author']) || title}</span>
+          {bookCover !== '' ? (
+            <AssetImage
+              assetId={bookCover}
+              alt={title}
+              className="card-thumb"
+              fallback={<Orb kind="book" size={34} />}
+            />
+          ) : (
+            <>
+              <Orb kind="book" size={34} />
+              <span className="cover-title">{str(object.properties['author']) || title}</span>
+            </>
+          )}
         </span>
       </span>
     );

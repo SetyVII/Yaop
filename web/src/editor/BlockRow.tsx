@@ -18,6 +18,8 @@ import { WEB_TYPE } from './weblink';
 import { Icon } from '../components/Icon';
 import { AssetImage } from '../components/AssetImage';
 import { Orb, Waveform } from '../components/Primitives';
+import { uploadImageAsset } from '../state/assets';
+import { useWorkspace } from '../state/app';
 
 /** Where a block sits inside a `group_id` run (`spec/text.md` §Groups). */
 export type GroupPosition = 'none' | 'start' | 'middle' | 'end' | 'single';
@@ -132,11 +134,14 @@ function BlockBody({ block, placeholder }: { block: Block; placeholder?: string 
     case 'heading': {
       const level = Math.min(4, Math.max(1, asNumber(block['level']) ?? 1));
       return (
-        <BlockText
-          block={block}
-          className={`bt-heading bt-h${level}`}
-          label={t.blocks[`heading${Math.min(3, level)}` as 'heading1' | 'heading2' | 'heading3']}
-        />
+        <div className="bt-heading-row">
+          <BlockText
+            block={block}
+            className={`bt-heading bt-h${level}`}
+            label={t.blocks[`heading${Math.min(3, level)}` as 'heading1' | 'heading2' | 'heading3']}
+          />
+          <span className="heading-level-badge mono" aria-hidden="true">{`H${level}`}</span>
+        </div>
       );
     }
     case 'bullet_list':
@@ -481,10 +486,23 @@ function EmbedBlock({ block }: { block: Block }) {
 
 function ImageBlock({ block }: { block: Block }) {
   const api = useEditor();
+  const ws = useWorkspace();
   const { t } = api;
   const id = asString(block.id);
   const width = Math.round((asNumber(block['width_percent']) ?? 1) * 100);
   const asset = asString(block['asset_id']);
+
+  const onUpload = async (file: File) => {
+    try {
+      const assetId = await uploadImageAsset(ws, file);
+      api.editFields(id, { asset_id: assetId });
+      api.flush(id);
+      api.notify(t.toast.saved);
+    } catch {
+      api.notify(t.toast.error);
+    }
+  };
+
   return (
     <div className="block-card image-card">
       <div className="image-frame" style={{ width: `${Math.max(25, Math.min(100, width))}%` }}>
@@ -500,13 +518,38 @@ function ImageBlock({ block }: { block: Block }) {
             }
           />
         ) : (
-          <span className="image-placeholder" aria-hidden="true">
-            <Orb kind="image" size={44} />
-          </span>
+          <label className="image-upload-empty">
+            <Icon name="upload" size={18} />
+            <span>{t.editor.uploadImage}</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void onUpload(file);
+              }}
+            />
+          </label>
         )}
       </div>
       <div className="card-foot">
         <BlockText block={block} className="caption" placeholder={t.editor.imageCaption} label={t.editor.imageCaption} />
+        <label className="button" data-variant="ghost">
+          <Icon name="upload" size={12} />
+          <span>{t.editor.uploadImage}</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void onUpload(file);
+            }}
+          />
+        </label>
         <label className="sr-only" htmlFor={`width-${id}`}>
           {t.editor.viewFull}
         </label>

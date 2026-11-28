@@ -8,7 +8,7 @@
 // The plaintext only ever lives in a `blob:` URL of this tab (CSP `img-src blob:`), never in
 // IndexedDB; `forgetAssets` revokes them when the vault locks.
 
-import { openEnvelope } from '../core/crypto/envelope';
+import { openEnvelope, sealEnvelope } from '../core/crypto/envelope';
 import { wireId } from '../core/crypto/wireid';
 import { asNumber, asString, isJsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -18,6 +18,7 @@ import type { Workspace } from './workspace';
 
 /** Covers larger than this are not fetched for a card (the desktop keeps them at ~100 KB). */
 const MAX_CARD_BYTES = 12 * 1024 * 1024;
+const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_CONCURRENT = 4;
 
 const urls = new Map<string, Promise<string | null>>();
@@ -87,6 +88,55 @@ export function forgetAssets(): void {
     });
   }
   urls.clear();
+}
+
+/**
+ * Encrypts a local image file into 4 MiB E2EE chunks, uploads them to the sync server (when
+ * configured), creates the `media_<assetId>` Image object, and caches a local blob URL for
+ * instant rendering.
+ */
+export async function uploadImageAsset(ws: Workspace, file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > MAX_CARD_BYTES) {
+    throw new Error('image empty or exceeds size limit');
+  }
+  const idBytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(idBytes);
+  let assetId = '';
+  for (const b of idBytes) assetId += b.toString(16).padStart(2, '0');
+  const mediaId = mediaIdOf(assetId);
+  const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES));
+  const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/webp';
+
+  const settings = await loadSyncSettings(ws);
+  if (settings.url !== '' && settings.token !== '') {
+    const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
+    const wire = await wireId(ws.session.keys.ids, mediaId);
+    for (let index = 0; index < chunks; index += 1) {
+      const slice = bytes.subarray(index * CHUNK_BYTES, Math.min(bytes.length, (index + 1) * CHUNK_BYTES));
+      const sealed = sealEnvelope(ws.session.keys.assets, ws.session.epoch, 'assets', wire, slice, {
+        chunkIndex: index,
+      });
+      await client.uploadChunk(wire, sealed, index, chunks);
+    }
+  }
+
+  await ws.create({
+    id: mediaId,
+    typeId: 'image',
+    title: file.name || assetId,
+    properties: {
+      asset_id: assetId,
+      mime,
+      file_name: file.name || `${assetId}.webp`,
+      chunks,
+      total_plain_size: bytes.length,
+    },
+  });
+
+  const localUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  urls.set(assetId, Promise.resolve(localUrl));
+  return assetId;
 }
 
 async function load(ws: Workspace, assetId: string): Promise<string | null> {

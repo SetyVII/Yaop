@@ -27,7 +27,7 @@ import { AssetImage } from '../components/AssetImage';
 import { Icon } from '../components/Icon';
 import { formatDay, isoWeek } from '../i18n';
 import { localDate, newId } from '../state/workspace';
-import { assetIdOfObject } from '../state/assets';
+import { assetIdOfObject, uploadImageAsset } from '../state/assets';
 import { useApp, useWorkspace } from '../state/app';
 import {
   appendBlock,
@@ -160,6 +160,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const [selection, setSelectionInfo] = useState<SelectionInfo | null>(null);
   const [pasteMenu, setPasteMenu] = useState<PasteMenuState | null>(null);
   const [tagOpen, setTagOpen] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const liveBlocks = useCallback((): Block[] => readBlocks(ws.get(objectId)), [ws, objectId]);
@@ -812,6 +813,25 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const journalDay =
     object.type_id === 'journal' && /^\d{4}-\d{2}-\d{2}$/.test(object.title) ? object.title : null;
   const isToday = journalDay !== null && journalDay === localDate(new Date());
+  const coverAsset = object.type_id !== 'image' ? assetIdOfObject(object) : '';
+  const setCoverAsset = (assetId: string | null) => {
+    void ws.patch(objectId, (draft) => {
+      const nextProps = { ...draft.properties };
+      if (assetId) nextProps['cover'] = { asset_id: assetId };
+      else delete nextProps['cover'];
+      draft.properties = nextProps;
+    });
+    setCoverOpen(false);
+  };
+  const uploadCover = async (file: File) => {
+    try {
+      const assetId = await uploadImageAsset(ws, file);
+      setCoverAsset(assetId);
+      app.toast(t.toast.saved);
+    } catch {
+      app.toast(t.toast.error);
+    }
+  };
 
   return (
     <EditorContext.Provider value={api}>
@@ -877,7 +897,79 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   </button>
                   {tagOpen ? <TagPicker objectId={objectId} onClose={() => setTagOpen(false)} /> : null}
                 </span>
+                {!readOnly && object.type_id !== 'image' ? (
+                  <span className="tag-add-wrap">
+                    <button type="button" className="tag-add" onClick={() => setCoverOpen((open) => !open)}>
+                      <Icon name="image" size={12} /> {coverAsset !== '' ? t.editor.changeCover : t.editor.addCover}
+                    </button>
+                    {coverOpen ? (
+                      <div className="cover-picker" role="dialog" aria-label={t.editor.addCover}>
+                        <label className="cover-picker-btn">
+                          <Icon name="upload" size={13} />
+                          <span>{t.editor.uploadImage}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              event.target.value = '';
+                              if (file) void uploadCover(file);
+                            }}
+                          />
+                        </label>
+                        {coverAsset !== '' ? (
+                          <button type="button" className="cover-picker-btn is-danger" onClick={() => setCoverAsset(null)}>
+                            <Icon name="trash" size={13} />
+                            <span>{t.editor.removeCover}</span>
+                          </button>
+                        ) : null}
+                        {ws.ofType('image').length > 0 ? (
+                          <>
+                            <div className="cover-picker-label">{t.editor.pickFromVault}</div>
+                            <div className="cover-picker-grid">
+                              {ws
+                                .ofType('image')
+                                .slice(0, 12)
+                                .map((img) => {
+                                  const aid = assetIdOfObject(img);
+                                  if (aid === '') return null;
+                                  return (
+                                    <button
+                                      key={img.id}
+                                      type="button"
+                                      className="cover-picker-thumb"
+                                      title={img.title || t.blocks.image}
+                                      onClick={() => setCoverAsset(aid)}
+                                    >
+                                      <AssetImage
+                                        assetId={aid}
+                                        alt={img.title || t.blocks.image}
+                                        className="card-thumb"
+                                        fallback={<Orb kind="image" size={24} />}
+                                      />
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </span>
+                ) : null}
               </div>
+
+              {coverAsset !== '' ? (
+                <div className="editor-cover">
+                  <AssetImage
+                    assetId={coverAsset}
+                    alt={object.title || t.editor.untitled}
+                    className="editor-cover-img"
+                    fallback={<Orb kind="image" size={44} />}
+                  />
+                </div>
+              ) : null}
 
               {journalDay ? (
                 <h1 className="editor-title editor-title-day">

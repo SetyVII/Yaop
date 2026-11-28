@@ -3854,3 +3854,57 @@
   font-size: var(--fs-2xs);
   color: var(--ink-muted);
 }
+
+/* Document heading outline (H1–H4) in Inspector */
+.insp-outline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+.insp-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.insp-outline-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  color: var(--ink-secondary);
+  text-align: left;
+}
+.insp-outline-item:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+.insp-outline-item.is-h2 {
+  padding-left: 16px;
+}
+.insp-outline-item.is-h3 {
+  padding-left: 28px;
+}
+.insp-outline-item.is-h4 {
+  padding-left: 38px;
+}
+.insp-outline-badge {
+  font-size: 9px;
+  color: var(--ink-muted);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  flex: 0 0 auto;
+}
+.insp-outline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

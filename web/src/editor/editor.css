@@ -1513,3 +1513,114 @@ button.embed-card:hover {
     display: none;
   }
 }
+
+/* Cover banner, cover picker, heading H1–H4 indicator and image upload block */
+.editor-cover {
+  width: 100%;
+  max-height: 240px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  margin: var(--sp-2) 0;
+}
+.editor-cover-img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  display: block;
+}
+.cover-picker {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+}
+.cover-picker-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.cover-picker-btn:hover {
+  background: var(--bg-subtle);
+}
+.cover-picker-btn.is-danger {
+  color: var(--danger);
+}
+.cover-picker-label {
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+  padding: 2px 4px 0;
+}
+.cover-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.cover-picker-thumb {
+  aspect-ratio: 1;
+  border-radius: var(--r-xs);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.cover-picker-thumb:hover {
+  border-color: var(--border-strong);
+}
+
+.bt-heading-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.bt-heading-row > .bt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.heading-level-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  padding: 1px 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  opacity: 0.55;
+  user-select: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.block:hover .heading-level-badge,
+.block:focus-within .heading-level-badge {
+  opacity: 1;
+}
+
+.image-upload-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 140px;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.image-upload-empty:hover {
+  color: var(--ink-primary);
+}

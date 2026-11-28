@@ -124,6 +124,7 @@ function ObjectInspector({ objectId }: { objectId: string }) {
 
       {pane === 'props' ? (
         <div className="insp-pane" key="props">
+          <DocumentOutline object={object} />
           <div className="insp-props">
             <div className="insp-prop">
               <span className="insp-prop-label">{t.editor.type}</span>
@@ -938,4 +939,59 @@ function str(value: Json | undefined): string {
 
 function isObject(value: Json | undefined): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Heading outline (H1–H4 table of contents) to orient and jump inside long notes. */
+function DocumentOutline({ object }: { object: WireObject }) {
+  const { t } = useApp();
+  const headings = useMemo(() => {
+    const raw = Array.isArray(object.properties['blocks']) ? (object.properties['blocks'] as Json[]) : [];
+    const out: Array<{ id: string; level: number; text: string }> = [];
+    for (const block of raw) {
+      if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
+      const rec = block as JsonObject;
+      if (rec['type'] !== 'heading') continue;
+      const id = typeof rec['id'] === 'string' ? rec['id'] : '';
+      const level = typeof rec['level'] === 'number' ? Math.min(4, Math.max(1, Math.trunc(rec['level']))) : 1;
+      const runs = Array.isArray(rec['runs']) ? (rec['runs'] as Json[]) : [];
+      const text =
+        typeof rec['text'] === 'string' && rec['text'].trim() !== ''
+          ? rec['text'].trim()
+          : runs
+              .map((r) => (r && typeof r === 'object' && !Array.isArray(r) && typeof r['text'] === 'string' ? r['text'] : ''))
+              .join('')
+              .trim();
+      if (id !== '' && text !== '') out.push({ id, level, text });
+    }
+    return out;
+  }, [object]);
+
+  if (headings.length === 0) return null;
+
+  const jumpTo = (blockId: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-block="${blockId}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const editable = el.querySelector<HTMLElement>('[data-text-root]');
+    editable?.focus({ preventScroll: true });
+  };
+
+  return (
+    <section className="insp-outline" aria-label={t.editor.outline}>
+      <h3 className="insp-title">{t.editor.outline}</h3>
+      <nav className="insp-outline-list">
+        {headings.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            className={`insp-outline-item is-h${h.level}`}
+            onClick={() => jumpTo(h.id)}
+          >
+            <span className="insp-outline-badge mono">{`H${h.level}`}</span>
+            <span className="insp-outline-text">{h.text}</span>
+          </button>
+        ))}
+      </nav>
+    </section>
+  );
 }
