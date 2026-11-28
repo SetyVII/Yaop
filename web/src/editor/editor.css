@@ -216,17 +216,18 @@
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
+.block[data-type='heading'] {
+  margin-top: 12px;
+}
 .block[data-type='heading'][data-level='1'] > .block-gutter {
-  padding-top: 13px;
+  padding-top: 6px;
 }
 .block[data-type='heading'][data-level='2'] > .block-gutter {
-  padding-top: 10px;
+  padding-top: 2px;
 }
-.block[data-type='heading'][data-level='3'] > .block-gutter {
-  padding-top: 7px;
-}
+.block[data-type='heading'][data-level='3'] > .block-gutter,
 .block[data-type='heading'][data-level='4'] > .block-gutter {
-  padding-top: 5px;
+  padding-top: 1px;
 }
 .editor-hero-image {
   display: flex;
@@ -1434,7 +1435,7 @@ button.embed-card:hover {
   gap: 2px;
 }
 .bt-heading {
-  padding: 14px 0 4px;
+  padding: 2px 0;
   letter-spacing: -0.015em;
 }
 .bt-h1 {
@@ -1478,7 +1479,7 @@ button.embed-card:hover {
   padding: 14px 18px;
 }
 .bt-list .todo-box {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 /* Handles hang in the left margin (screens 23/38): text lines up with the title. */
