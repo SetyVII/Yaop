@@ -3397,3 +3397,338 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ── Day panel of the daily note (Inspector; desktop CalendarPage side, screens 15/29) ─────── */
+
+.dayp {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--sp-4);
+}
+.dayp-month-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: var(--sp-2);
+}
+.dayp-month-head strong {
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.dayp-today {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--ink-body);
+  transition: background var(--dur-fast) var(--ease);
+}
+.dayp-today:hover:not(:disabled) {
+  background: var(--bg-active);
+}
+.dayp-today:disabled {
+  color: var(--ink-muted);
+  cursor: default;
+}
+.dayp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+}
+.dayp-dow {
+  text-align: center;
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+  padding-bottom: 4px;
+  text-transform: capitalize;
+}
+.dayp-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  height: 38px;
+  padding-top: 6px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.dayp-cell:hover {
+  background: var(--bg-active);
+}
+.dayp-cell.is-outside {
+  color: var(--ink-faint);
+}
+.dayp-cell.is-today {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+.dayp-cell.is-selected {
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-weight: 600;
+}
+.dayp-num {
+  line-height: 1;
+}
+.dayp-dots {
+  display: flex;
+  gap: 2px;
+  min-height: 4px;
+}
+.dayp-dot {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.dayp-cell.is-outside .dayp-dot {
+  opacity: 0.45;
+}
+.dayp-dot.is-note {
+  background: var(--pal-cyan-ink);
+}
+.dayp-dot.is-tasks {
+  background: var(--ok);
+}
+.dayp-dot.is-created {
+  background: var(--pal-purple-ink);
+}
+.dayp-dot.is-refs {
+  background: var(--pal-orange-ink);
+}
+.dayp-cell.is-selected .dayp-dot {
+  box-shadow: 0 0 0 1px var(--cta-bg);
+}
+.dayp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--sp-3);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+}
+.dayp-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dayp-legend .dayp-dot {
+  width: 6px;
+  height: 6px;
+}
+.dayp-section {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+}
+.dayp-dayhead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dayp-dayhead strong {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  color: var(--ink-primary);
+}
+.dayp-nonote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.dayp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  color: var(--ink-secondary);
+}
+.dayp-head h3 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.dayp-head .spacer {
+  flex: 1;
+}
+.dayp-count {
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dayp-empty {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+.dayp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dayp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  transition: background var(--dur-fast) var(--ease);
+}
+.dayp-row:hover {
+  background: var(--bg-active);
+}
+.dayp-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--ink-body);
+}
+.dayp-row.is-done .dayp-title {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+.dayp-streak {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--pal-orange-ink);
+  font-weight: 500;
+}
+.dayp-ring {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--cta-fg);
+}
+.dayp-ring svg {
+  position: absolute;
+  inset: 1px;
+}
+.dayp-ring-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+.dayp-ring-fill {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--dur-slow) var(--ease);
+}
+.dayp-ring.is-met .dayp-ring-track {
+  fill: var(--ok);
+  stroke: var(--ok);
+}
+.dayp-ring.is-met .icon {
+  position: relative;
+  color: var(--bg-canvas);
+}
+.dayp-ring.is-skip .dayp-ring-track {
+  stroke-dasharray: 3 3;
+}
+.dayp-ring:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.dayp-ring:focus-visible,
+.dayp-check:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.dayp-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 0 3px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.dayp-check:hover {
+  border-color: var(--ink-secondary);
+}
+.dayp-row.is-done .dayp-check {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--bg-canvas);
+}
+.dayp-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-1);
+  padding: 4px 6px;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+.dayp-new:hover {
+  color: var(--ink-primary);
+}
+.dayp-add {
+  margin-top: var(--sp-1);
+}
+.dayp-add .input {
+  width: 100%;
+  height: 32px;
+  font-size: var(--fs-sm);
+}
+.dayp-object {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--ink-body);
+  transition: background var(--dur-fast) var(--ease);
+}
+.dayp-object:hover {
+  background: var(--bg-active);
+}
+.dayp-object span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dayp-object .mono {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dayp-ring-fill {
+    transition: none;
+  }
+}

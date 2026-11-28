@@ -1,6 +1,7 @@
 // Right pane (screens 29/38): for an object tab it shows the type, tags, the properties of the
 // type definition, the loose properties kept after a type change and the backlinks. For any other
-// tab it shows a compact "Explorar" panel with shortcuts and recent objects.
+// tab it shows a compact "Explorar" panel with shortcuts and recent objects. A daily note (and
+// "Hoy") gets the day panel: month, habits, tasks and what was created or refers to the day.
 
 import { useState } from 'react';
 import { useApp, useWorkspace, type Tab } from '../state/app';
@@ -10,6 +11,9 @@ import { Icon } from '../components/Icon';
 import { propertyLabel, typeLabel, type PropertyDef, type TypeDef } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
+import { DayPanel } from './DayPanel';
+import { noteDay } from './journalday';
+import { dailyId, localDate } from '../state/workspace';
 import './views.css';
 
 const ORB_KIND: Record<string, OrbKind> = {
@@ -48,8 +52,34 @@ const SPECIAL_KEYS = new Set([
 ]);
 
 export function Inspector({ tab }: { tab: Tab }) {
-  if (tab.kind === 'object' && tab.target) return <ObjectInspector objectId={tab.target} />;
+  const ws = useWorkspace();
+  if (tab.kind === 'today') return <JournalInspector day={localDate(new Date())} />;
+  if (tab.kind === 'object' && tab.target) {
+    const day = noteDay(ws.get(tab.target));
+    if (day !== '') return <JournalInspector day={day} />;
+    return <ObjectInspector objectId={tab.target} />;
+  }
   return <ExplorePanel />;
+}
+
+/** A daily note (or "Hoy"): the day panel first, the note's properties one click away. */
+function JournalInspector({ day }: { day: string }) {
+  const { t } = useApp();
+  const [pane, setPane] = useState<'day' | 'props'>('day');
+  return (
+    <>
+      <Segmented
+        label={t.dayPanel.title}
+        value={pane}
+        onChange={setPane}
+        options={[
+          { value: 'day', label: t.dayPanel.title },
+          { value: 'props', label: t.editor.properties },
+        ]}
+      />
+      {pane === 'day' ? <DayPanel key={day} day={day} /> : <ObjectInspector objectId={dailyId(day)} />}
+    </>
+  );
 }
 
 function ObjectInspector({ objectId }: { objectId: string }) {

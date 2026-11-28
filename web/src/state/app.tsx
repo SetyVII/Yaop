@@ -21,6 +21,7 @@ import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
 import { I18nProvider, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
 import { es } from '../i18n/es';
+import { retargetTabs } from './tabs';
 
 export type Theme = 'light' | 'dark';
 export type AppStatus = 'loading' | 'onboarding' | 'locked' | 'ready';
@@ -65,6 +66,8 @@ export interface AppApi {
   /** Auto-lock timeout in minutes; 0 disables it. */
   autoLock: number;
   openTab: (tab: Tab) => void;
+  /** Shows `tab` in the active tab's place (another day of the daily note), or focuses it. */
+  navigateTab: (tab: Tab) => void;
   openObject: (id: string, split?: boolean) => void;
   openView: (kind: TabKind, target?: string) => void;
   closeTab: (id: string) => void;
@@ -279,6 +282,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setActiveTab(tab.id);
   }, []);
 
+  const navigateTab = useCallback(
+    (tab: Tab) => {
+      setTabs((current) => retargetTabs(current, activeTab, tab));
+      if (splitTab === activeTab) setSplitTab(tab.id);
+      setActiveTab(tab.id);
+    },
+    [activeTab, splitTab],
+  );
+
   const openObject = useCallback(
     (id: string) => {
       openTab({ id: `object:${id}`, kind: 'object', target: id });
@@ -382,6 +394,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     settingsSection,
     autoLock,
     openTab,
+    navigateTab,
     openObject,
     openView,
     closeTab,
