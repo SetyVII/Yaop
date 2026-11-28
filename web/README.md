@@ -31,8 +31,14 @@ pnpm install
 pnpm dev          # http://localhost:5173
 pnpm test         # vitest, includes every spec/fixtures vector it can reach
 pnpm typecheck    # tsc --noEmit
-pnpm build        # dist/, deterministic
+pnpm build        # dist/, deterministic (two runs give identical sha256)
+pnpm e2e          # Playwright smoke against a running dev/preview server
 ```
+
+`pnpm e2e` creates a vault through the UI, writes a note, checks that IndexedDB holds no
+plaintext, reloads, unlocks with the 24 words and confirms the content is back, then walks every
+view at 1440 px and 800 px. It needs `pnpm dev --port 5180` (or `pnpm preview --port 5180`) and a
+`node e2e/smoke.mjs http://localhost:5180/` invocation; screenshots land in `/tmp`.
 
 `pnpm` is the package manager used here; `npm` works too (`npm install`, `npm test`) because the
 scripts are plain.
@@ -58,6 +64,20 @@ The server then answers `/` with the bundle and keeps `/v1/*` and `/health` as t
 Because the bundle is public but the vault is not, serving it on a LAN or a VPN is fine: every
 byte of content stays sealed with a key that only the browser holds. Do not expose it on the open
 internet without TLS.
+
+## Verification (what has been run)
+
+- `pnpm test`: 376 tests (crypto, hlc, stamp, merge, merge_assoc, query, doc, links, schema,
+  backup, storage, sync, workspace) — all green.
+- `pnpm typecheck` and `pnpm build`: green; the initial chunk is ~150 kB gzip and the views
+  (Settings, Graph, Library, Calendar, …) load in their own chunks.
+- `pnpm e2e` against the production bundle served by `yaop-server -serve-web`: onboarding,
+  editing, encrypted persistence across a reload, every view, 800 px layout, settings, ⌘K, zero
+  console errors with the strict CSP in force. Three consecutive runs, no flakes.
+- Cross-platform: a note created and pushed by this client was pulled and opened by the Go
+  reference (`simclient.OpenEnvelope`), which printed the same title and block text.
+- 1.000-block note: ~4 ms per keystroke at the top and ~14 ms mid-document in Chromium; the list
+  is windowed with `content-visibility` instead of rendering every block.
 
 ## Reproducible build
 

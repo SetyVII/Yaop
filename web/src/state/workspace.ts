@@ -80,6 +80,8 @@ export class Workspace {
   readonly clock: HybridLogicalClock;
 
   private readonly listeners = new Set<() => void>();
+  /** One writer at a time: a save reads the previous state, so two must never interleave. */
+  private saveChain: Promise<unknown> = Promise.resolve();
   private tagCache: Map<string, TagEntry> | null = null;
   private backlinkCache: Map<string, string[]> | null = null;
 
@@ -311,14 +313,27 @@ export class Workspace {
   }
 
   async patch(id: string, mutate: (object: WireObject) => void): Promise<WireObject | undefined> {
-    const current = this.objects.get(id);
-    if (!current) return undefined;
-    const draft = readWireObject(wireObjectJson(current));
-    mutate(draft);
-    return this.save(draft, { queue: true });
+    return this.serialize(async () => {
+      const current = this.objects.get(id);
+      if (!current) return undefined;
+      const draft = readWireObject(wireObjectJson(current));
+      mutate(draft);
+      return this.write(draft, { queue: true });
+    });
   }
 
+  /** Public save: queued behind any other write so it always sees the latest state. */
   async save(next: WireObject, options: { queue?: boolean } = {}): Promise<WireObject> {
+    return this.serialize(() => this.write(next, options));
+  }
+
+  private serialize<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.saveChain.then(work, work);
+    this.saveChain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async write(next: WireObject, options: { queue?: boolean } = {}): Promise<WireObject> {
     const previous = this.objects.get(next.id) ?? null;
     const nowStamp = this.clock.next();
     const meta = stamp(
@@ -367,13 +382,15 @@ export class Workspace {
   }
 
   async purge(id: string): Promise<void> {
-    const record = await sealRecord(this.session, 'obj', id, {});
-    await this.db.deleteRecord(record.wireId);
-    await this.db.dequeue([record.wireId]);
-    this.objects.delete(id);
-    this.search.remove(id);
-    this.markDirty();
-    this.emit();
+    await this.serialize(async () => {
+      const record = await sealRecord(this.session, 'obj', id, {});
+      await this.db.deleteRecord(record.wireId);
+      await this.db.dequeue([record.wireId]);
+      this.objects.delete(id);
+      this.search.remove(id);
+      this.markDirty();
+      this.emit();
+    });
   }
 
   async addTag(id: string, name: string): Promise<void> {
@@ -517,14 +534,17 @@ export class Workspace {
       const remote = readWireObject(payload);
       if (remote.id === '') return 'skipped';
       this.clock.receive(remote.hlc);
-      const local = this.objects.get(remote.id);
-      const merged = local ? merge(local, remote) : remote;
-      this.objects.set(merged.id, merged);
-      this.markDirty();
-      this.indexObject(merged);
-      const record = await sealRecord(this.session, 'obj', merged.id, wireObjectJson(merged));
-      await this.db.putRecord(toStored(record));
-      this.emit();
+      // Merged inside the write queue: it must see whatever a local save just stored.
+      await this.serialize(async () => {
+        const local = this.objects.get(remote.id);
+        const merged = local ? merge(local, remote) : remote;
+        this.objects.set(merged.id, merged);
+        this.markDirty();
+        this.indexObject(merged);
+        const record = await sealRecord(this.session, 'obj', merged.id, wireObjectJson(merged));
+        await this.db.putRecord(toStored(record));
+        this.emit();
+      });
       return 'applied';
     }
     if (op.kind === 'type') {

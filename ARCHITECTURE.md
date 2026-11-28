@@ -27,6 +27,7 @@ YAOP is three programs that never share code, only **contracts**:
 | `pkmcore/` | Reusable C++ core: object model, block editor ops, rich text, merge, queries, vault crypto. See [pkmcore/README.md](pkmcore/README.md). |
 | `desktop/` | Qt Quick app on top of `pkmcore`: storage, sync loop, UI. |
 | `mobile/` | Android app. Same layers, written in Kotlin. |
+| `web/` | Browser client (TypeScript, React). Same contracts, VK only in memory. |
 | `server/` | Blind sync relay in Go, plus `internal/simclient`: the reference implementation of every contract, used by the tests. |
 | `docs/` | Product decisions (`product.md`), design system (`design/`), habits. |
 | `tools/check.sh` | Runs every test suite. |

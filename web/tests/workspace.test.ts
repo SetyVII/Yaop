@@ -154,6 +154,26 @@ describe('workspace: save, stamps and merge', () => {
     ws.lock();
   });
 
+  it('serialises concurrent saves: a title and a block edited together both survive', async () => {
+    const { ws } = await workspace();
+    const object = await ws.create({ typeId: 'note', title: 'Antes' });
+    await Promise.all([
+      ws.patch(object.id, (draft) => {
+        draft.title = 'Título y cuerpo';
+      }),
+      ws.patch(object.id, (draft) => {
+        draft.properties = {
+          ...draft.properties,
+          blocks: [{ id: 'c1', type: 'paragraph', text: 'cuerpo a la vez', runs: [{ text: 'cuerpo a la vez' }] }],
+        };
+      }),
+    ]);
+    const saved = ws.get(object.id)!;
+    expect(saved.title).toBe('Título y cuerpo');
+    expect(JSON.stringify(saved.properties['blocks'])).toContain('cuerpo a la vez');
+    ws.lock();
+  });
+
   it('today note is created once and reuses the edited one', async () => {
     const { ws } = await workspace();
     const date = localDate(new Date(1_790_000_000_000));

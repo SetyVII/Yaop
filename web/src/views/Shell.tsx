@@ -1,22 +1,24 @@
 // The desktop shell of the design: sidebar, tab bar, one or two panes, inspector, status bar.
 // It only routes: every behaviour lives in the view or in the workspace.
 
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useApp, type Tab, type TabKind } from '../state/app';
 import { IconButton, Orb, SplitButton, type OrbKind } from '../components/Primitives';
 import { Editor } from './Editor';
 import { Today } from './Today';
-import { Library } from './Library';
-import { CalendarView } from './Calendar';
-import { TasksView } from './Tasks';
-import { HabitsView } from './Habits';
-import { InboxView } from './Inbox';
-import { SetsView } from './Sets';
-import { TagsView } from './Tags';
-import { TagPage } from './TagPage';
-import { GraphView } from './Graph';
-import { TrashView } from './Trash';
-import { Inspector } from './Inspector';
+
+// One chunk per heavy view: the editor and the shell stay in the first load.
+const Library = lazy(() => import('./Library').then((m) => ({ default: m.Library })));
+const CalendarView = lazy(() => import('./Calendar').then((m) => ({ default: m.CalendarView })));
+const TasksView = lazy(() => import('./Tasks').then((m) => ({ default: m.TasksView })));
+const HabitsView = lazy(() => import('./Habits').then((m) => ({ default: m.HabitsView })));
+const InboxView = lazy(() => import('./Inbox').then((m) => ({ default: m.InboxView })));
+const SetsView = lazy(() => import('./Sets').then((m) => ({ default: m.SetsView })));
+const TagsView = lazy(() => import('./Tags').then((m) => ({ default: m.TagsView })));
+const TagPage = lazy(() => import('./TagPage').then((m) => ({ default: m.TagPage })));
+const GraphView = lazy(() => import('./Graph').then((m) => ({ default: m.GraphView })));
+const TrashView = lazy(() => import('./Trash').then((m) => ({ default: m.TrashView })));
+const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 import { Popover } from '../components/Primitives';
 
 const ORB_OF: Record<string, OrbKind> = {
@@ -285,12 +287,18 @@ export function Shell() {
           data-split={split ? 'true' : 'false'}
         >
           <div className="pane">
-            {renderTab(active)}
+            <Suspense fallback={<div className="loading">…</div>}>{renderTab(active)}</Suspense>
           </div>
-          {split ? <div className="pane">{renderTab(split)}</div> : null}
+          {split ? (
+            <div className="pane">
+              <Suspense fallback={<div className="loading">…</div>}>{renderTab(split)}</Suspense>
+            </div>
+          ) : null}
           {app.inspectorOpen ? (
             <div className="inspector">
-              <Inspector tab={active} />
+              <Suspense fallback={null}>
+                <Inspector tab={active} />
+              </Suspense>
             </div>
           ) : null}
         </div>

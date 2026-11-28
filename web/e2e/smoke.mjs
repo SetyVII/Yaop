@@ -87,6 +87,13 @@ const leaked = await page.evaluate(async () => {
 });
 check(leaked.length === 0, 'IndexedDB holds no plaintext title or block text');
 
+// localStorage may keep preferences only: no phrase, no vault key, no content.
+const storage = await page.evaluate(() => ({ ...localStorage }));
+const allowed = new Set(['yaop.theme', 'yaop.lang', 'yaop.autolock', 'yaop.hasVault']);
+const extra = Object.keys(storage).filter((key) => !allowed.has(key));
+check(extra.length === 0, `localStorage holds preferences only (${extra.join(', ') || 'none'})`);
+check(!JSON.stringify(storage).includes(phrase.split(' ')[0] + ' ' + phrase.split(' ')[1]), 'no phrase in localStorage');
+
 // Palette: Ctrl+K opens, Escape closes.
 await page.keyboard.press('Control+k');
 await page.waitForSelector('.palette');
@@ -107,6 +114,10 @@ const cardText = await page.locator('.card').first().innerText();
 check(cardText.includes('Nota end to end'), 'the note is listed after unlocking');
 await page.locator('.card').first().click();
 await page.waitForSelector('.editor-page');
+await page.waitForFunction(() => {
+  const root = document.querySelector('.block [data-text-root]');
+  return root !== null && (root.textContent ?? '').includes('nunca sale del navegador');
+});
 const title = await page.locator('.editor-title').innerText();
 const body = await page.locator('.block-list').innerText();
 check(title.includes('Nota end to end'), 'title survives a reload and unlock');

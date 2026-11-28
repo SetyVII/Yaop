@@ -1,10 +1,15 @@
+import { Suspense, lazy } from 'react';
 import { useApp } from './state/app';
 import { Shell } from './views/Shell';
 import { Onboarding } from './views/Onboarding';
 import { LockScreen } from './views/LockScreen';
-import { SettingsModal } from './views/Settings';
 import { CommandPalette } from './views/CommandPalette';
 import { Toast } from './views/Toast';
+
+// Settings is the biggest screen and nobody opens it on every load.
+const SettingsModal = lazy(() =>
+  import('./views/Settings').then((module) => ({ default: module.SettingsModal })),
+);
 
 export function App() {
   const { status } = useApp();
@@ -17,7 +22,9 @@ export function App() {
     <>
       <Shell />
       <CommandPalette />
-      <SettingsModal />
+      <Suspense fallback={null}>
+        <SettingsModal />
+      </Suspense>
       <Toast />
     </>
   );
