@@ -422,17 +422,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const openObject = useCallback(
     (id: string) => {
-      openTab({ id: `object:${id}`, kind: 'object', target: id });
+      navigateTab({ id: `object:${id}`, kind: 'object', target: id });
     },
-    [openTab],
+    [navigateTab],
   );
 
   const openView = useCallback(
     (kind: TabKind, target?: string) => {
       const id = target ? `${kind}:${target}` : kind;
-      openTab({ id, kind, target });
+      navigateTab({ id, kind, target });
     },
-    [openTab],
+    [navigateTab],
   );
 
   const closeTab = useCallback(

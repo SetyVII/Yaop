@@ -230,6 +230,13 @@
 
 .image-tile {
   background: var(--bg-subtle);
+  overflow: hidden;
+}
+.card-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .media.web-cover {

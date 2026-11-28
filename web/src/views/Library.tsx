@@ -6,7 +6,9 @@
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, Orb, Popover, Segmented, SplitButton, Waveform, type OrbKind } from '../components/Primitives';
+import { AssetImage } from '../components/AssetImage';
 import { Icon } from '../components/Icon';
+import { assetIdOfObject } from '../state/assets';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type PropertyOption, type TypeDef } from '../core/model/typedef';
 import { formatDay } from '../i18n';
 import type { Json, JsonObject } from '../core/model/wire';
@@ -352,9 +354,19 @@ function ObjectCard({ object }: { object: WireObject }) {
       </span>
     );
   } else if (object.type_id === 'image') {
+    const assetId = assetIdOfObject(object);
     media = (
       <span className="media square image-tile" aria-hidden="true">
-        <Orb kind="image" size={44} />
+        {assetId !== '' ? (
+          <AssetImage
+            assetId={assetId}
+            alt={title}
+            className="card-thumb"
+            fallback={<Orb kind="image" size={44} />}
+          />
+        ) : (
+          <Orb kind="image" size={44} />
+        )}
       </span>
     );
   } else if (object.type_id === 'audio') {
@@ -373,10 +385,22 @@ function ObjectCard({ object }: { object: WireObject }) {
       </span>
     );
   } else if (object.type_id === 'web') {
+    const coverAsset = assetIdOfObject(object);
     media = (
-      <span className={`media web-cover${object.properties['cover'] ? '' : ' is-empty'}`}>
-        <Orb kind="web" size={40} />
-        <span className="web-cover-note">{t.views.noCover}</span>
+      <span className={`media web-cover${coverAsset !== '' ? '' : ' is-empty'}`}>
+        {coverAsset !== '' ? (
+          <AssetImage
+            assetId={coverAsset}
+            alt={title}
+            className="card-thumb"
+            fallback={<Orb kind="web" size={40} />}
+          />
+        ) : (
+          <>
+            <Orb kind="web" size={40} />
+            <span className="web-cover-note">{t.views.noCover}</span>
+          </>
+        )}
       </span>
     );
   } else if (preview !== '') {

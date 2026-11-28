@@ -221,23 +221,36 @@ export class Workspace {
     return this.backlinkCache.get(id) ?? [];
   }
 
-  /** Objects, block tags and colours of every `#tag` in the vault. */
+  /**
+   * Objects, block tags and colours of every real `#tag` in the vault.
+   * Matches desktop (`workspace_objects.cpp::allTagsWithCounts`):
+   * - Pass 1: register ONLY real Tag objects (`type_id === 'tag'`, not trashed/template).
+   * - Pass 2: count non-trashed objects and block tag runs referencing those registered tags.
+   * Never invents phantom tags from legacy `properties["tags"]` strings on web links.
+   */
   tagIndex(): Map<string, TagEntry> {
     if (this.tagCache) return this.tagCache;
-    const map = new Map<string, TagEntry>();
-    const entry = (name: string): TagEntry => {
-      const key = name.replace(/^#/, '').trim();
-      let found = map.get(key);
-      if (!found) {
-        found = { name: key, color: 'gray', parent: '', objects: new Set(), blocks: [] };
-        map.set(key, found);
+    const byKey = new Map<string, TagEntry>();
+    for (const object of this.objects.values()) {
+      if (object.type_id !== 'tag' || object.trashed_at !== '' || object.properties['is_template'] === true) {
+        continue;
       }
-      return found;
-    };
+      const clean = object.title.replace(/^#/, '').trim();
+      if (clean === '') continue;
+      const k = tagKey(clean);
+      const color = typeof object.properties['color'] === 'string' ? object.properties['color'] : 'gray';
+      const parent = typeof object.properties['parent'] === 'string' ? object.properties['parent'] : '';
+      byKey.set(k, { name: clean, color, parent, objects: new Set(), blocks: [] });
+    }
+
     for (const object of this.ofTypeAll()) {
       const tags = Array.isArray(object.properties['tags']) ? object.properties['tags'] : [];
       for (const tag of tags) {
-        if (typeof tag === 'string' && tag.trim() !== '') entry(tag).objects.add(object.id);
+        if (typeof tag !== 'string') continue;
+        const clean = tag.replace(/^#/, '').trim();
+        if (clean === '') continue;
+        const found = byKey.get(tagKey(clean));
+        if (found) found.objects.add(object.id);
       }
       const blocks = Array.isArray(object.properties['blocks'])
         ? (object.properties['blocks'] as JsonObject[])
@@ -245,9 +258,10 @@ export class Workspace {
       for (const block of blocks) {
         const runs = Array.isArray(block['runs']) ? (block['runs'] as JsonObject[]) : [];
         for (const run of runs) {
-          const name = typeof run['tag_name'] === 'string' ? run['tag_name'] : '';
+          const name = typeof run['tag_name'] === 'string' ? run['tag_name'].replace(/^#/, '').trim() : '';
           if (name === '') continue;
-          const hit = entry(name);
+          const hit = byKey.get(tagKey(name));
+          if (!hit) continue;
           hit.objects.add(object.id);
           hit.blocks.push({
             objectId: object.id,
@@ -257,16 +271,9 @@ export class Workspace {
         }
       }
     }
-    // Tag objects carry their colour and parent.
-    for (const object of this.objects.values()) {
-      if (object.type_id !== 'tag') continue;
-      const found = map.get(object.title.replace(/^#/, ''));
-      if (!found) continue;
-      const color = object.properties['color'];
-      const parent = object.properties['parent'];
-      if (typeof color === 'string') found.color = color;
-      if (typeof parent === 'string') found.parent = parent;
-    }
+
+    const map = new Map<string, TagEntry>();
+    for (const entry of byKey.values()) map.set(entry.name, entry);
     this.tagCache = map;
     return map;
   }

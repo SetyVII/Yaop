@@ -69,10 +69,11 @@ export function Shell() {
   const active = tabs.find((tab) => tab.id === activeTab) ?? tabs[0]!;
   const split = splitTab ? tabs.find((tab) => tab.id === splitTab) : undefined;
 
-  const createObject = async (typeId: string) => {
+  const createObject = async (typeId: string, inNewTab = false) => {
     if (!ws) return;
     const object = await ws.create({ typeId });
-    app.openObject(object.id);
+    if (inNewTab) app.openTab({ id: `object:${object.id}`, kind: 'object', target: object.id });
+    else app.openObject(object.id);
   };
 
   const reviewCount = ws
@@ -329,7 +330,7 @@ export function Shell() {
               className="tab-new"
               aria-label={t.nav.newHint}
               title={t.nav.newHint}
-              onClick={() => void createObject('note')}
+              onClick={() => void createObject('note', true)}
             >
               <Icon name="plus" size={15} />
             </button>
@@ -341,13 +342,6 @@ export function Shell() {
                 {t.app.e2ee} · {t.app.pending(app.pending)}
               </span>
             )}
-            <IconButton
-              label={t.nav.splitPane}
-              onClick={() => app.setSplitTab(splitTab ? null : activeTab)}
-              className={split ? 'is-on' : undefined}
-            >
-              <Icon name="split" />
-            </IconButton>
             <IconButton
               label={t.nav.inspector}
               onClick={app.toggleInspector}

@@ -406,9 +406,6 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
     if (!el) return;
     const domRuns = runsFromDom(el);
     painted.current = JSON.stringify(domRuns);
-    if (el.childNodes.length > 0 && domText(el) === '') {
-      el.replaceChildren();
-    }
     const text = displayTextOf(domRuns);
     const caret = caretOffset(el);
     if (!composing.current) {
@@ -427,7 +424,7 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
         start: trigger.start,
         anchor: caretAnchor(el),
       });
-    } else {
+    } else if (api.isMenuOpen(id)) {
       api.openMenu(null);
     }
     api.editRuns(id, domRuns);
@@ -447,6 +444,17 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
     const key = event.key.toLowerCase();
 
     if (modifier && !event.altKey) {
+      if (key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) api.redo();
+        else api.undo();
+        return;
+      }
+      if (key === 'y' && !event.shiftKey) {
+        event.preventDefault();
+        api.redo();
+        return;
+      }
       if (key === 'b' || key === 'i' || key === 'u' || key === 'e') {
         event.preventDefault();
         applySelectionMark(key === 'b' ? 'bold' : key === 'i' ? 'italic' : key === 'u' ? 'underline' : 'code');

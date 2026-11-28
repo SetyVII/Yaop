@@ -203,10 +203,17 @@ describe('workspace: indexes', () => {
     ws.lock();
   });
 
-  it('collects tags from properties and from runs, with their block hits', async () => {
+  it('collects tags from properties and from runs, with their block hits, ignoring phantom tags', async () => {
     const { ws } = await workspace();
     const object = await ws.create({ typeId: 'note', title: 'Con etiquetas' });
     await ws.addTag(object.id, 'Local First');
+    await ws.create({ id: 'tag_archivo', typeId: 'tag', title: 'archivo' });
+    // Legacy/external web link with phantom Instagram/Facebook hashtags (no Tag object).
+    await ws.create({
+      typeId: 'web',
+      title: 'Post',
+      properties: { url: 'https://instagram.com/p/1', tags: ['princessfiona', '2000s'] },
+    });
     await ws.patch(object.id, (draft) => {
       draft.properties = {
         ...draft.properties,
@@ -227,8 +234,10 @@ describe('workspace: indexes', () => {
     expect(tags.get('Local First')?.objects.has(object.id)).toBe(true);
     expect(tags.get('archivo')?.blocks).toHaveLength(1);
     expect(tags.get('archivo')?.blocks[0]?.objectId).toBe(object.id);
+    expect(tags.has('princessfiona')).toBe(false);
+    expect(tags.has('2000s')).toBe(false);
     // addTag also materialises the tag object, one per name.
-    expect([...ws.objects.values()].filter((o) => o.type_id === 'tag')).toHaveLength(1);
+    expect([...ws.objects.values()].filter((o) => o.type_id === 'tag')).toHaveLength(2);
     ws.lock();
   });
 

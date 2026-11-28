@@ -80,6 +80,8 @@ export interface EditorApi {
   /** A press on the grip: becomes a drag of the block and its children once the pointer moves. */
   dragBlock(blockId: string, event: PointerEvent): void;
   appendBlock(type?: string): void;
+  undo(): void;
+  redo(): void;
 
   // ── Selection and caret ─────────────────────────────────────────────────────
   applyMark(blockId: string, start: number, end: number, mark: Mark): void;

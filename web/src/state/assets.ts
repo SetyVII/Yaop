@@ -10,7 +10,8 @@
 
 import { openEnvelope } from '../core/crypto/envelope';
 import { wireId } from '../core/crypto/wireid';
-import { asNumber, asString } from '../core/model/wire';
+import { asNumber, asString, isJsonObject } from '../core/model/wire';
+import type { WireObject } from '../core/model/wireobject';
 import { SyncClient } from '../core/sync/client';
 import { loadSyncSettings } from './sync';
 import type { Workspace } from './workspace';
@@ -21,7 +22,24 @@ const MAX_CARD_BYTES = 12 * 1024 * 1024;
 const urls = new Map<string, Promise<string | null>>();
 
 export function mediaIdOf(assetId: string): string {
-  return `media_${assetId}`;
+  return assetId.startsWith('media_') ? assetId : `media_${assetId}`;
+}
+
+/** Extracts the image asset id of an `image` or `web` object, or `''` if none. */
+export function assetIdOfObject(object: WireObject): string {
+  const direct = asString(object.properties['asset_id']);
+  if (direct !== '') return direct;
+  const cover = object.properties['cover'];
+  if (isJsonObject(cover)) {
+    const coverAsset = asString(cover['asset_id']);
+    if (coverAsset !== '') return coverAsset;
+  } else if (typeof cover === 'string' && cover !== '' && !cover.startsWith('http')) {
+    return cover;
+  }
+  if (object.type_id === 'image' && object.id.startsWith('media_')) {
+    return object.id.slice('media_'.length);
+  }
+  return '';
 }
 
 /**
@@ -68,7 +86,8 @@ async function load(ws: Workspace, assetId: string): Promise<string | null> {
     const opened = openEnvelope(ws.session.keys.assets, sealed, 'assets', wire, { chunkIndex: index });
     parts.push(opened.payload);
   }
-  const mime = asString(media.properties['mime']) || 'application/octet-stream';
+  const rawMime = asString(media.properties['mime']);
+  const mime = rawMime !== '' ? rawMime : media.type_id === 'image' ? 'image/webp' : 'application/octet-stream';
   if (!mime.startsWith('image/')) return null;
   return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime }));
 }

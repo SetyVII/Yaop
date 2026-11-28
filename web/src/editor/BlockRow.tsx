@@ -16,6 +16,7 @@ import { anchorOf, ObjectPicker } from './Menus';
 import { WebCard, type WebCardSize } from './WebCard';
 import { WEB_TYPE } from './weblink';
 import { Icon } from '../components/Icon';
+import { AssetImage } from '../components/AssetImage';
 import { Orb, Waveform } from '../components/Primitives';
 
 /** Where a block sits inside a `group_id` run (`spec/text.md` §Groups). */
@@ -64,11 +65,14 @@ function BlockRowBase({ block, group, first }: BlockRowProps) {
   const style = { '--level': level } as CSSProperties;
   const placeholder = first && type === 'paragraph' ? t.editor.placeholder : undefined;
 
+  const headingLevel = type === 'heading' ? Math.min(4, Math.max(1, asNumber(block['level']) ?? 1)) : undefined;
+
   return (
     <div
       className="block"
       data-block={id}
       data-type={type}
+      data-level={headingLevel}
       data-group={group}
       style={style}
       tabIndex={-1}
@@ -484,16 +488,22 @@ function ImageBlock({ block }: { block: Block }) {
   return (
     <div className="block-card image-card">
       <div className="image-frame" style={{ width: `${Math.max(25, Math.min(100, width))}%` }}>
-        <span className="image-placeholder" aria-hidden="true">
-          <span className="image-orbs">
-            <Orb kind="book" size={44} />
-            <i />
-            <Orb kind="journal" size={44} />
-            <i />
-            <Orb kind="project" size={44} />
+        {asset !== '' ? (
+          <AssetImage
+            assetId={asset}
+            alt={asString(block['caption']) || t.blocks.image}
+            className="image-rendered"
+            fallback={
+              <span className="image-placeholder" aria-hidden="true">
+                <Orb kind="image" size={44} />
+              </span>
+            }
+          />
+        ) : (
+          <span className="image-placeholder" aria-hidden="true">
+            <Orb kind="image" size={44} />
           </span>
-        </span>
-        <span className="card-meta">{asset || t.blocks.image}</span>
+        )}
       </div>
       <div className="card-foot">
         <BlockText block={block} className="caption" placeholder={t.editor.imageCaption} label={t.editor.imageCaption} />

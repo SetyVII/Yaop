@@ -23,9 +23,11 @@ import type { Run } from '../core/model/spans';
 import { asString, type Json, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { Orb, type OrbKind } from '../components/Primitives';
+import { AssetImage } from '../components/AssetImage';
 import { Icon } from '../components/Icon';
 import { formatDay, isoWeek } from '../i18n';
 import { localDate, newId } from '../state/workspace';
+import { assetIdOfObject } from '../state/assets';
 import { useApp, useWorkspace } from '../state/app';
 import {
   appendBlock,
@@ -80,10 +82,11 @@ import {
   type PasteUrlMode,
 } from './weblink';
 import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } from './richText';
+import { UndoStack } from './undo';
 import './editor.css';
 
-/** Debounce of a keystroke on its way to the vault (docs/web-plan.md asks for ≤250 ms). */
-const TYPING_DELAY = 180;
+/** Debounce of a keystroke on its way to the vault (flushes immediately on Enter/Blur/Undo). */
+const TYPING_DELAY = 450;
 
 interface Caret {
   id: string;
@@ -140,10 +143,15 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const pendingRef = useRef(new Map<string, PendingEdit>());
+  const undoRef = useRef(new UndoStack<Block[]>());
   const menuBlockRef = useRef<string | null>(null);
   const seqRef = useRef(0);
   const titleTimer = useRef<number | null>(null);
   const hoverTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    undoRef.current.clear();
+  }, [objectId]);
 
   const [caret, setCaret] = useState<Caret | null>(null);
   const [menu, setMenu] = useState<InlineMenu | null>(null);
@@ -161,20 +169,23 @@ export function EditorPage({ objectId }: { objectId: string }) {
     setCaret({ id, start, end, seq: seqRef.current });
   }, []);
 
-  const resync = useCallback(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const byId = new Map(liveBlocks().map((block) => [idOf(block), block]));
-    for (const root of Array.from(list.querySelectorAll<HTMLElement>('[data-text-root]'))) {
-      const id = root.dataset['textRoot'] ?? '';
-      const block = byId.get(id);
-      if (!block) continue;
-      if (root === document.activeElement) continue;
-      const runs = runsOf(block);
-      if (domText(root) === displayTextOf(runs)) continue;
-      root.replaceChildren(...nodesFromRuns(runs));
-    }
-  }, [liveBlocks]);
+  const resync = useCallback(
+    (includeFocused = false) => {
+      const list = listRef.current;
+      if (!list) return;
+      const byId = new Map(liveBlocks().map((block) => [idOf(block), block]));
+      for (const root of Array.from(list.querySelectorAll<HTMLElement>('[data-text-root]'))) {
+        const id = root.dataset['textRoot'] ?? '';
+        const block = byId.get(id);
+        if (!block) continue;
+        if (!includeFocused && root === document.activeElement) continue;
+        const runs = runsOf(block);
+        if (domText(root) === displayTextOf(runs)) continue;
+        root.replaceChildren(...nodesFromRuns(runs));
+      }
+    },
+    [liveBlocks],
+  );
 
   const drainPending = useCallback((current: Block[]): Block[] => {
     if (pendingRef.current.size === 0) return current;
@@ -193,11 +204,19 @@ export function EditorPage({ objectId }: { objectId: string }) {
    * saves through `ws.patch`. Operations are chained so two Enters never interleave.
    */
   const commit = useCallback(
-    (change: (current: Block[]) => BlocksResult | null): Promise<BlocksResult | null> => {
+    (
+      change: (current: Block[]) => BlocksResult | null,
+      options: { recordUndo?: boolean } = {},
+    ): Promise<BlocksResult | null> => {
+      const recordUndo = options.recordUndo ?? true;
       const task = queueRef.current.then(async () => {
-        const current = drainPending(liveBlocks());
+        const before = liveBlocks();
+        const current = drainPending(before);
         const result = change(current);
         if (!result) return null;
+        if (recordUndo && before.length > 0) {
+          undoRef.current.push(before);
+        }
         await ws.patch(objectId, (draft) => {
           draft.properties = { ...draft.properties, blocks: result.blocks };
         });
@@ -270,7 +289,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
         const timer = window.setTimeout(() => flush(blockId), TYPING_DELAY);
         pendingRef.current.set(blockId, { fields, timer });
       }
-      setSaving(true);
+      setSaving((prev) => (prev ? prev : true));
     }
 
     function flush(blockId: string): void {
@@ -455,6 +474,53 @@ export function EditorPage({ objectId }: { objectId: string }) {
               return moveSubtree(latest, from, to, level);
             }).then(applyResult);
           },
+        });
+      },
+
+      undo() {
+        if (readOnly) return;
+        const activeRoot = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const activeId = activeRoot?.dataset?.['textRoot'] ?? '';
+        void commit(
+          (current) => {
+            const previous = undoRef.current.undo(current);
+            if (!previous) return null;
+            const target = previous.find((b) => idOf(b) === activeId) ?? previous[previous.length - 1];
+            return {
+              blocks: previous,
+              focus: target && isTextBlock(target)
+                ? { id: idOf(target), start: displayTextOf(runsOf(target)).length }
+                : undefined,
+            };
+          },
+          { recordUndo: false },
+        ).then((result) => {
+          resync(true);
+          if (result?.focus) focusRequest(result.focus.id, result.focus.start, result.focus.end);
+          if (pendingRef.current.size === 0) setSaving(false);
+        });
+      },
+      redo() {
+        if (readOnly) return;
+        const activeRoot = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const activeId = activeRoot?.dataset?.['textRoot'] ?? '';
+        void commit(
+          (current) => {
+            const next = undoRef.current.redo(current);
+            if (!next) return null;
+            const target = next.find((b) => idOf(b) === activeId) ?? next[next.length - 1];
+            return {
+              blocks: next,
+              focus: target && isTextBlock(target)
+                ? { id: idOf(target), start: displayTextOf(runsOf(target)).length }
+                : undefined,
+            };
+          },
+          { recordUndo: false },
+        ).then((result) => {
+          resync(true);
+          if (result?.focus) focusRequest(result.focus.id, result.focus.start, result.focus.end);
+          if (pendingRef.current.size === 0) setSaving(false);
         });
       },
 
@@ -749,7 +815,23 @@ export function EditorPage({ objectId }: { objectId: string }) {
 
   return (
     <EditorContext.Provider value={api}>
-      <div className="editor-page" data-object={objectId}>
+      <div
+        className="editor-page"
+        data-object={objectId}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+            const k = event.key.toLowerCase();
+            if (k === 'z') {
+              event.preventDefault();
+              if (event.shiftKey) api.redo();
+              else api.undo();
+            } else if (k === 'y' && !event.shiftKey) {
+              event.preventDefault();
+              api.redo();
+            }
+          }
+        }}
+      >
         {readOnly ? (
           <div className="editor-banner">
             <span>{t.trash.title}</span>
@@ -836,6 +918,17 @@ export function EditorPage({ objectId }: { objectId: string }) {
                 }}
               />
             </header>
+
+            {object.type_id === 'image' && assetIdOfObject(object) !== '' ? (
+              <div className="editor-hero-image">
+                <AssetImage
+                  assetId={assetIdOfObject(object)}
+                  alt={object.title || t.blocks.image}
+                  className="editor-hero-img"
+                  fallback={<Orb kind="image" size={56} />}
+                />
+              </div>
+            ) : null}
 
             <div
               className="block-list"

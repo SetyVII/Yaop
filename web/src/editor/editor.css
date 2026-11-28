@@ -166,6 +166,7 @@
   line-height: var(--lh-tight);
   letter-spacing: -0.03em;
   color: var(--ink-primary);
+  caret-color: var(--ink-primary);
   outline: none;
   min-height: 1.2em;
   word-break: break-word;
@@ -194,9 +195,6 @@
   align-items: start;
   position: relative;
   padding: 1px 0;
-  /* Windowing: off-screen rows skip layout and paint without being unmounted. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 34px;
   scroll-margin-top: 80px;
 }
 .block:focus-visible {
@@ -213,9 +211,43 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0;
-  padding-top: 3px;
+  padding-top: 4px;
+  padding-right: 4px;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
+}
+.block[data-type='heading'][data-level='1'] > .block-gutter {
+  padding-top: 13px;
+}
+.block[data-type='heading'][data-level='2'] > .block-gutter {
+  padding-top: 10px;
+}
+.block[data-type='heading'][data-level='3'] > .block-gutter {
+  padding-top: 7px;
+}
+.block[data-type='heading'][data-level='4'] > .block-gutter {
+  padding-top: 5px;
+}
+.editor-hero-image {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: var(--sp-4);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  min-height: 180px;
+}
+.editor-hero-img,
+.image-rendered {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--r-sm);
 }
 .block:hover > .block-gutter,
 .block:focus-within > .block-gutter {
