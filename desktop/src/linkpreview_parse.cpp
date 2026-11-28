@@ -456,10 +456,38 @@ QString cleanInstagramTitle(const QString &raw)
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression trailingDashRe(QStringLiteral("\\s*-\\s*$"));
 
+    // 2026 format: "Name (@user) • Instagram reel" / "… • Instagram photo".
+    static const QRegularExpression kindRe(
+        QStringLiteral("\\s*•\\s*Instagram\\s+(reel|photo|video|post)s?\\b.*$"),
+        QRegularExpression::CaseInsensitiveOption);
+
     result.remove(photosRe);
     result.remove(onIgRe);
+    result.remove(kindRe);
     result.remove(trailingDashRe);
     return result.trimmed();
+}
+
+QString instagramCaption(const QString &description)
+{
+    // og:description of a post or reel: `51K likes, 561 comments - user on November 26, 2026: "caption"`
+    // (Spanish: `… - user el 26 de noviembre de 2026: "…"`). Anything else is not a caption.
+    static const QRegularExpression re(
+        QStringLiteral("^.*?\\s-\\s[A-Za-z0-9._]+\\s+(?:on|el)\\s+[^:\\n]+:\\s*[\"“](.*)[\"”]\\s*\\.?\\s*$"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpressionMatch m = re.match(description.trimmed());
+    return m.hasMatch() ? m.captured(1).trimmed() : QString();
+}
+
+QString titleFromCaption(const QString &caption, int maxChars)
+{
+    QString line = caption.section(QLatin1Char('\n'), 0, 0).simplified();
+    if (line.size() <= maxChars)
+        return line;
+    int cut = line.lastIndexOf(QLatin1Char(' '), maxChars);
+    if (cut < maxChars / 2)
+        cut = maxChars;
+    return line.left(cut).trimmed() + QStringLiteral("…");
 }
 
 QString cleanFacebookTitle(const QString &raw)
@@ -478,6 +506,18 @@ QString cleanFacebookTitle(const QString &raw)
         QStringLiteral("\\s*\\|\\s*Facebook\\s*$"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression trailingDashRe(QStringLiteral("\\s*-\\s*$"));
+
+    // 2026 format: "1.2M views · 10K reactions | caption | Page name" (or Spanish counters).
+    static const QRegularExpression statsRe(
+        QStringLiteral("^[\\d.,]+\\s*[KMB]?\\s+(views|reactions|comments|shares|plays|"
+                       "visualizaciones|reproducciones|reacciones|comentarios|veces compartido)\\b[^|]*\\|\\s*"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (statsRe.match(result).hasMatch()) {
+        result.remove(statsRe);
+        const qsizetype lastPipe = result.lastIndexOf(QLatin1String(" | "));
+        if (lastPipe > 0)
+            result.truncate(lastPipe); // the trailing segment is the page or uploader name
+    }
 
     result.remove(checkOutRe);
     result.remove(sharedRe);
@@ -936,6 +976,20 @@ bool shouldReplacePlaceholderTitle(const QString &currentTitle,
     const QString finalBare = bareHost(finalUrl);
     return (!origHost.isEmpty() && (curLower == origHost || curLower == origBare))
         || (!finalHost.isEmpty() && (curLower == finalHost || curLower == finalBare));
+}
+
+bool weblinkNeedsPreview(const QString &url, const QString &description, const QString &thumbnailUrl,
+                         const QString &coverAssetId, const QString &createdAtIso, const QDateTime &now,
+                         int maxAgeDays)
+{
+    if (url.trimmed().isEmpty() || !normalizeUrl(url).isValid())
+        return false;
+    if (!description.trimmed().isEmpty() || !thumbnailUrl.trimmed().isEmpty() || !coverAssetId.isEmpty())
+        return false;
+    const QDateTime created = QDateTime::fromString(createdAtIso, Qt::ISODateWithMs);
+    if (!created.isValid())
+        return false;
+    return created.secsTo(now) <= qint64(maxAgeDays) * 86400;
 }
 
 bool shouldReplacePlaceholderSiteName(const QString &currentSiteName,

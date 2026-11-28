@@ -16,6 +16,7 @@ import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
 import { idOf, markdownPrefix } from './blockops';
+import { pastedUrl } from './weblink';
 import { useEditor } from './context';
 import { displayOf, displayTextOf, paletteOf, runsOf, splitRunsAt } from './runs';
 
@@ -575,6 +576,13 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
       onPaste={(event) => {
         event.preventDefault();
         const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+        const url = pastedUrl(text);
+        const root = ref.current;
+        const offsets = url !== null && root ? selectionOffsets(root) : null;
+        if (url !== null && offsets) {
+          api.pasteUrl(id, offsets.start, offsets.end, url);
+          return;
+        }
         if (text !== '') document.execCommand('insertText', false, text);
       }}
       onCompositionStart={() => {

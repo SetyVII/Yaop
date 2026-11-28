@@ -6,6 +6,7 @@
 #include "remoteops.h"
 #include "bootstrapsnapshot.h"
 #include "nodeops.h"
+#include "linkpreview.h"
 #include <QSaveFile>
 #include <QRegularExpression>
 #include <QImage>
@@ -462,7 +463,6 @@ void Workspace::applyRemoteOp(const QJsonObject &op)
 
 void Workspace::applyRemoteObject(const QJsonObject &remote, const QString &kind)
 {
-    Q_UNUSED(kind);
     const QString id = remote.value(QLatin1String("id")).toString();
     if (id.isEmpty())
         return;
@@ -514,6 +514,18 @@ void Workspace::applyRemoteObject(const QJsonObject &remote, const QString &kind
     emit objectUpdated(id);
     for (const QString &assetId : next.referencedAssets())
         ensureAsset(assetId);
+    // A link pasted on a device that cannot fetch pages (the web client) gets its preview here,
+    // once per session; a bootstrap snapshot never fans out into requests.
+    if (kind != QLatin1String("snapshot") && next.typeId == TypeId::Web && next.trashedAt.isEmpty()
+        && !m_previewRequested.contains(id)
+        && linkpreview::weblinkNeedsPreview(next.propertyString(QStringLiteral("url")),
+                                            next.propertyString(QStringLiteral("description")),
+                                            next.propertyString(QStringLiteral("thumbnail_url")),
+                                            next.coverAssetId(), next.createdAt,
+                                            QDateTime::currentDateTimeUtc())) {
+        m_previewRequested.insert(id);
+        fetchWebLinkMetadata(next.propertyString(QStringLiteral("url")), id);
+    }
     if (haveLocal && !wireConverged(merged, remote)) {
         // Converged state differs from what the server holds: re-push it
         // (spec/sync.md §pull). Any queued local op would carry the stale

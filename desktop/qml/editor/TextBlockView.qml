@@ -317,7 +317,8 @@ Item {
             if (event.matches(StandardKey.Paste)) {
                 if (typeof ws !== "undefined" && ws && ws.clipboardHasMedia) {
                     event.accepted = true
-                    view.mediaPasteRequested()
+                    tb.commitNow()
+                    view.mediaPasteRequested(tb.row)
                     return
                 }
                 if (typeof ws !== "undefined" && ws && typeof view.openUrlPasteMenu === "function") {

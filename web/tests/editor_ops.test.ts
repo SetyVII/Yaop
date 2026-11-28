@@ -23,6 +23,7 @@ import {
   listMarker,
   markdownPrefix,
   mergeBackward,
+  moveSubtree,
   removeBlock,
   renumber,
   roman,
@@ -209,6 +210,58 @@ describe('indent', () => {
     ];
     const result = indentBlock(blocks, 0, 1);
     expect(result.blocks.map((b) => levelOf(b))).toEqual([1, 2, 3]);
+  });
+});
+
+describe('drag and drop (moveSubtree)', () => {
+  const doc = () => [
+    block('paragraph', { text: 'a' }),
+    block('paragraph', { text: 'b' }),
+    block('paragraph', { text: 'b1', indent: 1 }),
+    block('paragraph', { text: 'c' }),
+  ];
+
+  it('moves a block down with its children', () => {
+    const result = moveSubtree(doc(), 1, 4, 0);
+    expect(texts(result.blocks)).toEqual(['a', 'c', 'b', 'b1']);
+    expect(result.blocks.map((b) => levelOf(b))).toEqual([0, 0, 0, 1]);
+  });
+
+  it('moves a block up', () => {
+    const result = moveSubtree(doc(), 3, 0, 0);
+    expect(texts(result.blocks)).toEqual(['c', 'a', 'b', 'b1']);
+  });
+
+  it('nests the dropped block under the one above, never deeper than one level', () => {
+    const result = moveSubtree(doc(), 3, 1, 5);
+    expect(texts(result.blocks)).toEqual(['a', 'c', 'b', 'b1']);
+    expect(levelOf(result.blocks[1] as Block)).toBe(1);
+  });
+
+  it('shifts the children by the same depth as their parent', () => {
+    const result = moveSubtree(doc(), 1, 1, 1);
+    expect(result.blocks.map((b) => levelOf(b))).toEqual([0, 1, 2, 0]);
+  });
+
+  it('ignores a drop inside its own subtree', () => {
+    const result = moveSubtree(doc(), 1, 2, 0);
+    expect(texts(result.blocks)).toEqual(['a', 'b', 'b1', 'c']);
+  });
+
+  it('keeps the first block at level 0', () => {
+    const result = moveSubtree(doc(), 3, 0, 3);
+    expect(levelOf(result.blocks[0] as Block)).toBe(0);
+  });
+
+  it('renumbers ordered lists after the move', () => {
+    const blocks = [
+      block('numbered_list', { text: 'uno' }),
+      block('numbered_list', { text: 'dos' }),
+      block('paragraph', { text: 'x' }),
+    ];
+    const result = moveSubtree(blocks, 2, 0, 0);
+    expect(texts(result.blocks)).toEqual(['x', 'uno', 'dos']);
+    expect(listMarker(result.blocks[1] as Block)).toBe(listMarker(blocks[0] as Block));
   });
 });
 

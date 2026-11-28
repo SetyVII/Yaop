@@ -5,7 +5,9 @@
 #include "model.h"
 #include "workspace.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -16,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QImage>
 #include <QDir>
 #include <QQuickItem>
@@ -1232,6 +1235,68 @@ void dndScenario(QQuickWindow *window)
 
 } // namespace
 
+// Ctrl+V of a copied image (screenshot, browser "Copy image") lands right after the caret's
+// block, not at the end of the note; in block mode right after the selected block.
+// YAOP_DRIVE_KEEP_CLIPBOARD=1 pastes what wl-copy/xclip put there. Exit code = failures.
+void pasteImageScenario(QQuickWindow *window)
+{
+    EditorModel *model = sessionOf(window);
+    if (!model) { QCoreApplication::exit(4); return; }
+    auto key = [window](int k, Qt::KeyboardModifiers m = Qt::NoModifier) {
+        QTest::keyClick(static_cast<QWindow *>(window), Qt::Key(k), m);
+    };
+    auto later = [window](int ms, std::function<void()> f) { QTimer::singleShot(ms, window, std::move(f)); };
+    auto types = [model]() {
+        QStringList out;
+        for (const QJsonValue &v : QJsonDocument::fromJson(model->debugSnapshot().toUtf8()).array())
+            out << v.toObject().value(QLatin1String("type")).toString();
+        return out.join(QLatin1Char(','));
+    };
+    auto fails = std::make_shared<int>(0);
+    auto check = [fails](bool ok, const QString &what) {
+        if (!ok) ++*fails;
+        dlog(QStringLiteral("DRIVE paste %1 %2").arg(ok ? QStringLiteral("ok") : QStringLiteral("FAIL"), what));
+    };
+    if (!qEnvironmentVariableIsSet("YAOP_DRIVE_KEEP_CLIPBOARD")) {
+        QImage img(48, 32, QImage::Format_RGB32);
+        img.fill(QColor(200, 40, 40));
+        QGuiApplication::clipboard()->setImage(img);
+    }
+    window->requestActivate();
+    const QString first = firstBlockId(window);
+    model->forceFocus(first, 0);
+    later(400, [=]() {
+        typeText(window, QStringLiteral("uno\ndos\ntres"));
+        later(400, [=]() {
+            model->forceFocus(first, 3);
+            later(300, [=]() {
+                const QMimeData *md = QGuiApplication::clipboard()->mimeData();
+                dlog(QStringLiteral("DRIVE paste clipboard formats=%1")
+                         .arg(md ? md->formats().join(QLatin1Char(',')) : QStringLiteral("(none)")));
+                key(Qt::Key_V, Qt::ControlModifier);
+                later(600, [=]() {
+                    const QString t = types();
+                    check(t == QLatin1String("paragraph,image,paragraph,paragraph"),
+                          QStringLiteral("text block, after the caret's block: %1").arg(t));
+                    model->forceFocus(first, 0);
+                    later(300, [=]() {
+                        key(Qt::Key_Escape);                         // block mode on the first block
+                        later(400, [=]() {
+                            key(Qt::Key_V, Qt::ControlModifier);
+                            later(600, [=]() {
+                                const QString t2 = types();
+                                check(t2 == QLatin1String("paragraph,image,image,paragraph,paragraph"),
+                                      QStringLiteral("block mode, after the selected block: %1").arg(t2));
+                                QCoreApplication::exit(*fails);
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
 int runDrive(QQuickWindow *window, Workspace *ws, const QString &scenario)
 {
     QTimer::singleShot(1200, window, [window, ws, scenario]() {
@@ -1275,6 +1340,8 @@ int runDrive(QQuickWindow *window, Workspace *ws, const QString &scenario)
                 navScenario(window);
             else if (scenario == QLatin1String("editor-keys"))
                 editorKeysScenario(window);
+            else if (scenario == QLatin1String("paste-image"))
+                pasteImageScenario(window);
             else
                 blackScenario(window);
         });

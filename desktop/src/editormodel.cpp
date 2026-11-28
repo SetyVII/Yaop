@@ -97,14 +97,17 @@ int EditorModel::visibleRowToBlockIndex(int row) const
 {
     if (row < 0 || row >= m_visible.size())
         return -1;
-    return m_visible[row].blockIndex;
+    const int idx = m_visible[row].blockIndex;
+    return (idx >= 0 && idx < m_blocks.size()) ? idx : -1;
 }
 
 int EditorModel::blockIdToVisibleRow(const QString &id) const
 {
-    for (int i = 0; i < m_visible.size(); ++i)
-        if (m_visible[i].block->id == id)
+    for (int i = 0; i < m_visible.size(); ++i) {
+        const int idx = m_visible[i].blockIndex;
+        if (idx >= 0 && idx < m_blocks.size() && m_blocks[idx].id == id)
             return i;
+    }
     return -1;
 }
 
@@ -139,9 +142,10 @@ QHash<int, QByteArray> EditorModel::roleNames() const
 QVariant EditorModel::data(const QModelIndex &index, int role) const
 {
     const int row = index.row();
-    if (row < 0 || row >= m_visible.size())
+    const int idx = visibleRowToBlockIndex(row);
+    if (idx < 0)
         return {};
-    const Block &b = *m_visible[row].block;
+    const Block &b = m_blocks[idx];
     switch (role) {
     case BlockIdRole:
         return b.id;
@@ -277,7 +281,6 @@ void EditorModel::rebuildVisible()
     for (const auto &e : entries) {
         VisibleRow row;
         row.blockIndex = e.index;
-        row.block = &m_blocks[e.index];
         row.firstInGroup = e.firstInGroup;
         row.lastInGroup = e.lastInGroup;
         row.hiddenChildren = e.hiddenChildren;
@@ -298,13 +301,17 @@ void EditorModel::applyIncrementalBlocks(const Blocks &nextBlocks, const QVector
     const auto nextEntries = blockops::visibleEntries(nextBlocks, m_collapsed, m_selected);
     const int oldCount = int(m_visible.size());
     const int newCount = int(nextEntries.size());
+    auto visibleId = [&](int row) -> QString {
+        const int idx = visibleRowToBlockIndex(row);
+        return idx >= 0 ? m_blocks.at(idx).id : QString();
+    };
 
     auto rolesOrAll = hintRoles;
 
     if (oldCount == newCount) {
         bool sameIds = true;
         for (int i = 0; i < oldCount; ++i) {
-            if (m_visible[i].block->id != nextBlocks[nextEntries[i].index].id) {
+            if (visibleId(i) != nextBlocks[nextEntries[i].index].id) {
                 sameIds = false;
                 break;
             }
@@ -322,14 +329,14 @@ void EditorModel::applyIncrementalBlocks(const Blocks &nextBlocks, const QVector
     if (newCount == oldCount + 1) {
         int insertAt = oldCount;
         for (int i = 0; i < oldCount; ++i) {
-            if (m_visible[i].block->id != nextBlocks[nextEntries[i].index].id) {
+            if (visibleId(i) != nextBlocks[nextEntries[i].index].id) {
                 insertAt = i;
                 break;
             }
         }
         bool tailMatches = true;
         for (int i = insertAt; i < oldCount; ++i) {
-            if (m_visible[i].block->id != nextBlocks[nextEntries[i + 1].index].id) {
+            if (visibleId(i) != nextBlocks[nextEntries[i + 1].index].id) {
                 tailMatches = false;
                 break;
             }
@@ -352,14 +359,14 @@ void EditorModel::applyIncrementalBlocks(const Blocks &nextBlocks, const QVector
     if (newCount == oldCount - 1 && oldCount > 0) {
         int removeAt = oldCount - 1;
         for (int i = 0; i < newCount; ++i) {
-            if (m_visible[i].block->id != nextBlocks[nextEntries[i].index].id) {
+            if (visibleId(i) != nextBlocks[nextEntries[i].index].id) {
                 removeAt = i;
                 break;
             }
         }
         bool tailMatches = true;
         for (int i = removeAt; i < newCount; ++i) {
-            if (m_visible[i + 1].block->id != nextBlocks[nextEntries[i].index].id) {
+            if (visibleId(i + 1) != nextBlocks[nextEntries[i].index].id) {
                 tailMatches = false;
                 break;
             }
@@ -379,8 +386,11 @@ void EditorModel::applyIncrementalBlocks(const Blocks &nextBlocks, const QVector
         }
     }
 
+    beginResetModel();
     m_blocks = nextBlocks;
-    applyCollapseAwareReset();
+    rebuildVisible();
+    endResetModel();
+    emit structureChanged();
 }
 
 void EditorModel::refreshRowsFrom(int start)
@@ -464,9 +474,7 @@ void EditorModel::showEditState(const EditState &to)
     const Blocks before = m_blocks;
     m_restoring = true;
     m_selected.clear();
-    Blocks fresh = to.blocks;
-    fresh.detach(); // rows point into m_blocks: never share its buffer with the history
-    applyIncrementalBlocks(fresh);
+    applyIncrementalBlocks(to.blocks);
     // Live documents keep their own text: reload the ones whose content changed.
     for (const Block &b : m_blocks) {
         if (!b.isTextual())
@@ -693,7 +701,7 @@ void EditorModel::documentFocused(int row, QQuickTextDocument *doc, int cursorPo
     Q_UNUSED(doc);
     Q_UNUSED(cursorPos);
     const int idx = visibleRowToBlockIndex(row);
-    if (idx >= 0 && m_focusBlockId != m_blocks[idx].id) {
+    if (idx >= 0 && m_focusBlockId != m_blocks.at(idx).id) {
         m_focusBlockId.clear();
         m_focusPosition = 0;
     }
@@ -1068,8 +1076,11 @@ void EditorModel::selectRange(int fromRow, int toRow)
     const int lo = qBound(0, qMin(fromRow, toRow), int(m_visible.size()) - 1);
     const int hi = qBound(0, qMax(fromRow, toRow), int(m_visible.size()) - 1);
     QSet<QString> next;
-    for (int r = lo; r <= hi; ++r)
-        next.insert(m_visible[r].block->id);
+    for (int r = lo; r <= hi; ++r) {
+        const int idx = visibleRowToBlockIndex(r);
+        if (idx >= 0)
+            next.insert(m_blocks.at(idx).id);
+    }
     if (next == m_selected)
         return;
     m_selected = next;
@@ -1092,8 +1103,10 @@ void EditorModel::selectAllBlocks()
     if (m_visible.isEmpty())
         return;
     QSet<QString> next;
-    for (const VisibleRow &vr : m_visible)
-        next.insert(vr.block->id);
+    for (const VisibleRow &vr : std::as_const(m_visible)) {
+        if (vr.blockIndex >= 0 && vr.blockIndex < m_blocks.size())
+            next.insert(m_blocks.at(vr.blockIndex).id);
+    }
     if (next == m_selected)
         return;
     m_selected = next;
@@ -1854,7 +1867,8 @@ void EditorModel::forceFocus(const QString &blockId, int position)
 void EditorModel::refreshAssetsFor(const QString &assetId)
 {
     for (int row = 0; row < m_visible.size(); ++row) {
-        if (m_visible[row].block->assetId == assetId) {
+        const int idx = visibleRowToBlockIndex(row);
+        if (idx >= 0 && m_blocks.at(idx).assetId == assetId) {
             const QModelIndex i = index(row);
             emit dataChanged(i, i, { AssetPathRole, PageCountRole, DurationRole });
         }

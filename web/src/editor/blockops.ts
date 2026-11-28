@@ -391,6 +391,32 @@ export function removeBlock(blocks: readonly Block[], index: number): BlocksResu
   };
 }
 
+/**
+ * Drag and drop: moves the block at `from` with its children so it lands before the block that
+ * is now at `to` (`blocks.length` = the end), at `level`. Children keep their depth relative to
+ * the moved block. The level is clamped to one deeper than the block it lands under, so a drop
+ * never creates an orphan child. Dropping inside its own subtree changes nothing.
+ */
+export function moveSubtree(blocks: readonly Block[], from: number, to: number, level: number): BlocksResult {
+  const block = blocks[from];
+  if (!block) return { blocks: [...blocks] };
+  const children = childIndices(blocks, from);
+  const end = (children[children.length - 1] ?? from) + 1;
+  const target = clamp(to, 0, blocks.length);
+  if (target > from && target < end) return { blocks: [...blocks] };
+  const moved = blocks.slice(from, end);
+  const rest = [...blocks.slice(0, from), ...blocks.slice(end)];
+  const at = target >= end ? target - moved.length : target;
+  const above = rest[at - 1];
+  const maxLevel = above ? levelOf(above) + 1 : 0;
+  const before = levelOf(block);
+  const after = INDENTLESS_TYPES.has(typeOf(block)) ? 0 : clamp(level, 0, Math.min(maxLevel, MAX_LEVEL));
+  const shifted = moved.map((item) => withLevel(item, levelOf(item) + (after - before)));
+  if (at === from && after === before) return { blocks: [...blocks] };
+  const next = [...rest.slice(0, at), ...shifted, ...rest.slice(at)];
+  return { blocks: renumber(next), focus: { id: idOf(block), start: 0 } };
+}
+
 /** Duplicates a block right below itself (children are not copied). */
 export function duplicateBlock(blocks: readonly Block[], index: number): BlocksResult {
   const block = blocks[index];

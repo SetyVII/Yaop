@@ -116,7 +116,7 @@ ListView {
 
     signal openObjectRequested(string objectId)
     signal mediaPickRequested(string kind)
-    signal mediaPasteRequested()
+    signal mediaPasteRequested(int row)   // copied image/file pasted: insert it after this row
     signal toastRequested(string message)
     signal exitTop()   // ↑ on the first line of the first block, Alt+↑: the page moves focus to its title
 
@@ -720,7 +720,10 @@ ListView {
         }
         if (ctrl && event.key === Qt.Key_V) {
             event.accepted = true
-            session.pasteFromClipboard(cur, 0, null)
+            if (typeof ws !== "undefined" && ws && ws.clipboardHasMedia)
+                mediaPasteRequested(cur)
+            else
+                session.pasteFromClipboard(cur, 0, null)
             return
         }
         if (ctrl && event.key === Qt.Key_A) {

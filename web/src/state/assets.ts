@@ -1,0 +1,74 @@
+// Encrypted media in the browser (spec/sync.md §Assets), read side only: enough to show the
+// cover of a Web link card or an image.
+//
+//   media_<asset> object (synced as asset_meta)  → mime, chunks
+//   wire_id = blind("media_<asset>")             → GET /v1/assets/<wire_id>/chunk/<n>
+//   each chunk is its own envelope, domain "assets", AAD "assets/<wire_id>/chunk/<n>"
+//
+// The plaintext only ever lives in a `blob:` URL of this tab (CSP `img-src blob:`), never in
+// IndexedDB; `forgetAssets` revokes them when the vault locks.
+
+import { openEnvelope } from '../core/crypto/envelope';
+import { wireId } from '../core/crypto/wireid';
+import { asNumber, asString } from '../core/model/wire';
+import { SyncClient } from '../core/sync/client';
+import { loadSyncSettings } from './sync';
+import type { Workspace } from './workspace';
+
+/** Covers larger than this are not fetched for a card (the desktop keeps them at ~100 KB). */
+const MAX_CARD_BYTES = 12 * 1024 * 1024;
+
+const urls = new Map<string, Promise<string | null>>();
+
+export function mediaIdOf(assetId: string): string {
+  return `media_${assetId}`;
+}
+
+/**
+ * A `blob:` URL with the decrypted bytes of `assetId`, or `null` when this device has no server,
+ * the media object has not arrived yet, or the bytes do not open. Cached per tab.
+ */
+export function assetUrl(ws: Workspace, assetId: string): Promise<string | null> {
+  if (assetId === '') return Promise.resolve(null);
+  const cached = urls.get(assetId);
+  if (cached) return cached;
+  const loading = load(ws, assetId).catch(() => null);
+  urls.set(assetId, loading);
+  // A failure is not cached forever: the media object or the server may come later.
+  void loading.then((url) => {
+    if (url === null) urls.delete(assetId);
+  });
+  return loading;
+}
+
+/** Revokes every decrypted URL (lock, logout). */
+export function forgetAssets(): void {
+  for (const pending of urls.values()) {
+    void pending.then((url) => {
+      if (url) URL.revokeObjectURL(url);
+    });
+  }
+  urls.clear();
+}
+
+async function load(ws: Workspace, assetId: string): Promise<string | null> {
+  const mediaId = mediaIdOf(assetId);
+  const media = ws.get(mediaId);
+  if (!media) return null;
+  const chunks = Math.trunc(asNumber(media.properties['chunks']) ?? 1);
+  const size = asNumber(media.properties['total_plain_size']) ?? asNumber(media.properties['size']) ?? 0;
+  if (chunks < 1 || size > MAX_CARD_BYTES) return null;
+  const settings = await loadSyncSettings(ws);
+  if (settings.url === '' || settings.token === '') return null;
+  const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
+  const wire = await wireId(ws.session.keys.ids, mediaId);
+  const parts: Uint8Array[] = [];
+  for (let index = 0; index < chunks; index += 1) {
+    const sealed = await client.chunk(wire, index);
+    const opened = openEnvelope(ws.session.keys.assets, sealed, 'assets', wire, { chunkIndex: index });
+    parts.push(opened.payload);
+  }
+  const mime = asString(media.properties['mime']) || 'application/octet-stream';
+  if (!mime.startsWith('image/')) return null;
+  return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime }));
+}

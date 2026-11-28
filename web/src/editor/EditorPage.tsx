@@ -25,18 +25,21 @@ import type { WireObject } from '../core/model/wireobject';
 import { Orb, type OrbKind } from '../components/Primitives';
 import { Icon } from '../components/Icon';
 import { formatDay, isoWeek } from '../i18n';
-import { localDate } from '../state/workspace';
+import { localDate, newId } from '../state/workspace';
 import { useApp, useWorkspace } from '../state/app';
 import {
   appendBlock,
   applyMarkdownWith,
+  childIndices,
   convertBlock,
   duplicateBlock,
   editFields,
   idOf,
   indentBlock,
+  moveSubtree,
   insertAfter,
   isTextBlock,
+  levelOf,
   mergeBackward,
   removeBlock,
   splitBlockWith,
@@ -46,11 +49,13 @@ import {
 } from './blockops';
 import { EditorContext, type BlockMenuState, type EditorApi, type InlineMenu, type PreviewState } from './context';
 import { BlockRow, type GroupPosition } from './BlockRow';
+import { startBlockDrag } from './blockDrag';
 import {
   BlockActionsMenu,
   HeaderTag,
   HoverCard,
   InlineMenus,
+  PasteUrlMenu,
   SelectionToolbar,
   TagPicker,
   type SelectionInfo,
@@ -63,7 +68,17 @@ import {
   displayTextOf,
   replaceRange,
   runsOf,
+  sliceRuns,
 } from './runs';
+import {
+  WEB_TYPE,
+  bookmarkBlock,
+  embedBlock,
+  findWebLink,
+  newWebLink,
+  placeCard,
+  type PasteUrlMode,
+} from './weblink';
 import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } from './richText';
 import './editor.css';
 
@@ -135,6 +150,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const [blockMenu, setBlockMenu] = useState<BlockMenuState | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [selection, setSelectionInfo] = useState<SelectionInfo | null>(null);
+  const [pasteMenu, setPasteMenu] = useState<PasteMenuState | null>(null);
   const [tagOpen, setTagOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -402,6 +418,45 @@ export function EditorPage({ objectId }: { objectId: string }) {
       appendBlock(type) {
         void commit((current) => appendBlock(current, type)).then(applyResult);
       },
+      pasteUrl(blockId, start, end, url) {
+        const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
+        const root = listRef.current?.querySelector<HTMLElement>(`[data-text-root="${attr(blockId)}"]`);
+        const box = rect && rect.height > 0 ? rect : root?.getBoundingClientRect();
+        // Below the caret, or above it when the menu would run off the bottom of the window.
+        const top = box ? box.top : 0;
+        const bottom = box ? box.bottom : 0;
+        const below = bottom + 6;
+        const anchor = {
+          x: Math.max(8, Math.min(box ? box.left : 0, window.innerWidth - PASTE_MENU_WIDTH - 8)),
+          y: below + PASTE_MENU_HEIGHT > window.innerHeight ? Math.max(8, top - PASTE_MENU_HEIGHT - 6) : below,
+        };
+        const runs = replaceRange(readRuns(blockId), start, end, { text: url, href: url });
+        this.saveRuns(blockId, runs, start + url.length);
+        setPasteMenu({ blockId, start, end: start + url.length, url, anchor });
+      },
+      dragBlock(blockId, event) {
+        const list = listRef.current;
+        if (!list || readOnly) return;
+        const current = liveBlocks();
+        const index = indexOf(current, blockId);
+        if (index < 0) return;
+        const ids = [blockId, ...childIndices(current, index).map((at) => idOf(current[at] as Block))];
+        startBlockDrag({
+          event,
+          list,
+          ids,
+          level: levelOf(current[index] as Block),
+          onDrop: ({ beforeId, level }) => {
+            void commit((latest) => {
+              const from = indexOf(latest, blockId);
+              if (from < 0) return null;
+              const to = beforeId === null ? latest.length : indexOf(latest, beforeId);
+              if (to < 0) return null;
+              return moveSubtree(latest, from, to, level);
+            }).then(applyResult);
+          },
+        });
+      },
 
       applyMark(blockId, start, end, mark) {
         const base = readRuns(blockId);
@@ -582,6 +637,43 @@ export function EditorPage({ objectId }: { objectId: string }) {
     void ws.create({ typeId, title }).then((created) => {
       insertAtomic(target, atomicRun('mention', created.id, created.title || t.editor.untitled));
     });
+  };
+
+  // ── Paste a URL as… ────────────────────────────────────────────────────────
+  const ensureWebLink = async (url: string) => {
+    const existing = findWebLink(ws.all(), url);
+    if (existing) return existing;
+    const id = newId(WEB_TYPE);
+    const { title, properties } = newWebLink(url, id);
+    return ws.create({ id, typeId: WEB_TYPE, title, properties });
+  };
+
+  const pickPaste = (state: PasteMenuState, mode: PasteUrlMode) => {
+    setPasteMenu(null);
+    if (mode === 'link') return;
+    const runs = api.readRuns(state.blockId);
+    // The text moved on since the paste (another edit, a remote merge): leave it alone.
+    if (displayTextOf(sliceRuns(runs, state.start, state.end)) !== state.url) return;
+    const without = replaceRange(runs, state.start, state.end, null);
+    if (mode === 'remove') {
+      api.saveRuns(state.blockId, without, state.start);
+      return;
+    }
+    void ensureWebLink(state.url)
+      .then((link) => {
+        if (mode === 'mention') {
+          const run = atomicRun('mention', link.id, link.title || state.url);
+          api.saveRuns(state.blockId, replaceRange(runs, state.start, state.end, run), state.start + displayOf(run).length);
+          return;
+        }
+        const card = mode === 'bookmark' ? bookmarkBlock(state.url, link.id) : embedBlock(link.id, mode);
+        void commit((current) => {
+          const index = current.findIndex((candidate) => idOf(candidate) === state.blockId);
+          if (index < 0) return null;
+          return placeCard(current, index, without, card);
+        }).then(applyResult);
+      })
+      .catch(() => app.toast(t.toast.error));
   };
 
   // ── Hover preview ──────────────────────────────────────────────────────────
@@ -782,6 +874,14 @@ export function EditorPage({ objectId }: { objectId: string }) {
 
         {blockMenu ? <BlockActionsMenu state={blockMenu} onClose={() => setBlockMenu(null)} /> : null}
 
+        {pasteMenu ? (
+          <PasteUrlMenu
+            anchor={pasteMenu.anchor}
+            onPick={(mode) => pickPaste(pasteMenu, mode)}
+            onClose={() => setPasteMenu(null)}
+          />
+        ) : null}
+
         {selection ? <SelectionToolbar info={selection} onClose={() => setSelectionInfo(null)} /> : null}
 
         {preview ? <HoverCard preview={preview} onClose={() => setPreview(null)} /> : null}
@@ -791,6 +891,19 @@ export function EditorPage({ objectId }: { objectId: string }) {
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+/** Size of the paste menu (six 36 px rows plus padding), to keep it inside the window. */
+const PASTE_MENU_WIDTH = 300;
+const PASTE_MENU_HEIGHT = 236;
+
+/** A URL just pasted as a link at [start, end) of a block, waiting for the menu's choice. */
+interface PasteMenuState {
+  blockId: string;
+  start: number;
+  end: number;
+  url: string;
+  anchor: { x: number; y: number };
+}
 
 function readBlocks(object: WireObject | undefined): Block[] {
   const raw = object?.properties['blocks'];

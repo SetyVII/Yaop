@@ -578,10 +578,18 @@ void LinkPreviewFetcher::fetchInstagram(const QUrl &url, PreviewCallback done)
         if (title.isEmpty())
             title = fallbackTitle;
 
+        QString description = st->botData ? st->botData->description : QString();
+        const QString caption = instagramCaption(description);
+        if (!caption.isEmpty()) {
+            // The caption is what the post says; the account name stays in the description's place.
+            title = titleFromCaption(caption);
+            description = caption;
+        }
+
         LinkPreviewData out;
         out.url = st->canonicalUrl;
         out.title = title;
-        out.description = st->botData ? st->botData->description : QString();
+        out.description = description;
         out.imageUrl = finalImg;
         out.siteName = QStringLiteral("Instagram");
         out.faviconUrl = QStringLiteral("https://www.instagram.com/favicon.ico");

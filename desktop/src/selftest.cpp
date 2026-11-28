@@ -1162,6 +1162,38 @@ static void testLinkPreviewParsing()
     CHECK(cleanFacebookTitle(QStringLiteral("Check out this post on Facebook: Meta Engineering | Facebook"))
               == QLatin1String("Meta Engineering"),
           "linkpreview: cleanFacebookTitle");
+    CHECK(cleanFacebookTitle(QStringLiteral("1.2M views · 10K reactions | Space shuttle returns after weeks in space | Highlight Reel"))
+              == QLatin1String("Space shuttle returns after weeks in space"),
+          "linkpreview: cleanFacebookTitle drops 2026 view counters and page name");
+    CHECK(cleanFacebookTitle(QStringLiteral("Meta | Engineering")) == QLatin1String("Meta | Engineering"),
+          "linkpreview: cleanFacebookTitle keeps pipes without counters");
+    CHECK(cleanInstagramTitle(QStringLiteral("NASA’s Johnson Space Center (@nasajohnson) • Instagram reel"))
+              == QStringLiteral("NASA’s Johnson Space Center (@nasajohnson)"),
+          "linkpreview: cleanInstagramTitle 2026 reel suffix");
+    CHECK(instagramCaption(QStringLiteral("51K likes, 561 comments - astro_anil on November 26, 2026: \"Chez ISS - Season 2: Thanksgiving\nfrom orbit\"."))
+              == QLatin1String("Chez ISS - Season 2: Thanksgiving\nfrom orbit"),
+          "linkpreview: instagramCaption extracts the caption");
+    CHECK(instagramCaption(QStringLiteral("1.234 Me gusta, 10 comentarios - nasa_es el 3 de noviembre de 2026: \"Hola\""))
+              == QLatin1String("Hola"),
+          "linkpreview: instagramCaption Spanish");
+    CHECK(instagramCaption(QStringLiteral("Just a profile bio")).isEmpty(),
+          "linkpreview: instagramCaption ignores other descriptions");
+    CHECK(titleFromCaption(QStringLiteral("Chez ISS\nsecond line")) == QLatin1String("Chez ISS")
+              && titleFromCaption(QString(150, QLatin1Char('a'))).size() == 101,
+          "linkpreview: titleFromCaption first line, bounded");
+    {
+        const QDateTime now = QDateTime::fromString(QStringLiteral("2026-11-28T12:00:00.000Z"), Qt::ISODateWithMs);
+        const QString url = QStringLiteral("https://www.instagram.com/reel/DgK1tazRrFU/");
+        CHECK(weblinkNeedsPreview(url, {}, {}, {}, QStringLiteral("2026-11-28T11:00:00.000Z"), now),
+              "linkpreview: a fresh remote link without preview is enriched");
+        CHECK(!weblinkNeedsPreview(url, QStringLiteral("desc"), {}, {}, QStringLiteral("2026-11-28T11:00:00.000Z"), now)
+                  && !weblinkNeedsPreview(url, {}, QStringLiteral("https://i/x.jpg"), {}, QStringLiteral("2026-11-28T11:00:00.000Z"), now)
+                  && !weblinkNeedsPreview(url, {}, {}, QStringLiteral("abc"), QStringLiteral("2026-11-28T11:00:00.000Z"), now),
+              "linkpreview: a link that already has a preview is left alone");
+        CHECK(!weblinkNeedsPreview(url, {}, {}, {}, QStringLiteral("2026-09-01T00:00:00.000Z"), now)
+                  && !weblinkNeedsPreview({}, {}, {}, {}, QStringLiteral("2026-11-28T11:00:00.000Z"), now),
+              "linkpreview: old or url-less links are not fetched");
+    }
     CHECK(titleFromUrlSlug(QUrl(QStringLiteral("https://www.reddit.com/r/technology/comments/18z7x3y/breakthrough_in_quantum_computing/")))
               == QLatin1String("Breakthrough In Quantum Computing"),
           "linkpreview: titleFromUrlSlug reddit");
@@ -1404,6 +1436,13 @@ static void testLinkPreviewPipelines()
           "pipeline: TikTok oEmbed extraction");
 }
 
+struct WorkspaceTestAccess {
+    static void applyRemote(Workspace &ws, const QJsonObject &remote, const QString &kind)
+    {
+        ws.applyRemoteObject(remote, kind);
+    }
+};
+
 static void testWorkspaceWebLinkEnrichment()
 {
     using namespace pkm::linkpreview;
@@ -1541,7 +1580,48 @@ static void testWorkspaceWebLinkEnrichment()
         CHECK(ed->title() == QLatin1String("My Saved Talk"),
               "weblink e2e: custom user title preserved on re-fetch");
 
+        // Regression: toggling topics shares ed->m_blocks with Workspace; a subsequent
+        // non-const touch detaches m_blocks, and a second toggle frees the old buffer.
+        // VisibleRow must index into m_blocks rather than caching raw pointers.
+        const QString firstBlockId = ed->data(ed->index(0), EditorModel::BlockIdRole).toString();
+        ws.toggleOption(wlId, QStringLiteral("topics"), QStringLiteral("technology"), true);
+        ed->setComponentSize(0, 0.8); // detaches m_blocks without rebuilding m_visible
+        ws.toggleOption(wlId, QStringLiteral("topics"), QStringLiteral("design"), true);
+        ed->documentUnfocusedBlock(firstBlockId, nullptr, 0);
+        ed->selectAllBlocks();
+        CHECK(ed->data(ed->index(0), EditorModel::BlockIdRole).toString() == firstBlockId
+                  && ed->selectedCount() == ed->rowCount(),
+              "weblink e2e: topic toggles + m_blocks detach keep visible rows valid");
+
         ws.closeObject(wlId);
+
+        // A link pasted in the web client arrives through sync with only url + host title (the
+        // browser cannot fetch pages): the desktop fetches its preview once it lands.
+        auto remoteWebLink = [](const QString &id, const QString &url) {
+            const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+            return QJsonObject{
+                { "id", id }, { "type_id", "web" }, { "title", "youtube.com" }, { "schema_version", 1 },
+                { "created_at", now }, { "updated_at", now }, { "hlc", "0000000000001:0000:webclient" },
+                { "properties", QJsonObject{ { "url", url }, { "site_name", "youtube.com" }, { "reviewed", false } } },
+            };
+        };
+        const QString webUrl = QStringLiteral("https://www.youtube.com/watch?v=ZINu6a3kVnA");
+        WorkspaceTestAccess::applyRemote(ws, remoteWebLink(QStringLiteral("web_from_browser"), webUrl),
+                                         QStringLiteral("obj"));
+        for (int i = 0; i < 6; ++i)
+            QCoreApplication::processEvents();
+        CHECK(ws.fieldText(QStringLiteral("web_from_browser"), QStringLiteral("description"))
+                      == QLatin1String("Video by Turing Post TV")
+                  && ws.objectSummary(QStringLiteral("web_from_browser")).value(QStringLiteral("title")).toString()
+                         == QLatin1String("Insights: AI Coding Agents Got Faster"),
+              "weblink sync: a remote link without preview is enriched by the desktop");
+
+        WorkspaceTestAccess::applyRemote(ws, remoteWebLink(QStringLiteral("web_from_snapshot"), webUrl),
+                                         QStringLiteral("snapshot"));
+        for (int i = 0; i < 6; ++i)
+            QCoreApplication::processEvents();
+        CHECK(ws.fieldText(QStringLiteral("web_from_snapshot"), QStringLiteral("description")).isEmpty(),
+              "weblink sync: a bootstrap snapshot never fans out into preview requests");
     }
 
     restoreEnv();

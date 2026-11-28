@@ -75,6 +75,10 @@ export interface EditorApi {
   remove(blockId: string): void;
   duplicate(blockId: string): void;
   insertAfter(blockId: string, type?: string): void;
+  /** A single URL pasted over [start, end): it lands as a link and the paste menu opens. */
+  pasteUrl(blockId: string, start: number, end: number, url: string): void;
+  /** A press on the grip: becomes a drag of the block and its children once the pointer moves. */
+  dragBlock(blockId: string, event: PointerEvent): void;
   appendBlock(type?: string): void;
 
   // ── Selection and caret ─────────────────────────────────────────────────────

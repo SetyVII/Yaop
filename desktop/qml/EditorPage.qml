@@ -164,13 +164,15 @@ Item {
         blocks.focusStart()
     }
 
-    // Inserts imported media ({assetId, name, kind}) as blocks at the end of the object.
-    function insertMediaItems(items) {
+    // Inserts imported media ({assetId, name, kind}) as blocks after `afterRow` (a paste: where
+    // the caret is), or at the end of the object when it is not given (a drop, the file picker).
+    function insertMediaItems(items, afterRow) {
         if (!session)
             return
+        const first = afterRow === undefined || afterRow < 0 ? session.blockCount - 1 : afterRow
         for (let i = 0; i < items.length; ++i) {
             const it = items[i]
-            const row = session.blockCount - 1
+            const row = first + i
             if (it.kind === "pdf")
                 session.insertPdfBlockAfter(row, it.assetId, it.name)
             else if (it.kind === "audio")
@@ -1666,7 +1668,7 @@ Item {
                                     focusMode: editPage.focusActive
                                     anchors.fill: parent
                                     onOpenObjectRequested: objectId => editPage.appWindow.openObject(objectId)
-                                    onMediaPasteRequested: editPage.insertMediaItems(ws.importClipboardMedia())
+                                    onMediaPasteRequested: row => editPage.insertMediaItems(ws.importClipboardMedia(), row)
                                     onToastRequested: message => { if (editPage.appWindow) editPage.appWindow.showToast(message) }
                                     // a daily note has no title field (its header is the date): stay in the text
                                     onExitTop: {

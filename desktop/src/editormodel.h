@@ -262,7 +262,6 @@ protected:
 private:
     struct VisibleRow {
         int blockIndex = 0;
-        const Block *block = nullptr;
         int firstInGroup = 0;
         int lastInGroup = 0;
         int hiddenChildren = 0;

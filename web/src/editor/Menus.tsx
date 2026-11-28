@@ -19,6 +19,7 @@ import { typeOf } from './blockops';
 import { useEditor, type BlockMenuState, type InlineMenu, type PreviewState } from './context';
 import { inkOf, washOf } from './richText';
 import { paletteOf } from './runs';
+import { PASTE_URL_MODES, type PasteUrlMode } from './weblink';
 
 /** Anchor of a popover under an element. */
 export function anchorOf(el: Element): { x: number; y: number } {
@@ -881,5 +882,78 @@ export function HeaderTag({ name, color, onRemove, onClick }: { name: string; co
         <Icon name="close" size={11} stroke={2.25} />
       </button>
     </span>
+  );
+}
+
+// ── Paste a URL as… ─────────────────────────────────────────────────────────
+
+const PASTE_ICONS: Record<PasteUrlMode, IconName> = {
+  link: 'inlineText',
+  mention: 'web',
+  compact: 'web',
+  bookmark: 'web',
+  full: 'web',
+  remove: 'trash',
+};
+
+/**
+ * The menu under a pasted URL. The URL is already in the text as a link, so dismissing the menu
+ * (Escape, a click elsewhere, typing on) keeps it that way; ↑ ↓ Enter pick without the mouse.
+ */
+export function PasteUrlMenu({
+  anchor,
+  onPick,
+  onClose,
+}: {
+  anchor: { x: number; y: number };
+  onPick: (mode: PasteUrlMode) => void;
+  onClose: () => void;
+}) {
+  const api = useEditor();
+  const t = api.t.editor.pasteUrl;
+  const [active, setActive] = useState(0);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActive((current) => (current + step + PASTE_URL_MODES.length) % PASTE_URL_MODES.length);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        onPick(PASTE_URL_MODES[activeRef.current] ?? 'link');
+      } else if (event.key !== 'Escape' && !event.metaKey && !event.ctrlKey && event.key.length === 1) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [onPick, onClose]);
+
+  return (
+    <div className="menu-host">
+      <Popover anchor={anchor} onClose={onClose} width={300}>
+        <div className="paste-url-menu">
+          {PASTE_URL_MODES.map((mode, index) => (
+            <button
+              key={mode}
+              type="button"
+              className="menu-item"
+              aria-selected={index === active}
+              onMouseEnter={() => setActive(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onPick(mode)}
+            >
+              <Icon name={PASTE_ICONS[mode]} size={15} />
+              <span className="menu-title">{t[mode]}</span>
+            </button>
+          ))}
+        </div>
+      </Popover>
+    </div>
   );
 }

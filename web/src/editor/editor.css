@@ -182,6 +182,7 @@
 /* ── Block list ─────────────────────────────────────────────────────────── */
 
 .block-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -239,6 +240,47 @@
 }
 .block-handle-menu {
   cursor: grab;
+  touch-action: none;
+}
+
+/* Dragging a block (blockDrag.ts): dimmed originals, a lifted copy and the drop line. */
+.block.is-drag-source {
+  opacity: 0.35;
+}
+body.is-dragging-block,
+body.is-dragging-block * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.block-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0.6;
+  background: var(--bg-canvas);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.12));
+  will-change: transform;
+}
+.block-drag-ghost .block-gutter,
+body.is-dragging-block .block-gutter {
+  visibility: hidden;
+}
+.block-drop-line {
+  position: absolute;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--pal-blue-ink);
+  pointer-events: none;
+  z-index: 5;
+  transition: top 80ms cubic-bezier(0.2, 0.8, 0.2, 1), left 80ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .block-drop-line {
+    transition: none;
+  }
 }
 .block-handle .icon {
   transition: transform var(--dur-fast) var(--ease);
@@ -734,6 +776,160 @@ button.embed-card:hover {
   padding: 4px 8px;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
+}
+
+/* Web link card (WebCard.tsx): compact row, wide (cover left) and full (cover on top). */
+.web-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.web-card:hover {
+  border-color: var(--border-strong);
+}
+.web-card-body {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.web-card[data-size='full'] .web-card-body {
+  flex-direction: column;
+}
+.web-card-thumb {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.web-card[data-size='wide'] .web-card-thumb {
+  width: min(38%, 240px);
+  aspect-ratio: 16 / 10;
+}
+.web-card[data-size='compact'] .web-card-thumb {
+  width: 44px;
+  height: 44px;
+  margin: var(--sp-2) 0 var(--sp-2) var(--sp-2);
+  border-radius: var(--r-xs);
+  background: transparent;
+}
+.web-card-hero {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.web-card-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.web-card[data-size='compact'] .web-card-cover {
+  border-radius: var(--r-xs);
+}
+.web-card-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: var(--sp-3) var(--sp-4);
+  padding-right: 44px;
+}
+.web-card[data-size='compact'] .web-card-text {
+  gap: 0;
+  padding: var(--sp-2) 44px var(--sp-2) var(--sp-3);
+}
+.web-card-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  color: var(--ink-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.web-card[data-size='compact'] .web-card-title {
+  -webkit-line-clamp: 1;
+  font-size: var(--fs-sm);
+}
+.web-card[data-size='full'] .web-card-title {
+  font-size: var(--fs-lg);
+}
+.web-card-desc {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.web-card[data-size='full'] .web-card-desc {
+  -webkit-line-clamp: 3;
+}
+.web-card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) 44px var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+}
+.web-card-address {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+}
+.web-card-host {
+  color: var(--ink-body);
+  font-size: var(--fs-sm);
+}
+.web-card[data-size='compact'] .web-card-host {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+}
+.web-card-path {
+  color: var(--ink-muted);
+}
+.web-card-out {
+  position: absolute;
+  right: var(--sp-2);
+  bottom: var(--sp-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  color: var(--ink-muted);
+}
+.web-card[data-size='compact'] .web-card-out {
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.web-card-out:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
 }
 
 .bookmark-card {

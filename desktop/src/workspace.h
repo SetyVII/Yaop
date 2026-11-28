@@ -24,6 +24,7 @@
 #include <QTimer>
 
 namespace pkm {
+namespace selftest { struct WorkspaceTestAccess; }
 
 namespace linkpreview {
 class LinkPreviewFetcher;
@@ -402,6 +403,7 @@ private:
     QHash<QString, EditorModel *> m_editors;
     QSet<QString> m_downloading;
     QSet<QString> m_uploading;
+    QSet<QString> m_previewRequested; // remote Web links already sent to the fetcher this session
 
     // ---- vault crypto context (spec/crypto.md) ----
     vault::VaultKeys m_vault;
@@ -438,6 +440,7 @@ private:
     QTimer m_pushDebounce;
     QTimer m_pullDebounce;
     friend class EditorModel;
+    friend struct selftest::WorkspaceTestAccess; // selftest.cpp: drives the private sync apply path
 };
 
 } // namespace pkm

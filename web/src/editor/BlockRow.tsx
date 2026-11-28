@@ -13,6 +13,8 @@ import { CALLOUT_TYPES, DEFAULT_EMOJI, levelOf, listMarker, typeOf } from './blo
 import { useEditor } from './context';
 import { BlockText } from './richText';
 import { anchorOf, ObjectPicker } from './Menus';
+import { WebCard, type WebCardSize } from './WebCard';
+import { WEB_TYPE } from './weblink';
 import { Icon } from '../components/Icon';
 import { Orb, Waveform } from '../components/Primitives';
 
@@ -86,6 +88,7 @@ function BlockRowBase({ block, group, first }: BlockRowProps) {
           className="block-handle block-handle-menu"
           aria-label={t.editor.blockMenu}
           title={t.editor.blockMenu}
+          onPointerDown={(event) => api.dragBlock(id, event.nativeEvent)}
           onClick={(event) => {
             api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) });
           }}
@@ -423,6 +426,10 @@ function EmbedBlock({ block }: { block: Block }) {
   const target = objectId === '' ? null : api.objectOf(objectId);
   const [picking, setPicking] = useState(false);
 
+  if (objectId !== '' && target && target.typeId === WEB_TYPE) {
+    return <WebCard block={null} objectId={objectId} size={webCardSize(asString(block['view_mode']))} />;
+  }
+
   if (objectId !== '' && target) {
     return (
       <button
@@ -569,6 +576,7 @@ function BookmarkBlock({ block }: { block: Block }) {
   const id = asString(block.id);
   const url = asString(block['url']);
   const domain = asString(block['domain']);
+  if (url !== '') return <WebCard block={block} objectId={asString(block['object_id'])} size="wide" />;
   return (
     <div className="block-card bookmark-card">
       <div className="card-main">
@@ -610,6 +618,13 @@ const ORB_BY_TYPE: Record<string, Parameters<typeof Orb>[0]['kind']> = {
   pdf: 'pdf',
   tag: 'tag',
 };
+
+/** Desktop embed modes (`EmbedBlockView.qml`): inline/compact are small, full is the hero card. */
+function webCardSize(viewMode: string): WebCardSize {
+  if (viewMode === 'compact' || viewMode === 'inline') return 'compact';
+  if (viewMode === 'full') return 'full';
+  return 'wide';
+}
 
 function orbOfType(typeId: string) {
   return ORB_BY_TYPE[typeId] ?? 'note';

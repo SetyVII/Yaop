@@ -11,6 +11,7 @@
 // - `Workspace` (workspace_weblinks.cpp) only wires results into objects, editors, and covers.
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QHash>
 #include <QList>
 #include <QMap>
@@ -109,6 +110,11 @@ bool isBlockedTitle(const QString &title);
 QString cleanRedditTitle(const QString &raw);
 QString cleanInstagramTitle(const QString &raw);
 QString cleanFacebookTitle(const QString &raw);
+// The caption inside an Instagram og:description ("N likes, M comments - user on DATE: \"…\""),
+// or empty when the description is not in that shape.
+QString instagramCaption(const QString &description);
+// First line of a caption, cut at a word boundary with an ellipsis past maxChars.
+QString titleFromCaption(const QString &caption, int maxChars = 100);
 QString titleFromUrlSlug(const QUrl &url);
 
 // ---- Pure HTML & platform payload parsers ----
@@ -145,6 +151,12 @@ QStringList inferWebTopics(const QUrl &url,
 bool shouldReplacePlaceholderTitle(const QString &currentTitle,
                                    const QUrl &originalUrl,
                                    const QUrl &finalUrl);
+// A Web link that arrived from another device (the web client cannot fetch pages, product §15)
+// is enriched here when it has no preview yet and is recent enough: an old vault replayed on a
+// new desktop must not fire a request per link it ever saved.
+bool weblinkNeedsPreview(const QString &url, const QString &description, const QString &thumbnailUrl,
+                         const QString &coverAssetId, const QString &createdAtIso, const QDateTime &now,
+                         int maxAgeDays = 30);
 bool shouldReplacePlaceholderSiteName(const QString &currentSiteName,
                                       const QUrl &originalUrl,
                                       const QUrl &finalUrl);

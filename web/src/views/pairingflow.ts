@@ -191,13 +191,6 @@ export async function joinPairing(qrText: string): Promise<PairingJoin> {
   };
 }
 
-/** The human check: B only continues when the digits it shows are the ones A displays. */
-export function checkCode(join: PairingJoin, typed: string): void {
-  const digits = typed.replace(/\D/g, "");
-  if (digits.length !== 6) throw new PairingFlowError("code", "expected 6 digits");
-  if (digits !== join.code) throw new PairingFlowError("code", "the digits do not match");
-}
-
 /** Step 6: wait for the wrapped VK and open it (AAD "pairing/<pairing_id>"). */
 export async function waitForVaultKey(
   join: PairingJoin,
