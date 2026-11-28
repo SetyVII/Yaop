@@ -229,6 +229,7 @@ export async function uploadBinaryAsset(
   ws: Workspace,
   file: File,
   typeId: 'audio' | 'pdf',
+  options: { title?: string; properties?: JsonObject } = {},
 ): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length === 0) throw new Error('file empty');
@@ -256,8 +257,9 @@ export async function uploadBinaryAsset(
   await ws.create({
     id: mediaId,
     typeId,
-    title: file.name || assetId,
+    title: options.title || file.name || assetId,
     properties: {
+      ...(options.properties ?? {}),
       asset_id: assetId,
       mime,
       file_name: file.name || `${assetId}.${typeId === 'pdf' ? 'pdf' : 'mp3'}`,
@@ -266,6 +268,8 @@ export async function uploadBinaryAsset(
     },
   });
 
+  // This tab can play or open it right away, with or without a server.
+  urls.set(assetId, Promise.resolve(URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))));
   return assetId;
 }
 
@@ -295,6 +299,6 @@ async function load(ws: Workspace, assetId: string): Promise<string | null> {
   }
   const rawMime = asString(media.properties['mime']);
   const mime = rawMime !== '' ? rawMime : media.type_id === 'image' ? 'image/webp' : 'application/octet-stream';
-  if (!mime.startsWith('image/')) return null;
+  if (!mime.startsWith('image/') && !mime.startsWith('audio/')) return null;
   return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime }));
 }

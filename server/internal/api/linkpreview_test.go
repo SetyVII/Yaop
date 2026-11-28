@@ -174,3 +174,26 @@ func TestLinkPreviewPlatforms(t *testing.T) {
 		t.Fatalf("unexpected generic preview: %+v", gen)
 	}
 }
+
+func TestLinkPreviewMarksGuessesAsFallback(t *testing.T) {
+	srv, token := newTestLinkPreviewServer(t, func(ctx context.Context, target string, headers map[string]string, maxBytes int64, followRedirects bool) lpHTTPResult {
+		if strings.HasSuffix(target, ".jpg") {
+			t.Fatalf("a fallback must not download a cover: %s", target)
+		}
+		return lpHTTPResult{OK: false, StatusCode: 429}
+	})
+	for _, raw := range []string{"https://www.youtube.com/live/e3giVLN3Yb4", "https://example.com/post"} {
+		body, _ := json.Marshal(linkPreviewRequest{URL: raw, IncludeImage: true})
+		req := httptest.NewRequest(http.MethodPost, "/v1/link-preview", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		var out linkPreviewResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if !out.Fallback || out.ImageBase64 != "" {
+			t.Fatalf("%s: expected a fallback without image, got %+v", raw, out)
+		}
+	}
+}

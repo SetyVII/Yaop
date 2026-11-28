@@ -12,6 +12,7 @@ import type { Run } from '../src/core/model/spans';
 import {
   MAX_LEVEL,
   alphabetic,
+  appendAudioBlock,
   applyMarkdown,
   childIndices,
   duplicateBlock,
@@ -529,3 +530,18 @@ describe('marks and deletion', () => {
 function textOfBlock(block: Block | undefined): string {
   return block ? displayTextOf(Array.isArray(block['runs']) ? (block['runs'] as Run[]) : []) : '';
 }
+
+describe('appendAudioBlock', () => {
+  it('adds the recording at the end, keeping an empty last line below it', () => {
+    const blocks = [block('paragraph', { text: 'a' }), block('paragraph')];
+    const result = appendAudioBlock(blocks, 'abc', 12.4);
+    expect(result.blocks.map((b) => String(b['type']))).toEqual(['paragraph', 'audio', 'paragraph']);
+    expect(result.blocks[1]!['asset_id']).toBe('abc');
+    expect(result.blocks[1]!['duration_seconds']).toBe(12);
+  });
+
+  it('appends after a last block with text', () => {
+    const result = appendAudioBlock([block('paragraph', { text: 'a' })], 'abc', 3);
+    expect(result.blocks.map((b) => String(b['type']))).toEqual(['paragraph', 'audio']);
+  });
+});

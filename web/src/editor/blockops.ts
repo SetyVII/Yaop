@@ -478,6 +478,18 @@ export function appendBlock(blocks: readonly Block[], type = 'paragraph'): Block
   return { blocks: [...blocks, created], focus: { id: idOf(created), start: 0 } };
 }
 
+/**
+ * A voice note at the end of the page (desktop: `insertAudioBlockAfter(last)`). A trailing empty
+ * paragraph stays last, so there is still a line to write on below the recording.
+ */
+export function appendAudioBlock(blocks: readonly Block[], assetId: string, seconds: number): BlocksResult {
+  const audio = { ...makeBlock('audio'), asset_id: assetId, duration_seconds: Math.max(0, Math.round(seconds)) } as Block;
+  const last = blocks[blocks.length - 1];
+  const emptyTail = last !== undefined && typeOf(last) === 'paragraph' && textOf(last).trim() === '';
+  const next = emptyTail ? [...blocks.slice(0, -1), audio, last] : [...blocks, audio];
+  return { blocks: renumber(next) };
+}
+
 // ---------------------------------------------------------------------------
 // Markdown prefixes
 // ---------------------------------------------------------------------------

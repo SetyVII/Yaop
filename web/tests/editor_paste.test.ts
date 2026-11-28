@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Block } from '../src/core/model/doc';
 import {
   normalizeWebUrl,
+  pastedImages,
   parseInlineMarkdown,
   parsePastedMarkdown,
   placeImageBlocks,
@@ -137,5 +138,31 @@ describe('isSpecialCreateType', () => {
     expect(isSpecialCreateType('note')).toBe(false);
     expect(isSpecialCreateType('task')).toBe(false);
     expect(isSpecialCreateType('book')).toBe(false);
+  });
+});
+
+describe('pastedImages', () => {
+  const png = new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' });
+  function clipboard(data: Record<string, string>): DataTransfer {
+    return {
+      types: [...Object.keys(data), 'Files'],
+      getData: (type: string) => data[type] ?? '',
+      items: [{ kind: 'file', type: 'image/png', getAsFile: () => png }],
+      files: [png],
+    } as unknown as DataTransfer;
+  }
+
+  it('takes a lone image', () => {
+    expect(pastedImages(clipboard({}))).toEqual([png]);
+  });
+
+  it('takes the image of a browser "Copy image", which also carries its URL as text', () => {
+    const data = clipboard({ 'text/plain': 'https://example.com/a.png', 'text/html': '<img src="https://example.com/a.png">' });
+    expect(pastedImages(data)).toEqual([png]);
+  });
+
+  it('leaves the image of an office suite copy, which means the text', () => {
+    const data = clipboard({ 'text/plain': 'Hola mundo', 'text/rtf': '{\\rtf1 Hola mundo}' });
+    expect(pastedImages(data)).toEqual([]);
   });
 });

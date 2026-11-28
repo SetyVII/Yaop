@@ -47,8 +47,11 @@ type linkPreviewResponse struct {
 	Category    string   `json:"category"`
 	Topics      []string `json:"topics"`
 	HasVideo    bool     `json:"has_video"`
-	ImageBase64 string   `json:"image_base64,omitempty"`
-	ImageMIME   string   `json:"image_mime,omitempty"`
+	// Fallback is true when nothing could be read from the page and the fields are guesses
+	// (the bare host, "YouTube Video"…). Clients must not overwrite an object with them.
+	Fallback    bool   `json:"fallback"`
+	ImageBase64 string `json:"image_base64,omitempty"`
+	ImageMIME   string `json:"image_mime,omitempty"`
 }
 
 type lpHTTPResult struct {
@@ -101,13 +104,14 @@ func (s *Server) handleLinkPreview(w http.ResponseWriter, r *http.Request) {
 			SiteName: lpBareHost(parsed),
 			Category: inferWebCategory(parsed, "", "generic"),
 			Topics:   []string{},
+			Fallback: true,
 		}
 	}
 	if res.Topics == nil {
 		res.Topics = []string{}
 	}
 
-	if req.IncludeImage && res.ImageURL != "" {
+	if req.IncludeImage && res.ImageURL != "" && !res.Fallback {
 		imgBytes, imgMIME := downloadPreviewImage(ctx, res.ImageURL, fetcher)
 		if len(imgBytes) > 0 && imgMIME != "" {
 			res.ImageBase64 = base64.StdEncoding.EncodeToString(imgBytes)
@@ -721,6 +725,7 @@ func fetchYouTubePreview(ctx context.Context, u *url.URL, videoID string, fetch 
 		Category:   "video",
 		Topics:     []string{},
 		HasVideo:   true,
+		Fallback:   true,
 	}
 }
 

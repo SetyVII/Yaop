@@ -85,6 +85,8 @@ export interface EditorApi {
   pasteUrl(blockId: string, start: number, end: number, url: string): void;
   /** Image file(s) pasted or dropped into the editor: creates Image object(s) and image block(s). */
   pasteImages(blockId: string | null, files: File[]): void;
+  /** A voice note just recorded: an audio block at the end of the page. */
+  addAudio(assetId: string, seconds: number): void;
   /** Multi-line or Markdown blocks pasted over [start, end) of `blockId`. */
   pasteBlocks(blockId: string, start: number, end: number, blocks: Block[]): void;
   /** A press on the grip: becomes a drag of the block and its children once the pointer moves. */

@@ -47,12 +47,15 @@ export function normalizeWebUrl(raw: string): string | null {
 
 /** Extracts image `File`s from a clipboard or drag-and-drop `DataTransfer`, deduplicated. */
 /**
- * Images of a paste, unless it also carries text: Office suites put a PNG rendering next to the
- * copied text, and that paste means the text.
+ * Images of a paste. The one exception is an office suite (Word, LibreOffice, Excel): it puts a
+ * PNG rendering next to the copied text, and that paste means the text. Those suites always add
+ * RTF; a browser's "Copy image" adds the image URL as text/plain and HTML but never RTF.
  */
 export function pastedImages(data: DataTransfer | null | undefined): File[] {
   if (!data) return [];
-  if (data.getData('text/plain').trim() !== '') return [];
+  const types = Array.from(data.types ?? []);
+  const fromOffice = types.includes('text/rtf') || types.includes('application/rtf');
+  if (fromOffice && data.getData('text/plain').trim() !== '') return [];
   return extractClipboardImages(data);
 }
 

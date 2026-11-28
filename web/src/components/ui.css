@@ -619,3 +619,11 @@ button.pill {
   gap: var(--sp-2);
   margin-top: var(--sp-1);
 }
+.create-record {
+  justify-content: center;
+}
+.create-record .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

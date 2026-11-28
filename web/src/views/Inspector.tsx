@@ -6,7 +6,8 @@
 import { useMemo, useState } from 'react';
 import { useApp, useWorkspace, type Tab } from '../state/app';
 import { Orb, Segmented, type OrbKind } from '../components/Primitives';
-import { formatDay } from '../i18n';
+import { formatDay, type Shape } from '../i18n';
+import type { es } from '../i18n/es';
 import { Icon, TypeChip } from '../components/Icon';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type TypeDef } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
@@ -14,7 +15,7 @@ import type { WireObject } from '../core/model/wireobject';
 import { DayPanel } from './DayPanel';
 import { noteDay } from './journalday';
 import { dailyId, localDate } from '../state/workspace';
-import { enrichWebLink } from '../state/linkpreview';
+import { enrichWebLink, type EnrichOutcome } from '../state/linkpreview';
 import './views.css';
 
 const ORB_KIND: Record<string, OrbKind> = {
@@ -102,7 +103,14 @@ function ObjectInspector({ objectId }: { objectId: string }) {
     .filter((key) => !keys.has(key) && !SPECIAL_KEYS.has(key) && !key.startsWith('d:'))
     .sort();
 
-  const [refreshingPreview, setRefreshingPreview] = useState(false);
+  // The last OG request of this object: shown under the button so a failure is never silent.
+  const [og, setOg] = useState<{ objectId: string; outcome: EnrichOutcome | 'loading' } | null>(null);
+  const ogState = og && og.objectId === objectId ? og.outcome : null;
+  const refreshingPreview = ogState === 'loading';
+  const refreshPreview = (url: string) => {
+    setOg({ objectId, outcome: 'loading' });
+    void enrichWebLink(ws, objectId, url, { force: true }).then((outcome) => setOg({ objectId, outcome }));
+  };
 
   const write = (key: string, value: Json | undefined) => {
     void ws
@@ -119,10 +127,7 @@ function ObjectInspector({ objectId }: { objectId: string }) {
           typeof value === 'string' &&
           /^https?:\/\//i.test(value.trim())
         ) {
-          setRefreshingPreview(true);
-          void enrichWebLink(ws, objectId, value.trim(), { force: true }).finally(() =>
-            setRefreshingPreview(false),
-          );
+          refreshPreview(value.trim());
         }
       });
   };
@@ -212,16 +217,20 @@ function ObjectInspector({ objectId }: { objectId: string }) {
                     type="button"
                     className="btn ghost"
                     disabled={refreshingPreview}
-                    onClick={() => {
-                      setRefreshingPreview(true);
-                      void enrichWebLink(ws, objectId, webUrl, { force: true }).finally(() =>
-                        setRefreshingPreview(false),
-                      );
-                    }}
+                    onClick={() => refreshPreview(webUrl)}
                   >
-                    <Icon name="sync" size={13} />
+                    <Icon name="sync" size={13} className={refreshingPreview ? 'spin' : undefined} />
                     <span>{refreshingPreview ? t.editor.refreshingPreview : t.editor.refreshPreview}</span>
                   </button>
+                  {ogState && ogState !== 'loading' ? (
+                    <span
+                      className="insp-og-status"
+                      role="status"
+                      data-tone={ogState.status === 'updated' || ogState.status === 'unchanged' ? 'ok' : 'warn'}
+                    >
+                      {ogMessage(t, ogState)}
+                    </span>
+                  ) : null}
                 </span>
               </div>
             ) : null}
@@ -1032,4 +1041,31 @@ function DocumentOutline({ object }: { object: WireObject }) {
       </nav>
     </section>
   );
+}
+
+/** One line saying what the OG request did; on any failure it also says nothing was changed. */
+function ogMessage(t: Shape<typeof es>, outcome: EnrichOutcome): string {
+  const og = t.editor.og;
+  switch (outcome.status) {
+    case 'updated': {
+      const parts = [
+        outcome.title ? og.partTitle : '',
+        outcome.description ? og.partDescription : '',
+        outcome.cover ? og.partCover : '',
+      ].filter((part) => part !== '');
+      return parts.length > 0 ? og.updated(parts.join(', ')) : og.updatedMeta;
+    }
+    case 'unchanged':
+      return og.unchanged;
+    case 'fallback':
+      return og.fallback;
+    case 'no_server':
+      return og.noServer;
+    case 'http_error':
+      return og.httpError(outcome.code);
+    case 'network_error':
+      return og.networkError;
+    case 'skipped':
+      return og.skipped;
+  }
 }

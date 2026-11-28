@@ -18,7 +18,8 @@ import { WEB_TYPE } from './weblink';
 import { Icon } from '../components/Icon';
 import { AssetImage } from '../components/AssetImage';
 import { Orb, Waveform } from '../components/Primitives';
-import { uploadImageAsset, uploadImageFromUrl } from '../state/assets';
+import { assetUrl, mediaIdOf, uploadBinaryAsset, uploadImageAsset, uploadImageFromUrl } from '../state/assets';
+import { recordingClock, useVoiceNote } from './VoiceNote';
 import { extractClipboardImages, normalizeWebUrl } from './paste';
 import { useWorkspace } from '../state/app';
 
@@ -636,31 +637,134 @@ function ImageBlock({ block }: { block: Block }) {
 
 function AudioBlock({ block }: { block: Block }) {
   const api = useEditor();
+  const ws = useWorkspace();
   const { t } = api;
   const id = asString(block.id);
-  const seconds = asNumber(block['duration_seconds']) ?? 0;
+  const assetId = asString(block['asset_id']);
+  const stored = asNumber(block['duration_seconds']) ?? 0;
+  const media = assetId === '' ? undefined : ws.get(mediaIdOf(assetId));
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [length, setLength] = useState(stored);
+  const voice = useVoiceNote((newAsset, seconds) => {
+    api.editFields(id, { asset_id: newAsset, duration_seconds: seconds });
+    api.flush(id);
+  });
+
+  useEffect(() => setLength(stored), [stored]);
+
   const clock = (value: number) =>
     `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
+
+  const toggle = async () => {
+    const element = audioRef.current;
+    if (playing && element) {
+      element.pause();
+      return;
+    }
+    let source = url;
+    if (!source) {
+      setLoading(true);
+      source = await assetUrl(ws, assetId);
+      setLoading(false);
+      if (!source) {
+        api.notify(t.editor.voice.unavailable);
+        return;
+      }
+      setUrl(source);
+    }
+    const player = audioRef.current ?? new Audio();
+    if (!audioRef.current) {
+      audioRef.current = player;
+      player.ontimeupdate = () => setPosition(player.currentTime);
+      player.onloadedmetadata = () => {
+        if (Number.isFinite(player.duration) && player.duration > 0) setLength(player.duration);
+      };
+      player.onplay = () => setPlaying(true);
+      player.onpause = () => setPlaying(false);
+      player.onended = () => {
+        setPlaying(false);
+        setPosition(0);
+      };
+    }
+    if (player.src !== source) player.src = source;
+    void player.play().catch(() => api.notify(t.editor.voice.unavailable));
+  };
+
+  useEffect(() => () => audioRef.current?.pause(), []);
+
+  if (assetId === '') {
+    const rec = voice.recorder;
+    return (
+      <div className="block-card audio-card audio-empty">
+        <button
+          type="button"
+          className="button"
+          data-variant={rec.recording ? 'danger' : 'primary'}
+          disabled={api.readOnly || voice.saving}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => (rec.recording ? void voice.finish() : void rec.start())}
+        >
+          <Icon name={rec.recording ? 'stop' : 'mic'} size={14} />
+          {rec.recording ? `${t.editor.voice.stop} · ${recordingClock(rec.seconds)}` : voice.saving ? t.editor.voice.saving : t.editor.voice.recordHere}
+        </button>
+        {rec.recording ? (
+          <button type="button" className="button" data-variant="ghost" onClick={() => rec.cancel()}>
+            {t.editor.voice.discard}
+          </button>
+        ) : (
+          <label className="button" data-variant="ghost" aria-disabled={api.readOnly || voice.saving}>
+            <Icon name="upload" size={14} />
+            {t.editor.voice.uploadFile}
+            <input
+              type="file"
+              accept="audio/*"
+              className="sr-only"
+              disabled={api.readOnly || voice.saving}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void uploadBinaryAsset(ws, file, 'audio')
+                  .then((newAsset) => {
+                    api.editFields(id, { asset_id: newAsset });
+                    api.flush(id);
+                  })
+                  .catch(() => api.notify(t.editor.voice.failed));
+              }}
+            />
+          </label>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="block-card audio-card">
       <button
         type="button"
         className="play-button"
-        aria-label={t.editor.play}
-        title={t.editor.mediaNotLocal}
+        aria-label={playing ? t.editor.pause : t.editor.play}
+        title={playing ? t.editor.pause : t.editor.play}
+        disabled={loading}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => api.notify(t.editor.mediaNotLocal)}
+        onClick={() => void toggle()}
       >
-        <Icon name="play" size={18} className="play-glyph" />
+        <Icon name={loading ? 'sync' : playing ? 'pause' : 'play'} size={18} className={loading ? 'spin' : 'play-glyph'} />
       </button>
       <span className="audio-main">
         <span className="audio-head">
-          <span className="card-title">{asString(block['asset_id']) || t.blocks.audio}</span>
+          <span className="card-title">{media?.title || t.blocks.audio}</span>
           <span className="type-pill">
             <Orb kind="audio" size={8} />
             {t.blocks.audio}
           </span>
-          <span className="audio-time">00:00 / {clock(seconds)}</span>
+          <span className="audio-time">
+            {clock(position)} / {clock(length)}
+          </span>
         </span>
         <Waveform seed={id} bars={64} height={30} />
       </span>

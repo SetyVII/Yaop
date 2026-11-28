@@ -26,11 +26,13 @@ export interface LinkPreviewResult {
   category: string;
   topics: string[];
   has_video: boolean;
+  /** The server read nothing from the page and every field is a guess (host, "YouTube Video"). */
+  fallback: boolean;
   image_base64?: string;
   image_mime?: string;
 }
 
-const inFlight = new Map<string, Promise<boolean>>();
+const inFlight = new Map<string, Promise<EnrichOutcome>>();
 const autoAttempted = new Set<string>();
 
 export function resetLinkPreviewState(): void {
@@ -65,26 +67,79 @@ export function shouldAutoEnrichWebLink(object: WireObject | undefined): boolean
   return isPlaceholderTitle(object.title, url);
 }
 
+/** What one preview request did, so the OG button can say it instead of failing silently. */
+export type EnrichOutcome =
+  | { status: 'updated'; title: boolean; description: boolean; cover: boolean }
+  | { status: 'unchanged' }
+  | { status: 'fallback' }
+  | { status: 'no_server' }
+  | { status: 'http_error'; code: number }
+  | { status: 'network_error' }
+  | { status: 'skipped' };
+
+export type FetchPreview =
+  | { ok: true; preview: LinkPreviewResult }
+  | { ok: false; outcome: Exclude<EnrichOutcome, { status: 'updated' | 'unchanged' }> };
+
+/** Titles a server or a consent wall hands out when it could not read the real one. */
+const GENERIC_TITLES = new Set([
+  'youtube',
+  'youtube video',
+  'youtube short',
+  'x',
+  'twitter',
+  'instagram',
+  'facebook',
+  'tiktok',
+  'reddit',
+  'vimeo',
+  'twitch',
+  'untitled',
+  'home',
+]);
+
+/**
+ * True when `title` says nothing about the page: empty, the host, the URL, the site name or a
+ * platform placeholder. Such a title never replaces the one the object has.
+ */
+export function isGenericPreviewTitle(title: string, url: string, siteName = ''): boolean {
+  const clean = title.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (isPlaceholderTitle(clean, url)) return true;
+  if (siteName.trim() !== '' && clean === siteName.trim().toLowerCase()) return true;
+  if (GENERIC_TITLES.has(clean.replace(/^[-–|·\s]+|[-–|·\s]+$/g, ''))) return true;
+  return /^(before you continue|antes de ir a|bevor sie zu|avant d'accéder)/.test(clean);
+}
+
 export async function fetchLinkPreview(
   ws: Workspace,
   url: string,
   includeImage = true,
-): Promise<LinkPreviewResult | null> {
+): Promise<FetchPreview> {
   const settings = await loadSyncSettings(ws);
-  if (settings.url === '' || settings.token === '') return null;
+  if (settings.url === '' || settings.token === '') return { ok: false, outcome: { status: 'no_server' } };
   const endpoint = `${settings.url.replace(/\/+$/, '')}/v1/link-preview`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${settings.token}`,
-    },
-    body: JSON.stringify({ url, include_image: includeImage }),
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as Partial<LinkPreviewResult>;
-  if (!data || typeof data !== 'object') return null;
-  return {
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.token}`,
+      },
+      body: JSON.stringify({ url, include_image: includeImage }),
+    });
+  } catch {
+    return { ok: false, outcome: { status: 'network_error' } };
+  }
+  if (!res.ok) return { ok: false, outcome: { status: 'http_error', code: res.status } };
+  let data: Partial<LinkPreviewResult>;
+  try {
+    data = (await res.json()) as Partial<LinkPreviewResult>;
+  } catch {
+    return { ok: false, outcome: { status: 'network_error' } };
+  }
+  if (!data || typeof data !== 'object') return { ok: false, outcome: { status: 'network_error' } };
+  const preview: LinkPreviewResult = {
     url: typeof data.url === 'string' ? data.url : url,
     title: typeof data.title === 'string' ? data.title : '',
     description: typeof data.description === 'string' ? data.description : '',
@@ -96,9 +151,17 @@ export async function fetchLinkPreview(
     category: typeof data.category === 'string' ? data.category : '',
     topics: Array.isArray(data.topics) ? data.topics.filter((x): x is string => typeof x === 'string') : [],
     has_video: Boolean(data.has_video),
+    fallback: data.fallback === true,
     image_base64: typeof data.image_base64 === 'string' ? data.image_base64 : undefined,
     image_mime: typeof data.image_mime === 'string' ? data.image_mime : undefined,
   };
+  // A server that only guessed (or a reply with nothing real in it) must not touch the object.
+  const nothingReal =
+    isGenericPreviewTitle(preview.title, url, preview.site_name) &&
+    preview.description.trim() === '' &&
+    !preview.image_base64;
+  if (preview.fallback || nothingReal) return { ok: false, outcome: { status: 'fallback' } };
+  return { ok: true, preview };
 }
 
 function base64ToFile(b64: string, mime: string, name: string): File | null {
@@ -114,29 +177,31 @@ function base64ToFile(b64: string, mime: string, name: string): File | null {
 
 /**
  * Fetches OpenGraph / platform-specific metadata + optional cover image for `objectId` and patches
- * the Weblink object in `ws`. Deduplicated per objectId.
+ * the Weblink object in `ws`. Deduplicated per objectId. Nothing is written unless the server read
+ * the page: a failure or a guessed reply (`fallback`, a generic title) leaves the object as it is.
  */
 export function enrichWebLink(
   ws: Workspace,
   objectId: string,
   rawUrl: string,
   opts?: { force?: boolean },
-): Promise<boolean> {
+): Promise<EnrichOutcome> {
   const url = rawUrl.trim();
-  if (!/^https?:\/\//i.test(url)) return Promise.resolve(false);
+  if (!/^https?:\/\//i.test(url)) return Promise.resolve({ status: 'skipped' });
   const existing = inFlight.get(objectId);
   if (existing) return existing;
 
   autoAttempted.add(objectId);
   const force = Boolean(opts?.force);
 
-  const task = (async (): Promise<boolean> => {
+  const task = (async (): Promise<EnrichOutcome> => {
     try {
       const current = ws.get(objectId);
-      if (!current || current.type_id !== WEB_TYPE) return false;
+      if (!current || current.type_id !== WEB_TYPE) return { status: 'skipped' };
       const needCover = force || !hasCoverAsset(current);
-      const preview = await fetchLinkPreview(ws, url, needCover);
-      if (!preview) return false;
+      const fetched = await fetchLinkPreview(ws, url, needCover);
+      if (!fetched.ok) return fetched.outcome;
+      const preview = fetched.preview;
 
       let coverAssetId = '';
       if (needCover && preview.image_base64 && preview.image_mime) {
@@ -155,14 +220,23 @@ export function enrichWebLink(
         }
       }
 
+      const resolvedTitle = isGenericPreviewTitle(preview.title, url, preview.site_name) ? '' : preview.title.trim();
+      const description = preview.description.trim();
+      const changed = { title: false, description: false, cover: coverAssetId !== '' };
+      const before = JSON.stringify([current.title, current.properties]);
       await ws.patch(objectId, (draft) => {
         const properties: JsonObject = { ...draft.properties };
-        const resolvedTitle = preview.title.trim();
-        if (resolvedTitle !== '' && (force || isPlaceholderTitle(draft.title, url))) {
+        if (resolvedTitle !== '' && resolvedTitle !== draft.title && (force || isPlaceholderTitle(draft.title, url))) {
           draft.title = resolvedTitle;
+          changed.title = true;
         }
-        if (preview.description.trim() !== '' && (force || asString(properties['description']).trim() === '')) {
-          properties['description'] = preview.description.trim();
+        if (
+          description !== '' &&
+          description !== asString(properties['description']).trim() &&
+          (force || asString(properties['description']).trim() === '')
+        ) {
+          properties['description'] = description;
+          changed.description = true;
         }
         if (preview.image_url !== '') {
           properties['thumbnail_url'] = preview.image_url;
@@ -193,7 +267,7 @@ export function enrichWebLink(
             if (!isJsonObject(rawBlock) || rawBlock['type'] !== 'bookmark') return rawBlock;
             const next: JsonObject = { ...rawBlock };
             if (resolvedTitle !== '') next['title'] = resolvedTitle;
-            if (preview.description.trim() !== '') next['description'] = preview.description.trim();
+            if (description !== '') next['description'] = description;
             if (preview.image_url !== '') next['thumbnail_url'] = preview.image_url;
             if (preview.favicon_url !== '') next['favicon_url'] = preview.favicon_url;
             return next;
@@ -201,9 +275,11 @@ export function enrichWebLink(
         }
         draft.properties = properties;
       });
-      return true;
+      const after = ws.get(objectId);
+      if (!after || JSON.stringify([after.title, after.properties]) === before) return { status: 'unchanged' };
+      return { status: 'updated', ...changed };
     } catch {
-      return false;
+      return { status: 'network_error' };
     } finally {
       inFlight.delete(objectId);
     }

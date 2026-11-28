@@ -210,6 +210,7 @@ const ICONS = {
   set: LayoutGrid,
   tag: Tag,
   mic: Mic,
+  stop: Square,
   // security & devices
   shield: ShieldCheck,
   key: KeyRound,

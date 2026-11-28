@@ -1701,3 +1701,38 @@ button.embed-card:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Voice note (mic in the header, like desktop's journal header) */
+.voice-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: var(--sp-1);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--danger);
+  animation: yaop-shimmer 600ms var(--ease-soft) infinite alternate;
+}
+.voice-clock {
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+.voice-button[data-recording='true'] {
+  color: var(--danger);
+}
+.audio-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.audio-empty .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

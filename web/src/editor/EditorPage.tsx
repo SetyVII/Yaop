@@ -38,6 +38,7 @@ import {
   editFields,
   idOf,
   indentBlock,
+  appendAudioBlock,
   moveBlock,
   moveSubtree,
   hiddenChildCount,
@@ -85,6 +86,7 @@ import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } f
 import { extractClipboardImages, pastedImages, placeImageBlocks, splicePastedBlocks } from './paste';
 import { UndoStack } from './undo';
 import { ObjectMenu } from './ObjectMenu';
+import { VoiceNoteButton } from './VoiceNote';
 import { enrichWebLink, ensureAndEnrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
 import './editor.css';
 
@@ -534,6 +536,10 @@ export function EditorPage({ objectId }: { objectId: string }) {
           appRef.current.toast(t.toast.error);
         });
       },
+      addAudio(assetId, seconds) {
+        if (readOnly) return;
+        void commit((current) => appendAudioBlock(current, assetId, seconds)).then(applyResult);
+      },
       pasteBlocks(blockId, start, end, pasted) {
         if (readOnly || pasted.length === 0) return;
         const currentRuns = readRuns(blockId);
@@ -678,6 +684,24 @@ export function EditorPage({ objectId }: { objectId: string }) {
       },
     };
   }, [applyResult, commit, focusRequest, lang, liveBlocks, objectId, readOnly, resync, t, ws]);
+
+  // Ctrl+V with nothing focused (after a click on an empty spot) lands on <body>, outside the
+  // editor's own handlers: an image pasted then still goes into the open page.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (readOnly || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && target !== document.body && target !== document.documentElement) return;
+      // A modal (the new-image dialog) takes its own pastes.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const images = pastedImages(event.clipboardData);
+      if (images.length === 0) return;
+      event.preventDefault();
+      api.pasteImages(null, images);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [api, readOnly]);
 
   // ── Selection toolbar ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -1002,6 +1026,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   {saving ? <span className="saving-dot" /> : <Icon name="check" size={12} />}
                   {saving ? t.editor.saving : t.editor.saved}
                 </span>
+                {readOnly ? null : <VoiceNoteButton />}
                 <ObjectMenu objectId={objectId} />
               </div>
 
@@ -1120,6 +1145,12 @@ export function EditorPage({ objectId }: { objectId: string }) {
                 onBlur={commitTitle}
                 onPaste={(event) => {
                   event.preventDefault();
+                  // An image pasted while the caret is in the title goes into the page, not nowhere.
+                  const images = pastedImages(event.clipboardData);
+                  if (images.length > 0) {
+                    api.pasteImages(null, images);
+                    return;
+                  }
                   const plain = event.clipboardData.getData('text/plain').replace(/\r?\n+/g, ' ');
                   if (plain !== '') document.execCommand('insertText', false, plain);
                 }}

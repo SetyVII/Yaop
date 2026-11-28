@@ -12,6 +12,7 @@ import { useApp, useWorkspace, type SpecialCreateType } from '../state/app';
 import { mediaIdOf, uploadBinaryAsset, uploadImageAsset, uploadImageFromUrl } from '../state/assets';
 import { ensureAndEnrichWebLink } from '../state/linkpreview';
 import type { WireObject } from '../core/model/wireobject';
+import { recordingClock, useVoiceNote } from '../editor/VoiceNote';
 
 export const SPECIAL_CREATE_TYPES = new Set<SpecialCreateType>(['image', 'web', 'audio', 'pdf']);
 
@@ -141,6 +142,13 @@ export function CreateObjectModal() {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [req, handleImageFile]);
+
+  // Audio can also be recorded right here instead of picking a file.
+  const voice = useVoiceNote((assetId) => finish(ws.get(mediaIdOf(assetId))));
+  const cancelTake = voice.recorder.cancel;
+  useEffect(() => {
+    if (!req || req.typeId !== 'audio') cancelTake();
+  }, [req, cancelTake]);
 
   if (!req) return null;
 
@@ -293,6 +301,34 @@ export function CreateObjectModal() {
               }}
             />
           </label>
+          {req.typeId === 'audio' ? (
+            <>
+              <div className="create-divider">
+                <span>{cm.or}</span>
+              </div>
+              <div className="create-actions create-record">
+                {voice.recorder.recording ? (
+                  <button type="button" className="button" data-variant="ghost" onClick={() => voice.recorder.cancel()}>
+                    {app.t.editor.voice.discard}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="button"
+                  data-variant={voice.recorder.recording ? 'danger' : 'primary'}
+                  disabled={busy || voice.saving}
+                  onClick={() => (voice.recorder.recording ? void voice.finish() : void voice.recorder.start())}
+                >
+                  <Icon name={voice.recorder.recording ? 'stop' : 'mic'} size={14} />
+                  {voice.saving
+                    ? app.t.editor.voice.saving
+                    : voice.recorder.recording
+                      ? `${app.t.editor.voice.stop} · ${recordingClock(voice.recorder.seconds)}`
+                      : app.t.editor.voice.record}
+                </button>
+              </div>
+            </>
+          ) : null}
           {error ? <p className="create-error" role="alert">{error}</p> : null}
         </div>
       ) : null}
