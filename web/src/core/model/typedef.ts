@@ -28,6 +28,8 @@ export interface PropertyDef {
   labels: Record<string, string>;
   kind: PropertyKind;
   system?: boolean;
+  /** Optional target object type id for `kind === 'object'` (e.g. `'person'`). */
+  target_type?: string;
   options?: PropertyOption[];
 }
 
@@ -80,10 +82,16 @@ export function mergeTypeDef(standardDef: TypeDef | undefined, synced: TypeDef |
   const extra = (synced.properties ?? []).filter((p) => !keys.has(p.key));
   const merged = (base.properties ?? []).map((property) => {
     const extraDef = (synced.properties ?? []).find((p) => p.key === property.key);
-    if (!extraDef || !property.options) return property;
-    const optionIds = new Set(property.options.map((o) => o.id));
-    const options = [...property.options, ...(extraDef.options ?? []).filter((o) => !optionIds.has(o.id))];
-    return { ...property, options };
+    if (!extraDef) return property;
+    let next: PropertyDef = { ...property };
+    if (extraDef.target_type !== undefined) next = { ...next, target_type: extraDef.target_type };
+    if (extraDef.kind === 'object' && property.kind === 'text') next = { ...next, kind: 'object' };
+    if (property.options) {
+      const optionIds = new Set(property.options.map((o) => o.id));
+      const options = [...property.options, ...(extraDef.options ?? []).filter((o) => !optionIds.has(o.id))];
+      next = { ...next, options };
+    }
+    return next;
   });
   return {
     id: base.id,

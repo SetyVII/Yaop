@@ -8,7 +8,7 @@ import { useApp, useWorkspace, type Tab } from '../state/app';
 import { Orb, Segmented, type OrbKind } from '../components/Primitives';
 import { formatDay } from '../i18n';
 import { Icon } from '../components/Icon';
-import { propertyLabel, typeLabel, type PropertyDef, type TypeDef } from '../core/model/typedef';
+import { paletteName, propertyLabel, typeLabel, type PropertyDef, type TypeDef } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { DayPanel } from './DayPanel';
@@ -345,33 +345,11 @@ function PropertyRow({
   }
 
   if (property.kind === 'multi_select') {
-    return (
-      <label className="insp-prop">
-        <span className="insp-prop-label">{label}</span>
-        <input
-          className="input"
-          placeholder={empty}
-          defaultValue={listValue(value).join(', ')}
-          onBlur={(event) => {
-            const list = event.target.value
-              .split(',')
-              .map((item) => item.trim())
-              .filter((item) => item !== '')
-              .map((item) => optionId(property, item, lang));
-            onWrite(property.key, list.length > 0 ? list : undefined);
-          }}
-        />
-      </label>
-    );
+    return <MultiSelectField property={property} value={value} onWrite={onWrite} lang={lang} />;
   }
 
   if (property.kind === 'object') {
-    return (
-      <div className="insp-prop">
-        <span className="insp-prop-label">{label}</span>
-        <span className="mono insp-static">{listValue(value).join(', ')}</span>
-      </div>
-    );
+    return <ObjectRefField property={property} value={value} onWrite={onWrite} lang={lang} />;
   }
 
   if (property.kind === 'media') {
@@ -383,16 +361,429 @@ function PropertyRow({
     );
   }
 
+  return <TextOrMentionField property={property} value={value} onWrite={onWrite} lang={lang} />;
+}
+
+/** Multi-select property (e.g. Book genres): translated ES/EN option chips + searchable picker. */
+function MultiSelectField({
+  property,
+  value,
+  onWrite,
+  lang,
+}: {
+  property: PropertyDef;
+  value: Json | undefined;
+  onWrite: (key: string, value: Json | undefined) => void;
+  lang: 'es' | 'en';
+}) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const label = propertyLabel(property, lang);
+  const options = property.options ?? [];
+  const selected = listValue(value);
+
+  const labelOf = (id: string) => {
+    const found = options.find((opt) => opt.id === id);
+    return found ? (found.labels[lang] ?? found.labels['en'] ?? found.id) : id;
+  };
+  const colorOf = (id: string) => {
+    const found = options.find((opt) => opt.id === id);
+    return paletteName(found?.color ?? 'gray');
+  };
+
+  const toggle = (id: string) => {
+    const exists = selected.includes(id);
+    const next = exists ? selected.filter((item) => item !== id) : [...selected, id];
+    onWrite(property.key, next.length > 0 ? next : undefined);
+  };
+
+  const q = query.trim().toLowerCase();
+  const filtered = options.filter((opt) => {
+    if (q === '') return true;
+    const esLabel = (opt.labels['es'] ?? '').toLowerCase();
+    const enLabel = (opt.labels['en'] ?? '').toLowerCase();
+    return esLabel.includes(q) || enLabel.includes(q) || opt.id.toLowerCase().includes(q);
+  });
+
   return (
-    <label className="insp-prop">
+    <div className="insp-prop insp-prop-stack">
       <span className="insp-prop-label">{label}</span>
-      <input
-        className="input"
-        placeholder={empty}
-        defaultValue={str(value)}
-        onBlur={(event) => onWrite(property.key, event.target.value === '' ? undefined : event.target.value)}
-      />
-    </label>
+      <div className="insp-multi">
+        <div className="insp-chips">
+          {selected.map((id) => {
+            const color = colorOf(id);
+            return (
+              <span
+                key={id}
+                className="insp-chip"
+                style={{
+                  background: `var(--pal-${color})`,
+                  color: `var(--pal-${color}-ink)`,
+                }}
+              >
+                <span>{labelOf(id)}</span>
+                <button
+                  type="button"
+                  className="insp-chip-x"
+                  aria-label={t.actions.remove}
+                  onClick={() => toggle(id)}
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+          <input
+            className="insp-chip-input"
+            value={query}
+            placeholder={selected.length === 0 ? t.views.none : '+'}
+            onFocus={() => setOpen(true)}
+            onBlur={() => window.setTimeout(() => setOpen(false), 160)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && query.trim() !== '') {
+                event.preventDefault();
+                const id = optionId(property, query.trim(), lang);
+                if (!selected.includes(id)) toggle(id);
+                setQuery('');
+              } else if (event.key === 'Escape') {
+                setOpen(false);
+              }
+            }}
+          />
+        </div>
+        {open ? (
+          <div className="insp-picker-menu" role="listbox" aria-label={label}>
+            {filtered.map((opt) => {
+              const active = selected.includes(opt.id);
+              const color = paletteName(opt.color);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`insp-picker-item${active ? ' is-active' : ''}`}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    toggle(opt.id);
+                  }}
+                >
+                  <span
+                    className="insp-picker-dot"
+                    style={{ background: `var(--pal-${color}-ink)` }}
+                    aria-hidden="true"
+                  />
+                  <span>{opt.labels[lang] ?? opt.labels['en'] ?? opt.id}</span>
+                  {active ? <Icon name="check" size={12} className="insp-picker-check" /> : null}
+                </button>
+              );
+            })}
+            {filtered.length === 0 && query.trim() !== '' ? (
+              <button
+                type="button"
+                className="insp-picker-item"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  const id = optionId(property, query.trim(), lang);
+                  if (!selected.includes(id)) toggle(id);
+                  setQuery('');
+                }}
+              >
+                <Icon name="plus" size={12} />
+                <span>{query.trim()}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Object-reference property (`kind === 'object'`): clickable `@Title` pills + `@` picker. */
+function ObjectRefField({
+  property,
+  value,
+  onWrite,
+  lang,
+}: {
+  property: PropertyDef;
+  value: Json | undefined;
+  onWrite: (key: string, value: Json | undefined) => void;
+  lang: 'es' | 'en';
+}) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const { t } = app;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const label = propertyLabel(property, lang);
+  const targetType = property.target_type ?? (property.key === 'author' || property.key === 'recommended_by' ? 'person' : '');
+  const selected = listValue(value);
+
+  const candidates = useMemo(() => {
+    const q = query.replace(/^@/, '').trim().toLowerCase();
+    return ws
+      .all()
+      .filter((o) => {
+        if (o.trashed_at !== '' || o.properties['is_template'] === true || o.type_id === 'tag') return false;
+        if (targetType !== '' && o.type_id !== targetType) return false;
+        if (q !== '' && !o.title.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+      .slice(0, 12);
+  }, [ws, app.version, targetType, query]);
+
+  const addRef = (id: string) => {
+    if (selected.includes(id)) return;
+    onWrite(property.key, [...selected, id]);
+    setQuery('');
+    setOpen(false);
+  };
+
+  const removeRef = (id: string) => {
+    const next = selected.filter((item) => item !== id);
+    onWrite(property.key, next.length > 0 ? next : undefined);
+  };
+
+  const createAndAdd = async (title: string) => {
+    const clean = title.replace(/^@/, '').trim();
+    if (clean === '') return;
+    const created = await ws.create({ typeId: targetType || 'person', title: clean });
+    addRef(created.id);
+  };
+
+  const cleanQuery = query.replace(/^@/, '').trim();
+
+  return (
+    <div className="insp-prop insp-prop-stack">
+      <span className="insp-prop-label">{label}</span>
+      <div className="insp-multi">
+        <div className="insp-chips">
+          {selected.map((id) => {
+            const target = ws.get(id);
+            const title = target ? target.title || t.editor.untitled : id;
+            return (
+              <span key={id} className="insp-chip insp-chip-ref">
+                <button
+                  type="button"
+                  className="insp-chip-link"
+                  onClick={() => {
+                    if (target) app.openObject(target.id);
+                  }}
+                >
+                  @{title}
+                </button>
+                <button
+                  type="button"
+                  className="insp-chip-x"
+                  aria-label={t.actions.remove}
+                  onClick={() => removeRef(id)}
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+          <input
+            className="insp-chip-input"
+            value={query}
+            placeholder={selected.length === 0 ? `@${targetType ? ws.typeLabel(targetType, lang) : t.editor.objects}…` : '+ @'}
+            onFocus={() => setOpen(true)}
+            onBlur={() => window.setTimeout(() => setOpen(false), 160)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && cleanQuery !== '') {
+                event.preventDefault();
+                if (candidates[0]) addRef(candidates[0].id);
+                else void createAndAdd(cleanQuery);
+              } else if (event.key === 'Escape') {
+                setOpen(false);
+              }
+            }}
+          />
+        </div>
+        {open ? (
+          <div className="insp-picker-menu" role="listbox" aria-label={label}>
+            {candidates.map((cand) => (
+              <button
+                key={cand.id}
+                type="button"
+                className="insp-picker-item"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  addRef(cand.id);
+                }}
+              >
+                <Orb kind={ORB_KIND[cand.type_id] ?? 'note'} size={10} />
+                <span>{cand.title || t.editor.untitled}</span>
+                <span className="insp-picker-type">{ws.typeLabel(cand.type_id, lang)}</span>
+              </button>
+            ))}
+            {cleanQuery !== '' ? (
+              <button
+                type="button"
+                className="insp-picker-item"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  void createAndAdd(cleanQuery);
+                }}
+              >
+                <Icon name="plus" size={12} />
+                <span>{t.editor.createAs(cleanQuery, ws.typeLabel(targetType || 'person', lang))}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Text property with inline `@` object mention autocomplete (e.g. Book author). */
+function TextOrMentionField({
+  property,
+  value,
+  onWrite,
+  lang,
+}: {
+  property: PropertyDef;
+  value: Json | undefined;
+  onWrite: (key: string, value: Json | undefined) => void;
+  lang: 'es' | 'en';
+}) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const { t } = app;
+  const label = propertyLabel(property, lang);
+  const rawStr = str(value);
+  const linkedObj = rawStr !== '' ? ws.get(rawStr) : undefined;
+  const [text, setText] = useState(rawStr);
+  const [open, setOpen] = useState(false);
+
+  const atIndex = text.lastIndexOf('@');
+  const mentionQuery = atIndex >= 0 ? text.slice(atIndex + 1).trim() : '';
+  const showMention = open && atIndex >= 0;
+  const preferredType = property.target_type ?? (property.key === 'author' || property.key === 'recommended_by' ? 'person' : '');
+
+  const matches = useMemo(() => {
+    if (!showMention) return [];
+    const q = mentionQuery.toLowerCase();
+    return ws
+      .all()
+      .filter((o) => {
+        if (o.trashed_at !== '' || o.properties['is_template'] === true || o.type_id === 'tag') return false;
+        if (property.target_type && o.type_id !== property.target_type) return false;
+        if (q !== '' && !o.title.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (preferredType !== '') {
+          const ap = a.type_id === preferredType ? 0 : 1;
+          const bp = b.type_id === preferredType ? 0 : 1;
+          if (ap !== bp) return ap - bp;
+        }
+        return a.updated_at < b.updated_at ? 1 : -1;
+      })
+      .slice(0, 10);
+  }, [ws, app.version, showMention, mentionQuery, property.target_type, preferredType]);
+
+  if (linkedObj) {
+    return (
+      <div className="insp-prop">
+        <span className="insp-prop-label">{label}</span>
+        <div className="insp-chips">
+          <span className="insp-chip insp-chip-ref">
+            <button type="button" className="insp-chip-link" onClick={() => app.openObject(linkedObj.id)}>
+              @{linkedObj.title || t.editor.untitled}
+            </button>
+            <button
+              type="button"
+              className="insp-chip-x"
+              aria-label={t.actions.remove}
+              onClick={() => {
+                setText('');
+                onWrite(property.key, undefined);
+              }}
+            >
+              ×
+            </button>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="insp-prop insp-prop-stack">
+      <span className="insp-prop-label">{label}</span>
+      <div className="insp-multi">
+        <input
+          className="input"
+          placeholder={t.views.none}
+          type={property.kind === 'url' ? 'url' : 'text'}
+          value={text}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setOpen(true);
+          }}
+          onBlur={() => {
+            window.setTimeout(() => setOpen(false), 160);
+            const raw = text.trim();
+            if (raw !== rawStr) onWrite(property.key, raw === '' ? undefined : raw);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setOpen(false);
+          }}
+        />
+        {showMention ? (
+          <div className="insp-picker-menu" role="listbox" aria-label={label}>
+            {matches.map((cand) => (
+              <button
+                key={cand.id}
+                type="button"
+                className="insp-picker-item"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  setText(cand.id);
+                  setOpen(false);
+                  onWrite(property.key, cand.id);
+                }}
+              >
+                <Orb kind={ORB_KIND[cand.type_id] ?? 'note'} size={10} />
+                <span>{cand.title || t.editor.untitled}</span>
+                <span className="insp-picker-type">{ws.typeLabel(cand.type_id, lang)}</span>
+              </button>
+            ))}
+            {mentionQuery !== '' ? (
+              <button
+                type="button"
+                className="insp-picker-item"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  void ws.create({ typeId: preferredType || 'person', title: mentionQuery }).then((created) => {
+                    setText(created.id);
+                    setOpen(false);
+                    onWrite(property.key, created.id);
+                  });
+                }}
+              >
+                <Icon name="plus" size={12} />
+                <span>{t.editor.createAs(mentionQuery, ws.typeLabel(preferredType || 'person', lang))}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

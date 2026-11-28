@@ -3739,3 +3739,118 @@
     transition: none;
   }
 }
+
+/* Multi-select & @-mention pickers inside Inspector property rows */
+.insp-prop-stack {
+  align-items: flex-start;
+}
+.insp-multi {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+.insp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+}
+.insp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.insp-chip-ref {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border: 1px solid var(--border);
+}
+.insp-chip-link {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  text-align: left;
+}
+.insp-chip-link:hover {
+  text-decoration: underline;
+}
+.insp-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-pill);
+  color: inherit;
+  opacity: 0.65;
+  font-size: 12px;
+  line-height: 1;
+}
+.insp-chip-x:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}
+.insp-chip-input {
+  flex: 1 1 64px;
+  min-width: 48px;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: var(--fs-sm);
+  padding: 2px 4px;
+  outline: none;
+}
+.insp-picker-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+}
+.insp-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  color: var(--ink-body);
+  text-align: left;
+}
+.insp-picker-item:hover,
+.insp-picker-item.is-active {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+.insp-picker-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  flex: 0 0 auto;
+}
+.insp-picker-check {
+  margin-left: auto;
+  color: var(--ok);
+}
+.insp-picker-type {
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+}

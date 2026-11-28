@@ -735,7 +735,14 @@ function SpaceSection({ ws, query }: { ws: Workspace; query: string }) {
       </Row>
 
       {custom.map((def) => (
-        <TypeCard key={def.id} def={def} lang={lang} query={query} onSave={(next) => void ws.saveType(next)} />
+        <TypeCard
+          key={def.id}
+          def={def}
+          lang={lang}
+          query={query}
+          allTypes={[...standard, ...custom]}
+          onSave={(next) => void ws.saveType(next)}
+        />
       ))}
 
       <Row label={t.nav.types} query={query} wide>
@@ -744,8 +751,19 @@ function SpaceSection({ ws, query }: { ws: Workspace; query: string }) {
             const merged = ws.typeDef(def.id) ?? def;
             return (
               <li key={def.id} className="settings-type">
-                <span className="settings-type-name">{typeLabel(merged, lang)}</span>
-                <PropertyList def={merged} lang={lang} />
+                <details>
+                  <summary className="settings-type-name" style={{ cursor: 'pointer' }}>
+                    {typeLabel(merged, lang)}
+                  </summary>
+                  <TypeCard
+                    def={merged}
+                    lang={lang}
+                    query=""
+                    allTypes={[...standard, ...custom]}
+                    onSave={(next) => void ws.saveType(next)}
+                    inline
+                  />
+                </details>
               </li>
             );
           })}
@@ -759,70 +777,135 @@ function TypeCard({
   def,
   lang,
   query,
+  allTypes,
   onSave,
+  inline = false,
 }: {
   def: TypeDef;
   lang: Lang;
   query: string;
+  allTypes: TypeDef[];
   onSave: (def: TypeDef) => void;
+  inline?: boolean;
 }) {
   const { t } = useApp();
   const [key, setKey] = useState('');
   const [kind, setKind] = useState<PropertyKind>('text');
+  const [targetType, setTargetType] = useState('');
 
-  return (
-    <Row label={typeLabel(def, lang)} hint={t.settings.properties} query={query} wide>
-      <div className="settings-type">
-        <span className="settings-type-name">{typeLabel(def, lang)}</span>
-        <PropertyList def={def} lang={lang} />
-        <div className="row settings-wrap">
-          <input
-            className="input settings-property-key"
-            value={key}
-            aria-label={t.settings.addProperty}
-            placeholder={t.settings.addProperty}
-            onChange={(event) => setKey(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
+  const body = (
+    <div className="settings-type">
+      {inline ? null : <span className="settings-type-name">{typeLabel(def, lang)}</span>}
+      <PropertyList def={def} lang={lang} />
+      <div className="row settings-wrap">
+        <input
+          className="input settings-property-key"
+          value={key}
+          aria-label={t.settings.addProperty}
+          placeholder={t.settings.addProperty}
+          onChange={(event) => setKey(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <select
+          className="select settings-property-kind"
+          value={kind}
+          aria-label={t.settings.properties}
+          onChange={(event) => setKind(event.target.value as PropertyKind)}
+        >
+          {PROPERTY_KINDS.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+        {kind === 'object' ? (
           <select
             className="select settings-property-kind"
-            value={kind}
-            aria-label={t.settings.properties}
-            onChange={(event) => setKind(event.target.value as PropertyKind)}
+            value={targetType}
+            aria-label={t.editor.type}
+            onChange={(event) => setTargetType(event.target.value)}
           >
-            {PROPERTY_KINDS.map((value) => (
-              <option key={value} value={value}>
-                {value}
+            <option value="">{t.nav.libraryAll}</option>
+            {allTypes.map((typeOption) => (
+              <option key={typeOption.id} value={typeOption.id}>
+                {typeLabel(typeOption, lang)}
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            className="button"
-            disabled={key.trim() === ''}
-            onClick={() => {
-              const clean = propertyKeyOf(key);
-              if (clean === '') return;
-              onSave(withProperty(def, { key: clean, labels: { es: clean, en: clean }, kind }));
-              setKey('');
-            }}
-          >
-            {t.settings.addProperty}
-          </button>
-        </div>
-        {def.properties
-          .filter((property) => property.kind === 'select' || property.kind === 'multi_select')
-          .map((property) => (
-            <OptionEditor
-              key={property.key}
-              def={def}
-              property={property}
-              lang={lang}
-              onSave={onSave}
-            />
-          ))}
+        ) : null}
+        <button
+          type="button"
+          className="button"
+          disabled={key.trim() === ''}
+          onClick={() => {
+            const clean = propertyKeyOf(key);
+            if (clean === '') return;
+            onSave(
+              withProperty(def, {
+                key: clean,
+                labels: { es: clean, en: clean },
+                kind,
+                ...(kind === 'object' && targetType !== '' ? { target_type: targetType } : {}),
+              }),
+            );
+            setKey('');
+          }}
+        >
+          {t.settings.addProperty}
+        </button>
       </div>
+      {def.properties
+        .filter((property) => property.kind === 'object' || property.key === 'author' || property.key === 'recommended_by')
+        .map((property) => (
+          <div key={`ref-${property.key}`} className="row settings-wrap">
+            <span className="settings-label">
+              {propertyLabel(property, lang)} (@)
+            </span>
+            <select
+              className="select settings-property-kind"
+              value={property.target_type ?? ''}
+              aria-label={propertyLabel(property, lang)}
+              onChange={(event) => {
+                const chosen = event.target.value;
+                const updated: PropertyDef = {
+                  ...property,
+                  kind: chosen !== '' ? 'object' : property.kind,
+                  ...(chosen !== '' ? { target_type: chosen } : { target_type: undefined }),
+                };
+                onSave({
+                  ...def,
+                  properties: def.properties.map((p) => (p.key === property.key ? updated : p)),
+                });
+              }}
+            >
+              <option value="">{t.nav.libraryAll}</option>
+              {allTypes.map((typeOption) => (
+                <option key={typeOption.id} value={typeOption.id}>
+                  {typeLabel(typeOption, lang)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+      {def.properties
+        .filter((property) => property.kind === 'select' || property.kind === 'multi_select')
+        .map((property) => (
+          <OptionEditor
+            key={property.key}
+            def={def}
+            property={property}
+            lang={lang}
+            onSave={onSave}
+          />
+        ))}
+    </div>
+  );
+
+  if (inline) return body;
+  return (
+    <Row label={typeLabel(def, lang)} hint={t.settings.properties} query={query} wide>
+      {body}
     </Row>
   );
 }
