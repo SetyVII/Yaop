@@ -18,8 +18,28 @@ import type { Workspace } from './workspace';
 
 /** Covers larger than this are not fetched for a card (the desktop keeps them at ~100 KB). */
 const MAX_CARD_BYTES = 12 * 1024 * 1024;
+const MAX_CONCURRENT = 4;
 
 const urls = new Map<string, Promise<string | null>>();
+let activeLoads = 0;
+const loadQueue: Array<() => void> = [];
+
+function withSlot<T>(task: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const run = () => {
+      activeLoads += 1;
+      task()
+        .then(resolve, reject)
+        .finally(() => {
+          activeLoads -= 1;
+          const next = loadQueue.shift();
+          if (next) next();
+        });
+    };
+    if (activeLoads < MAX_CONCURRENT) run();
+    else loadQueue.push(run);
+  });
+}
 
 export function mediaIdOf(assetId: string): string {
   return assetId.startsWith('media_') ? assetId : `media_${assetId}`;
@@ -50,7 +70,7 @@ export function assetUrl(ws: Workspace, assetId: string): Promise<string | null>
   if (assetId === '') return Promise.resolve(null);
   const cached = urls.get(assetId);
   if (cached) return cached;
-  const loading = load(ws, assetId).catch(() => null);
+  const loading = withSlot(() => load(ws, assetId)).catch(() => null);
   urls.set(assetId, loading);
   // A failure is not cached forever: the media object or the server may come later.
   void loading.then((url) => {

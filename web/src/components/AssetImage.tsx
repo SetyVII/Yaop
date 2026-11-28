@@ -1,5 +1,6 @@
 // Lazy-loaded decrypted image from the encrypted asset store (spec/sync.md §Assets).
-// Uses IntersectionObserver so galleries of hundreds of images only fetch and decrypt what is visible.
+// Uses IntersectionObserver on a real layout box so galleries of hundreds of images only fetch
+// and decrypt what is visible in the viewport.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { assetUrl } from '../state/assets';
@@ -22,6 +23,7 @@ export function AssetImage({
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {
+    setSrc(null);
     const el = hostRef.current;
     if (!el || assetId === '') return;
     if (typeof IntersectionObserver === 'undefined') {
@@ -35,7 +37,7 @@ export function AssetImage({
           observer.disconnect();
         }
       },
-      { rootMargin: '240px' },
+      { rootMargin: '300px' },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -53,7 +55,16 @@ export function AssetImage({
   }, [ws, assetId, visible]);
 
   return (
-    <span ref={hostRef} className={className} style={{ display: 'contents' }}>
+    <span
+      ref={hostRef}
+      style={{
+        display: 'flex',
+        width: '100%',
+        height: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
       {src ? <img src={src} alt={alt} loading="lazy" decoding="async" className={className} /> : fallback}
     </span>
   );

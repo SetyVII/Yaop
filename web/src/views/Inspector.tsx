@@ -3,7 +3,7 @@
 // tab it shows a compact "Explorar" panel with shortcuts and recent objects. A daily note (and
 // "Hoy") gets the day panel: month, habits, tasks and what was created or refers to the day.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp, useWorkspace, type Tab } from '../state/app';
 import { Orb, Segmented, type OrbKind } from '../components/Primitives';
 import { formatDay } from '../i18n';
@@ -426,11 +426,15 @@ function ExplorePanel() {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
-  const recent = ws
-    .all()
-    .filter((object) => object.trashed_at === '' && object.properties['is_template'] !== true)
-    .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
-    .slice(0, 6);
+  const recent = useMemo(
+    () =>
+      ws
+        .all()
+        .filter((object) => object.trashed_at === '' && object.properties['is_template'] !== true)
+        .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+        .slice(0, 6),
+    [ws, app.version],
+  );
 
   return (
     <>

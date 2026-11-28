@@ -1,8 +1,8 @@
 // The desktop shell of the design: sidebar, tab bar, one or two panes, inspector, status bar.
 // It only routes: every behaviour lives in the view or in the workspace.
 
-import { Suspense, lazy, useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { Suspense, lazy, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useApp, type Tab, type TabKind } from '../state/app';
 import { IconButton, Kbd, Orb, SplitButton, type OrbKind } from '../components/Primitives';
 import { Icon, YaopMark, type IconName } from '../components/Icon';
@@ -76,12 +76,36 @@ export function Shell() {
     else app.openObject(object.id);
   };
 
-  const reviewCount = ws
-    ? [...ws.objects.values()].filter(
-        (object) => object.type_id === 'web' && object.trashed_at === '' && object.properties['reviewed'] !== true,
-      ).length
-    : 0;
-  const pinned = ws ? ws.pinned().slice(0, 8) : [];
+  // One O(N) pass over the vault whenever workspace version changes (instead of 16 scans per render).
+  const stats = useMemo(() => {
+    const counts = new Map<string, number>();
+    let reviewCount = 0;
+    let trashCount = 0;
+    const pinnedList: Array<{ id: string; type_id: string; title: string; updated_at: string }> = [];
+    if (ws) {
+      for (const object of ws.objects.values()) {
+        if (object.trashed_at !== '') {
+          trashCount += 1;
+          continue;
+        }
+        if (object.properties['is_template'] === true) continue;
+        counts.set(object.type_id, (counts.get(object.type_id) ?? 0) + 1);
+        if (object.type_id === 'web' && object.properties['reviewed'] !== true) reviewCount += 1;
+        if (object.properties['pinned'] === true) pinnedList.push(object);
+      }
+      pinnedList.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+    }
+    return {
+      counts,
+      reviewCount,
+      trashCount,
+      setsCount: counts.get('set') ?? 0,
+      tagsCount: ws ? ws.tagIndex().size : 0,
+      pinned: pinnedList.slice(0, 8),
+    };
+  }, [ws, app.version]);
+
+  const { reviewCount, pinned } = stats;
   const isView = (kind: TabKind, target?: string) =>
     active.kind === kind && (target === undefined ? !active.target : active.target === target) ? 'true' : undefined;
 
@@ -98,9 +122,7 @@ export function Shell() {
       aria-current={isView(kind, extra.target)}
       onClick={() => app.openView(kind, extra.target)}
     >
-      {isView(kind, extra.target) ? (
-        <motion.span layoutId="nav-active" className="nav-active" transition={SPRING} />
-      ) : null}
+      {isView(kind, extra.target) ? <span className="nav-active" aria-hidden="true" /> : null}
       <Icon name={icon} size={15} className="nav-icon" />
       <span className="nav-label">{label}</span>
       {extra.badge && extra.count ? (
@@ -158,8 +180,7 @@ export function Shell() {
           </button>
         </div>
 
-        <LayoutGroup id="sidebar">
-          <nav className="sidebar-scroll">
+        <nav className="sidebar-scroll">
             {NAV.map((item) =>
               navButton(item.kind, t.nav[item.key], item.icon, {
                 hint: item.hint,
@@ -171,10 +192,10 @@ export function Shell() {
             <div className="nav-heading">
               <span className="label">{t.nav.knowledge}</span>
             </div>
-            {navButton('sets', t.nav.sets, 'sets', { count: ws ? ws.ofType('set').length : 0 })}
-            {navButton('tags', t.nav.tags, 'tags', { count: ws ? ws.tagIndex().size : 0 })}
+            {navButton('sets', t.nav.sets, 'sets', { count: stats.setsCount })}
+            {navButton('tags', t.nav.tags, 'tags', { count: stats.tagsCount })}
             {navButton('graph', t.nav.graph, 'graph')}
-            {navButton('trash', t.nav.trash, 'trash', { count: ws ? ws.trashed().length : 0 })}
+            {navButton('trash', t.nav.trash, 'trash', { count: stats.trashCount })}
 
             <div className="nav-heading">
               <span className="label">{t.nav.pinned}</span>
@@ -200,7 +221,7 @@ export function Shell() {
                   onClick={() => app.openObject(object.id)}
                 >
                   {active.kind === 'object' && active.target === object.id ? (
-                    <motion.span layoutId="nav-active" className="nav-active" transition={SPRING} />
+                    <span className="nav-active" aria-hidden="true" />
                   ) : null}
                   <Orb kind={ORB_OF[object.type_id] ?? 'note'} size={10} />
                   <span className="nav-label">{object.title || t.editor.untitled}</span>
@@ -219,16 +240,13 @@ export function Shell() {
                 aria-current={isView('library', id)}
                 onClick={() => app.openView('library', id)}
               >
-                {isView('library', id) ? (
-                  <motion.span layoutId="nav-active" className="nav-active" transition={SPRING} />
-                ) : null}
+                {isView('library', id) ? <span className="nav-active" aria-hidden="true" /> : null}
                 <TypeChip kind={ORB_OF[id] ?? 'note'} />
                 <span className="nav-label">{label}</span>
-                <span className="count">{ws ? ws.countOfType(id) : 0}</span>
+                <span className="count">{stats.counts.get(id) ?? 0}</span>
               </button>
             ))}
           </nav>
-        </LayoutGroup>
 
         <div className="sidebar-foot">
           <span className="foot-orb" title={app.syncing ? t.app.syncing : t.app.synced}>
@@ -287,44 +305,33 @@ export function Shell() {
             </IconButton>
           </div>
           <div className="tabs" role="tablist">
-            <LayoutGroup id="tabs">
-              <AnimatePresence initial={false}>
-                {tabs.map((tab) => (
-                  <motion.div
-                    key={tab.id}
-                    layout="position"
-                    initial={{ opacity: 0, y: 4, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.12 } }}
-                    transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-                    role="tab"
-                    aria-selected={tab.id === activeTab}
-                    className="tab"
-                    onClick={() => app.setActiveTab(tab.id)}
-                    onAuxClick={(event) => {
-                      if (event.button === 1) app.closeTab(tab.id);
-                    }}
-                  >
-                    {tab.id === activeTab ? (
-                      <motion.span layoutId="tab-active" className="tab-active" transition={SPRING} />
-                    ) : null}
-                    <TabIcon tab={tab} ws={ws} />
-                    <span className="tab-title">{tabTitle(tab, app)}</span>
-                    <button
-                      type="button"
-                      className="close"
-                      aria-label={t.actions.close}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        app.closeTab(tab.id);
-                      }}
-                    >
-                      <Icon name="close" size={12} />
-                    </button>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </LayoutGroup>
+            {tabs.map((tab) => (
+              <div
+                key={tab.id}
+                role="tab"
+                aria-selected={tab.id === activeTab}
+                className="tab"
+                onClick={() => app.setActiveTab(tab.id)}
+                onAuxClick={(event) => {
+                  if (event.button === 1) app.closeTab(tab.id);
+                }}
+              >
+                {tab.id === activeTab ? <span className="tab-active" aria-hidden="true" /> : null}
+                <TabIcon tab={tab} ws={ws} />
+                <span className="tab-title">{tabTitle(tab, app)}</span>
+                <button
+                  type="button"
+                  className="close"
+                  aria-label={t.actions.close}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    app.closeTab(tab.id);
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+            ))}
             <button
               type="button"
               className="tab-new"
@@ -422,8 +429,6 @@ export function Shell() {
     </div>
   );
 }
-
-const SPRING = { type: 'spring', stiffness: 520, damping: 42, mass: 0.7 } as const;
 
 function PaneLoading() {
   return (
