@@ -33,6 +33,12 @@ export const es = {
     library: 'Biblioteca',
     collapse: 'Contraer barra lateral',
     expand: 'Expandir barra lateral',
+    navigation: 'Navegación',
+    splitPane: 'Panel dividido',
+    inspector: 'Inspector',
+    back: 'Atrás',
+    forward: 'Adelante',
+    libraryAll: 'Biblioteca',
   },
   actions: {
     cancel: 'Cancelar',

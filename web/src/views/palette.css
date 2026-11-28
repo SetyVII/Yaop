@@ -1,0 +1,79 @@
+/* ⌘K palette (screen 04). */
+.palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  justify-content: center;
+  padding-top: min(14vh, 140px);
+  background: var(--bg-scrim);
+  backdrop-filter: blur(3px);
+}
+.palette {
+  width: min(620px, 92vw);
+  max-height: min(64vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+}
+.palette-input input {
+  flex: 1 1 auto;
+  font-size: var(--fs-md);
+  color: var(--ink-primary);
+  outline: none;
+}
+.palette-input input::placeholder {
+  color: var(--ink-muted);
+}
+.palette-results {
+  overflow-y: auto;
+  padding: var(--sp-2);
+}
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--ink-body);
+}
+.palette-item[aria-selected='true'] {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+.palette-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-kind {
+  color: var(--ink-muted);
+}
+.palette-empty {
+  padding: var(--sp-5);
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+.palette-foot {
+  padding: 6px 14px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+  font-size: var(--fs-2xs);
+}

@@ -507,7 +507,13 @@ export class Workspace {
   async applyRemote(op: RemoteOp): Promise<'applied' | 'skipped'> {
     if (op.key_epoch !== this.session.epoch) return 'skipped';
     if (op.kind === 'obj' || op.kind === 'asset_meta') {
-      const payload = openRecord<Json>(this.session, 'obj', op.wire_id, fromBase64(op.blob));
+      let payload: Json;
+      try {
+        payload = openRecord<Json>(this.session, 'obj', op.wire_id, fromBase64(op.blob));
+      } catch {
+        // Sealed for another key/epoch, or tampered: skip it, the pull goes on.
+        return 'skipped';
+      }
       const remote = readWireObject(payload);
       if (remote.id === '') return 'skipped';
       this.clock.receive(remote.hlc);
@@ -522,7 +528,12 @@ export class Workspace {
       return 'applied';
     }
     if (op.kind === 'type') {
-      const payload = openRecord<unknown>(this.session, 'type', op.wire_id, fromBase64(op.blob));
+      let payload: unknown;
+      try {
+        payload = openRecord<unknown>(this.session, 'type', op.wire_id, fromBase64(op.blob));
+      } catch {
+        return 'skipped';
+      }
       const def = readTypeDef(payload);
       if (!def) return 'skipped';
       this.types.set(def.id, def);

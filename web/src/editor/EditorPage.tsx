@@ -1,0 +1,803 @@
+// The editor page: the header (type chip, `#` row and title), the block list and the one place
+// where the document is written.
+//
+// Every mutation ends in `ws.patch`, so the HLC, the sealing, the outbox and the indexes happen as
+// in any other save. The page keeps three kinds of state and nothing else:
+// - what is being typed, which lives in the DOM of the focused block (debounced here, ≤180 ms);
+// - the open surfaces (menus, toolbar, preview) and where the caret has to go next;
+// - the derived rows of the list, memoised per block so a save re-renders one row.
+//
+// Reading mode: when no block is focused the DOM of every block is rebuilt from its runs, so a page
+// reload (unlock with the phrase and reopen) shows exactly what is stored.
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { Block } from '../core/model/doc';
+import type { Run } from '../core/model/spans';
+import { asString, type Json, type JsonObject } from '../core/model/wire';
+import type { WireObject } from '../core/model/wireobject';
+import { Orb, type OrbKind } from '../components/Primitives';
+import { useApp, useWorkspace } from '../state/app';
+import {
+  appendBlock,
+  applyMarkdownWith,
+  convertBlock,
+  duplicateBlock,
+  editFields,
+  idOf,
+  indentBlock,
+  insertAfter,
+  isTextBlock,
+  mergeBackward,
+  removeBlock,
+  splitBlockWith,
+  visibleIndices,
+  type BlocksResult,
+  type ConvertOptions,
+} from './blockops';
+import { EditorContext, type BlockMenuState, type EditorApi, type InlineMenu, type PreviewState } from './context';
+import { BlockRow, type GroupPosition } from './BlockRow';
+import {
+  BlockActionsMenu,
+  HeaderTag,
+  HoverCard,
+  InlineMenus,
+  SelectionToolbar,
+  TagPicker,
+  type SelectionInfo,
+} from './Menus';
+import {
+  applyMark as applyMarkToRuns,
+  applyStyle as applyStyleToRuns,
+  atomicRun,
+  displayOf,
+  displayTextOf,
+  replaceRange,
+  runsOf,
+} from './runs';
+import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } from './richText';
+import './editor.css';
+
+/** Debounce of a keystroke on its way to the vault (docs/web-plan.md asks for ≤250 ms). */
+const TYPING_DELAY = 180;
+
+interface Caret {
+  id: string;
+  /** Display offset; `-1` focuses a block that holds no text (a table, a divider…). */
+  start: number;
+  end?: number;
+  seq: number;
+}
+
+interface Row {
+  block: Block;
+  sig: string;
+  group: GroupPosition;
+  first: boolean;
+}
+
+interface PendingEdit {
+  fields: JsonObject;
+  timer: number;
+}
+
+const ORB_OF: Record<string, OrbKind> = {
+  note: 'note',
+  journal: 'journal',
+  project: 'project',
+  book: 'book',
+  web: 'web',
+  person: 'person',
+  task: 'project',
+  habit: 'journal',
+  audio: 'audio',
+  image: 'note',
+  pdf: 'note',
+  set: 'note',
+  tag: 'tag',
+  canvas: 'note',
+};
+
+export function EditorPage({ objectId }: { objectId: string }) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const { t, lang } = app;
+  const appRef = useRef(app);
+  useEffect(() => {
+    appRef.current = app;
+  }, [app]);
+
+  const object = ws.get(objectId);
+  const readOnly = object !== undefined && object.trashed_at !== '';
+  const blocks = useMemo<Block[]>(() => readBlocks(object), [object]);
+  const rows = useMemo<Row[]>(() => buildRows(blocks), [blocks]);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingRef = useRef(new Map<string, PendingEdit>());
+  const menuBlockRef = useRef<string | null>(null);
+  const seqRef = useRef(0);
+  const titleTimer = useRef<number | null>(null);
+  const hoverTimer = useRef<number | null>(null);
+
+  const [caret, setCaret] = useState<Caret | null>(null);
+  const [menu, setMenu] = useState<InlineMenu | null>(null);
+  const [blockMenu, setBlockMenu] = useState<BlockMenuState | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [selection, setSelectionInfo] = useState<SelectionInfo | null>(null);
+  const [tagOpen, setTagOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const liveBlocks = useCallback((): Block[] => readBlocks(ws.get(objectId)), [ws, objectId]);
+
+  const focusRequest = useCallback((id: string, start: number, end?: number) => {
+    seqRef.current += 1;
+    setCaret({ id, start, end, seq: seqRef.current });
+  }, []);
+
+  const resync = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const byId = new Map(liveBlocks().map((block) => [idOf(block), block]));
+    for (const root of Array.from(list.querySelectorAll<HTMLElement>('[data-text-root]'))) {
+      const id = root.dataset['textRoot'] ?? '';
+      const block = byId.get(id);
+      if (!block) continue;
+      if (root === document.activeElement) continue;
+      const runs = runsOf(block);
+      if (domText(root) === displayTextOf(runs)) continue;
+      root.replaceChildren(...nodesFromRuns(runs));
+    }
+  }, [liveBlocks]);
+
+  const drainPending = useCallback((current: Block[]): Block[] => {
+    if (pendingRef.current.size === 0) return current;
+    let next = current;
+    for (const [blockId, entry] of pendingRef.current) {
+      window.clearTimeout(entry.timer);
+      const index = next.findIndex((block) => idOf(block) === blockId);
+      if (index >= 0) next = editFields(next, index, entry.fields).blocks;
+    }
+    pendingRef.current.clear();
+    return next;
+  }, []);
+
+  /**
+   * The single writer: drains what is pending, applies one pure operation to the live blocks and
+   * saves through `ws.patch`. Operations are chained so two Enters never interleave.
+   */
+  const commit = useCallback(
+    (change: (current: Block[]) => BlocksResult | null): Promise<BlocksResult | null> => {
+      const task = queueRef.current.then(async () => {
+        const current = drainPending(liveBlocks());
+        const result = change(current);
+        if (!result) return null;
+        await ws.patch(objectId, (draft) => {
+          draft.properties = { ...draft.properties, blocks: result.blocks };
+        });
+        return result;
+      });
+      queueRef.current = task.then(
+        () => undefined,
+        () => undefined,
+      );
+      return task.catch(() => {
+        appRef.current.toast(appRef.current.t.toast.error);
+        return null;
+      });
+    },
+    [drainPending, liveBlocks, objectId, ws],
+  );
+
+  const applyResult = useCallback(
+    (result: BlocksResult | null) => {
+      resync();
+      if (result?.focus) focusRequest(result.focus.id, result.focus.start, result.focus.end);
+      if (pendingRef.current.size === 0) setSaving(false);
+    },
+    [focusRequest, resync],
+  );
+
+  // The caret lands after the render that brought the new blocks.
+  useLayoutEffect(() => {
+    if (!caret) return;
+    const list = listRef.current;
+    if (!list) return;
+    const row = list.querySelector<HTMLElement>(`[data-block="${attr(caret.id)}"]`);
+    if (!row) return;
+    const block = liveBlocks().find((candidate) => idOf(candidate) === caret.id);
+    const root = row.querySelector<HTMLElement>('[data-text-root]');
+    if (root && block && caret.start >= 0) {
+      root.replaceChildren(...nodesFromRuns(runsOf(block)));
+      root.focus({ preventScroll: true });
+      setSelection(root, caret.start, caret.end ?? caret.start);
+    } else {
+      row.focus({ preventScroll: true });
+    }
+    row.scrollIntoView({ block: 'nearest' });
+  }, [caret, liveBlocks]);
+
+  // An empty object always opens with a paragraph to write in (`docs/keyboard.md` §4.1).
+  const seeded = useRef('');
+  useEffect(() => {
+    if (blocks.length > 0 || seeded.current === objectId) return;
+    seeded.current = objectId;
+    void commit(() => appendBlock([])).then(applyResult);
+  }, [blocks.length, objectId, commit, applyResult]);
+
+  // On open, an untitled note puts the caret in the title (`docs/keyboard.md` §4.1).
+  useEffect(() => {
+    if (!object) return;
+    const empty = object.title === '' && blocks.length <= 1 && (blocks[0] === undefined || displayTextOf(runsOf(blocks[0])) === '');
+    if (empty) titleRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [objectId]);
+
+  const api = useMemo<EditorApi>(() => {
+    function schedule(blockId: string, fields: JsonObject): void {
+      const entry = pendingRef.current.get(blockId);
+      if (entry) {
+        window.clearTimeout(entry.timer);
+        entry.fields = { ...entry.fields, ...fields };
+        entry.timer = window.setTimeout(() => flush(blockId), TYPING_DELAY);
+      } else {
+        const timer = window.setTimeout(() => flush(blockId), TYPING_DELAY);
+        pendingRef.current.set(blockId, { fields, timer });
+      }
+      setSaving(true);
+    }
+
+    function flush(blockId: string): void {
+      if (!pendingRef.current.has(blockId)) return;
+      void commit((current) => ({ blocks: current })).then(() => {
+        if (pendingRef.current.size === 0) setSaving(false);
+      });
+    }
+
+    function readRuns(blockId: string): Run[] {
+      const root = listRef.current?.querySelector<HTMLElement>(`[data-text-root="${attr(blockId)}"]`);
+      if (root) return runsFromDom(root);
+      const block = liveBlocks().find((candidate) => idOf(candidate) === blockId);
+      return block ? runsOf(block) : [];
+    }
+
+    function indexOf(current: Block[], blockId: string): number {
+      return current.findIndex((block) => idOf(block) === blockId);
+    }
+
+    function moveFocus(blockId: string, direction: -1 | 1): void {
+      const current = liveBlocks();
+      const visible = visibleIndices(current);
+      const at = visible.findIndex((index) => {
+        const block = current[index];
+        return block !== undefined && idOf(block) === blockId;
+      });
+      if (at < 0) return;
+      const target = visible[at + direction];
+      if (target === undefined) return;
+      const block = current[target];
+      if (!block) return;
+      if (isTextBlock(block)) {
+        const length = displayTextOf(runsOf(block)).length;
+        focusRequest(idOf(block), direction > 0 ? 0 : length);
+      } else {
+        focusRequest(idOf(block), -1);
+      }
+    }
+
+    function sameMenu(prev: InlineMenu | null, next: InlineMenu | null): boolean {
+      if (prev === null || next === null) return prev === next;
+      return (
+        prev.kind === next.kind &&
+        prev.blockId === next.blockId &&
+        prev.query === next.query &&
+        prev.start === next.start
+      );
+    }
+
+    function openMenu(next: InlineMenu | null): void {
+      menuBlockRef.current = next?.blockId ?? null;
+      setMenu((prev) => (sameMenu(prev, next) ? prev : next));
+    }
+
+    return {
+      objectId,
+      lang,
+      t,
+      readOnly,
+
+      editRuns(blockId, runs) {
+        schedule(blockId, { runs });
+      },
+      saveRuns(blockId, runs, start, end) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return editFields(current, index, { runs });
+        }).then((result) => {
+          resync();
+          if (result) focusRequest(blockId, start, end);
+        });
+      },
+      editFields(blockId, fields) {
+        schedule(blockId, fields);
+      },
+      flush,
+      readRuns,
+
+      split(blockId, left, right) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return splitBlockWith(current, index, left, right);
+        }).then(applyResult);
+      },
+      mergeBack(blockId) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return mergeBackward(current, index);
+        }).then(applyResult);
+      },
+      indent(blockId, delta) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return indentBlock(current, index, delta);
+        }).then(applyResult);
+      },
+      convert(blockId, type, options, overrideRuns) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          const base = overrideRuns ? editFields(current, index, { runs: overrideRuns }).blocks : current;
+          return convertBlock(base, index, type, options);
+        }).then(applyResult);
+      },
+      markdown(blockId, point, runs) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return applyMarkdownWith(current, index, point, runs);
+        }).then(applyResult);
+      },
+      toggleField(blockId, key, value) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return editFields(current, index, { [key]: value });
+        }).then(applyResult);
+      },
+      remove(blockId) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return removeBlock(current, index);
+        }).then(applyResult);
+      },
+      duplicate(blockId) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return duplicateBlock(current, index);
+        }).then(applyResult);
+      },
+      insertAfter(blockId, type) {
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return insertAfter(current, index, type);
+        }).then(applyResult);
+      },
+      appendBlock(type) {
+        void commit((current) => appendBlock(current, type)).then(applyResult);
+      },
+
+      applyMark(blockId, start, end, mark) {
+        const base = readRuns(blockId);
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return editFields(current, index, { runs: applyMarkToRuns(base, start, end, mark) });
+        }).then(() => {
+          resync();
+          focusRequest(blockId, start, end);
+        });
+      },
+      applyStyle(blockId, start, end, style) {
+        const base = readRuns(blockId);
+        void commit((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return editFields(current, index, { runs: applyStyleToRuns(base, start, end, style) });
+        }).then(() => {
+          resync();
+          focusRequest(blockId, start, end);
+        });
+      },
+      focusBlock(blockId, start, end) {
+        focusRequest(blockId, start, end);
+      },
+      moveFocus,
+
+      notify(message) {
+        appRef.current.toast(message);
+      },
+      isMenuOpen(blockId) {
+        return menuBlockRef.current === blockId;
+      },
+      closeMenu() {
+        openMenu(null);
+      },
+      openMenu,
+      openBlockMenu(next) {
+        setBlockMenu(next);
+      },
+      copyLink(blockId) {
+        const url = `${window.location.origin}${window.location.pathname}#object=${encodeURIComponent(objectId)}&block=${encodeURIComponent(blockId)}`;
+        void navigator.clipboard?.writeText(url);
+        appRef.current.toast(t.actions.copied);
+      },
+      openObject(id) {
+        appRef.current.openObject(id);
+      },
+      objectOf(id) {
+        const found = ws.get(id);
+        return found ? { title: found.title, typeId: found.type_id } : null;
+      },
+      blockOf(blockId) {
+        return liveBlocks().find((block) => idOf(block) === blockId) ?? null;
+      },
+      typeLabel(typeId) {
+        return ws.typeLabel(typeId, lang);
+      },
+      tagColor(name) {
+        return ws.tagIndex().get(name)?.color ?? 'gray';
+      },
+    };
+  }, [applyResult, commit, focusRequest, lang, liveBlocks, objectId, readOnly, resync, t, ws]);
+
+  // ── Selection toolbar ──────────────────────────────────────────────────────
+  useEffect(() => {
+    const onSelectionChange = () => {
+      const list = listRef.current;
+      const active = window.getSelection();
+      if (!list || !active || active.rangeCount === 0 || active.isCollapsed) {
+        setSelectionInfo(null);
+        return;
+      }
+      const range = active.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const element = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
+      const root = element?.closest<HTMLElement>('[data-text-root]') ?? null;
+      if (!root || !list.contains(root)) {
+        setSelectionInfo(null);
+        return;
+      }
+      const offsets = selectionOffsets(root);
+      if (!offsets || offsets.start === offsets.end) {
+        setSelectionInfo(null);
+        return;
+      }
+      const box = range.getBoundingClientRect();
+      const blockId = root.dataset['textRoot'] ?? '';
+      setSelectionInfo((prev) => {
+        if (prev && prev.blockId === blockId && prev.start === offsets.start && prev.end === offsets.end) return prev;
+        return {
+          blockId,
+          start: offsets.start,
+          end: offsets.end,
+          anchor: { x: box.left + box.width / 2, y: Math.max(8, box.top - 46) },
+        };
+      });
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => document.removeEventListener('selectionchange', onSelectionChange);
+  }, []);
+
+  // ── Reading mode: flush and repaint from the runs when the page loses focus ──
+  useEffect(() => {
+    const onHidden = () => {
+      if (pendingRef.current.size > 0) {
+        void commit((current) => ({ blocks: current })).then(() => setSaving(false));
+      }
+      if (titleTimer.current !== null) {
+        window.clearTimeout(titleTimer.current);
+        titleTimer.current = null;
+        commitTitle();
+      }
+      resync();
+    };
+    window.addEventListener('blur', onHidden);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('blur', onHidden);
+      document.removeEventListener('visibilitychange', onHidden);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commit, resync]);
+
+  // ── Title ──────────────────────────────────────────────────────────────────
+  const commitTitle = useCallback(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    const value = (el.textContent ?? '').replace(/\n+/g, ' ').trim();
+    const current = ws.get(objectId)?.title ?? '';
+    if (value === current) return;
+    void ws.patch(objectId, (draft) => {
+      draft.title = value;
+    });
+  }, [objectId, ws]);
+
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    if (document.activeElement === el) return;
+    const value = object?.title ?? '';
+    if ((el.textContent ?? '') !== value) el.textContent = value;
+  }, [object?.title]);
+
+  useEffect(
+    () => () => {
+      if (titleTimer.current !== null) window.clearTimeout(titleTimer.current);
+      if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+    },
+    [],
+  );
+
+  // ── Inline menu picking ────────────────────────────────────────────────────
+  const stripTrigger = (target: InlineMenu, run: Run | null): Run[] => {
+    const runs = api.readRuns(target.blockId);
+    const from = target.start;
+    const to = target.start + target.query.length + 1;
+    return replaceRange(runs, from, to, run);
+  };
+
+  const pickSlash = (target: InlineMenu, command: { type: string; level?: number }) => {
+    const runs = stripTrigger(target, null);
+    const options: ConvertOptions = {};
+    if (command.level !== undefined) options.level = command.level;
+    api.convert(target.blockId, command.type, options, runs);
+    api.closeMenu();
+  };
+
+  const insertAtomic = (target: InlineMenu, run: Run) => {
+    const runs = stripTrigger(target, run);
+    api.saveRuns(target.blockId, runs, target.start + displayOf(run).length);
+    api.closeMenu();
+  };
+
+  const pickCreate = (target: InlineMenu, typeId: string) => {
+    const title = target.query.trim();
+    void ws.create({ typeId, title }).then((created) => {
+      insertAtomic(target, atomicRun('mention', created.id, created.title || t.editor.untitled));
+    });
+  };
+
+  // ── Hover preview ──────────────────────────────────────────────────────────
+  const showPreview = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      '[data-object-id],[data-tag-name],[data-date]',
+    );
+    if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+    if (!target) {
+      // Leaving a mention for plain text hides the card; a short delay avoids flicker.
+      hoverTimer.current = window.setTimeout(() => setPreview(null), 140);
+      return;
+    }
+    const box = target.getBoundingClientRect();
+    const anchor = { x: Math.min(box.left, window.innerWidth - 300), y: box.bottom + 8 };
+    const objectIdAttr = target.getAttribute('data-object-id');
+    const tagName = target.getAttribute('data-tag-name');
+    const date = target.getAttribute('data-date');
+    hoverTimer.current = window.setTimeout(() => {
+      if (objectIdAttr !== null && objectIdAttr !== '') setPreview({ kind: 'mention', objectId: objectIdAttr, anchor });
+      else if (tagName !== null && tagName !== '') setPreview({ kind: 'tag', name: tagName, anchor });
+      else if (date !== null && date !== '') setPreview({ kind: 'date', date, anchor });
+    }, 220);
+  };
+
+  const hidePreview = () => {
+    if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+    setPreview(null);
+  };
+
+  const onListClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    const mention = target.closest<HTMLElement>('[data-object-id]');
+    if (mention) {
+      const id = mention.getAttribute('data-object-id');
+      if (id !== null && id !== '') api.openObject(id);
+      return;
+    }
+    const tag = target.closest<HTMLElement>('[data-tag-name]');
+    if (tag) {
+      const name = tag.getAttribute('data-tag-name');
+      if (name !== null && name !== '') app.openView('tag', name);
+      return;
+    }
+    const date = target.closest<HTMLElement>('[data-date]');
+    if (date) {
+      const iso = (date.getAttribute('data-date') ?? '').slice(0, 10);
+      if (iso !== '') {
+        void ws.ensureDaily(iso).then((daily) => {
+          api.openObject(daily.id);
+        });
+      }
+    }
+  };
+
+  if (!object) {
+    return (
+      <div className="editor-page">
+        <div className="loading">{t.views.noResults}</div>
+      </div>
+    );
+  }
+
+  const tags = Array.isArray(object.properties['tags'])
+    ? (object.properties['tags'] as Json[]).filter((tag): tag is string => typeof tag === 'string')
+    : [];
+  const tagIndex = ws.tagIndex();
+  const firstId = rows[0] ? idOf(rows[0].block) : null;
+
+  return (
+    <EditorContext.Provider value={api}>
+      <div className="editor-page" data-object={objectId}>
+        {readOnly ? (
+          <div className="editor-banner">
+            <span>{t.trash.title}</span>
+            <button type="button" className="button" onClick={() => void ws.restore(objectId)}>
+              {t.actions.restore}
+            </button>
+          </div>
+        ) : null}
+
+        <div className="editor-scroll">
+          <div className="editor-doc">
+            <header className="editor-head">
+              <div className="editor-type">
+                <Orb kind={ORB_OF[object.type_id] ?? 'note'} size={16} />
+                <span>{ws.typeLabel(object.type_id, lang)}</span>
+                <span className="editor-status">{saving ? t.editor.saving : t.editor.saved}</span>
+              </div>
+
+              <div className="tag-row">
+                {tags.map((name) => (
+                  <HeaderTag
+                    key={name}
+                    name={name}
+                    color={tagIndex.get(name)?.color ?? 'gray'}
+                    onRemove={() => void ws.removeTag(objectId, name)}
+                    onClick={() => app.openView('tag', name)}
+                  />
+                ))}
+                <span className="tag-add-wrap">
+                  <button type="button" className="tag-add" onClick={() => setTagOpen((open) => !open)}>
+                    + {t.actions.addTag}
+                  </button>
+                  {tagOpen ? <TagPicker objectId={objectId} onClose={() => setTagOpen(false)} /> : null}
+                </span>
+              </div>
+
+              <h1
+                ref={titleRef}
+                className="editor-title"
+                contentEditable={!readOnly}
+                suppressContentEditableWarning
+                spellCheck
+                role="textbox"
+                aria-label={t.editor.untitled}
+                data-placeholder={t.editor.untitled}
+                onInput={() => {
+                  if (titleTimer.current !== null) window.clearTimeout(titleTimer.current);
+                  titleTimer.current = window.setTimeout(() => {
+                    titleTimer.current = null;
+                    commitTitle();
+                  }, 220);
+                }}
+                onBlur={commitTitle}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    commitTitle();
+                    if (firstId) api.focusBlock(firstId, 0);
+                    else api.appendBlock();
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    const el = titleRef.current;
+                    if (el && object) el.textContent = object.title;
+                    el?.blur();
+                  }
+                }}
+              />
+            </header>
+
+            <div
+              className="block-list"
+              ref={listRef}
+              onMouseOver={showPreview}
+              onMouseLeave={hidePreview}
+              onClick={onListClick}
+            >
+              {rows.map((row) => (
+                <BlockRow
+                  key={idOf(row.block)}
+                  block={row.block}
+                  sig={row.sig}
+                  group={row.group}
+                  first={row.first}
+                />
+              ))}
+              <button type="button" className="block-tail" onClick={() => api.appendBlock()} aria-label={t.editor.addBlock}>
+                +
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {menu ? (
+          <InlineMenus
+            menu={menu}
+            onSlash={(command) => pickSlash(menu, command)}
+            onMention={(id, title) => insertAtomic(menu, atomicRun('mention', id, title))}
+            onDate={(iso) => insertAtomic(menu, atomicRun('date', iso, iso))}
+            onTag={(name) => insertAtomic(menu, atomicRun('tag', name, name))}
+            onCreate={(typeId) => pickCreate(menu, typeId)}
+            onClose={() => api.closeMenu()}
+          />
+        ) : null}
+
+        {blockMenu ? <BlockActionsMenu state={blockMenu} onClose={() => setBlockMenu(null)} /> : null}
+
+        {selection ? <SelectionToolbar info={selection} onClose={() => setSelectionInfo(null)} /> : null}
+
+        {preview ? <HoverCard preview={preview} onClose={() => setPreview(null)} /> : null}
+      </div>
+    </EditorContext.Provider>
+  );
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+function readBlocks(object: WireObject | undefined): Block[] {
+  const raw = object?.properties['blocks'];
+  return Array.isArray(raw) ? (raw as Block[]) : [];
+}
+
+/** Visible rows with the signature memo uses and the position of each `group_id` run. */
+function buildRows(blocks: Block[]): Row[] {
+  const visible = visibleIndices(blocks);
+  const rows: Row[] = [];
+  for (let at = 0; at < visible.length; at += 1) {
+    const index = visible[at];
+    if (index === undefined) continue;
+    const block = blocks[index];
+    if (!block) continue;
+    const groupId = asString(block['group_id']);
+    let group: GroupPosition = 'none';
+    if (groupId !== '') {
+      const previous = at > 0 ? blocks[visible[at - 1] ?? -1] : undefined;
+      const next = at + 1 < visible.length ? blocks[visible[at + 1] ?? -1] : undefined;
+      const before = previous !== undefined && asString(previous['group_id']) === groupId;
+      const after = next !== undefined && asString(next['group_id']) === groupId;
+      group = before && after ? 'middle' : before ? 'end' : after ? 'start' : 'single';
+    }
+    rows.push({ block, sig: JSON.stringify(block), group, first: at === 0 });
+  }
+  return rows;
+}
+
+/** Attribute selector fragment of an id (ids are hex and never carry quotes). */
+function attr(id: string): string {
+  return id.replace(/["\\]/g, '\\$&');
+}
+

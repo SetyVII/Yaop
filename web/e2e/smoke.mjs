@@ -1,0 +1,156 @@
+// End-to-end smoke test of the web client in a real browser.
+//
+//   pnpm dev --port 5180 &            (or pnpm preview --port 5180)
+//   node e2e/smoke.mjs [url]
+//
+// It creates a vault through the UI, writes a note, reloads, unlocks with the phrase and checks
+// that the content came back from the encrypted IndexedDB. Screenshots land in /tmp.
+
+import { chromium } from 'playwright';
+
+const url = process.argv[2] ?? 'http://localhost:5180/';
+const shots = '/tmp';
+
+const browser = await chromium.launch();
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await context.newPage();
+const errors = [];
+page.on('console', (message) => {
+  if (message.type() === 'error') errors.push(message.text());
+});
+page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+
+function check(condition, message) {
+  if (!condition) throw new Error(`E2E failed: ${message}`);
+  console.log(`✓ ${message}`);
+}
+
+await page.goto(url, { waitUntil: 'networkidle' });
+await page.getByRole('button', { name: 'Crear bóveda nueva' }).click();
+await page.locator('#vault-name').fill('Bóveda E2E');
+await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+await page.waitForSelector('.phrase-word');
+const phrase = (await page.locator('.phrase-text').allInnerTexts()).join(' ');
+check(phrase.split(' ').length === 24, 'onboarding shows 24 words');
+
+// The phrase screen advances with "Siguiente"; the confirmation form ends with confirmOk.
+await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+await page.waitForSelector('.confirm-grid input');
+const fields = page.locator('.confirm-grid .field');
+const words = phrase.split(' ');
+for (let slot = 0; slot < (await fields.count()); slot++) {
+  const row = fields.nth(slot);
+  const label = await row.locator('label').innerText();
+  const position = Number(label.replace(/\D+/g, '')) - 1;
+  await row.locator('input').fill(words[position] ?? '');
+}
+await page.getByRole('button', { name: 'He guardado mi frase' }).click();
+await page.getByRole('button', { name: 'Seguir sin servidor' }).click();
+await page.waitForSelector('.editor-page');
+check(true, 'vault opens into the editor');
+
+// A brand-new note through the split "+ Nuevo" button, then title and a block.
+await page.getByRole('button', { name: /^\+ Nuevo/ }).click();
+await page.waitForTimeout(300);
+await page.locator('.editor-title').click();
+await page.keyboard.type('Nota end to end');
+await page.locator('.block [contenteditable="true"]').first().click();
+await page.keyboard.type('La clave nunca sale del navegador');
+await page.waitForTimeout(700);
+await page.screenshot({ path: `${shots}/yaop-light.png`, fullPage: false });
+
+// Nothing readable may reach IndexedDB: ask the page for the raw rows.
+const leaked = await page.evaluate(async () => {
+  const dbs = (await indexedDB.databases()).map((db) => db.name).filter(Boolean);
+  const findings = [];
+  for (const name of dbs) {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    for (const store of db.objectStoreNames) {
+      const rows = await new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const request = tx.objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const text = JSON.stringify(rows, (_, value) =>
+        value instanceof Uint8Array ? Array.from(value.slice(0, 64)).join(',') : value,
+      );
+      if (/end to end|nunca sale|Nota end/i.test(text)) findings.push(`${name}/${store}`);
+    }
+    db.close();
+  }
+  return findings;
+});
+check(leaked.length === 0, 'IndexedDB holds no plaintext title or block text');
+
+// Palette: Ctrl+K opens, Escape closes.
+await page.keyboard.press('Control+k');
+await page.waitForSelector('.palette');
+await page.keyboard.press('Escape');
+check((await page.locator('.palette').count()) === 0, '⌘K palette opens and closes');
+
+// Dark mode, then reload and unlock with the phrase.
+await page.getByRole('button', { name: 'Cambiar tema' }).click();
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${shots}/yaop-dark.png` });
+await page.reload({ waitUntil: 'networkidle' });
+await page.locator('#lock-phrase').fill(phrase);
+await page.getByRole('button', { name: 'Desbloquear' }).click();
+await page.waitForSelector('.editor-page');
+await page.getByRole('button', { name: /^Nota\b/ }).first().click();
+await page.waitForSelector('.card');
+const cardText = await page.locator('.card').first().innerText();
+check(cardText.includes('Nota end to end'), 'the note is listed after unlocking');
+await page.locator('.card').first().click();
+await page.waitForSelector('.editor-page');
+const title = await page.locator('.editor-title').innerText();
+const body = await page.locator('.block-list').innerText();
+check(title.includes('Nota end to end'), 'title survives a reload and unlock');
+check(body.includes('nunca sale del navegador'), 'block text survives a reload and unlock');
+
+// Every view opens without an error, at 1440 and at 800 px.
+for (const label of ['Calendario', 'Tareas', 'Hábitos', 'Por revisar', 'Consultas', 'Etiquetas', 'Grafo', 'Biblioteca', 'Hoy']) {
+  await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${shots}/yaop-view-${label.replace(/\s+/g, '-')}.png` });
+}
+await page.screenshot({ path: `${shots}/yaop-library.png` });
+
+// Settings opens, its sections render and it closes with Escape.
+await page.getByRole('button', { name: 'Ajustes' }).first().click();
+await page.waitForSelector('.settings, .modal');
+await page.waitForTimeout(400);
+await page.screenshot({ path: `${shots}/yaop-settings.png` });
+await page.keyboard.press('Escape');
+check((await page.locator('.modal').count()) === 0, 'settings modal opens and closes');
+
+// A real narrow window: a fresh page of the same vault at 800 px starts with the chrome closed.
+const narrow = await context.newPage();
+await narrow.setViewportSize({ width: 800, height: 900 });
+await narrow.goto(url, { waitUntil: 'networkidle' });
+if ((await narrow.locator('#lock-phrase').count()) > 0) {
+  await narrow.locator('#lock-phrase').fill(phrase);
+  await narrow.getByRole('button', { name: 'Desbloquear' }).click();
+}
+await narrow.waitForSelector('.editor-page');
+const layout = await narrow.evaluate(() => {
+  const pane = document.querySelector('.pane');
+  return {
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    paneWidth: pane ? pane.getBoundingClientRect().width : 0,
+    sidebar: getComputedStyle(document.querySelector('.sidebar')).transform,
+  };
+});
+check(!layout.overflow, 'no horizontal overflow at 800 px');
+check(layout.paneWidth > 500, `the canvas keeps ${Math.round(layout.paneWidth)} px at 800 px`);
+check(layout.sidebar !== 'none', 'the sidebar is off-canvas at 800 px');
+await narrow.screenshot({ path: `${shots}/yaop-800.png` });
+await narrow.close();
+
+check(errors.length === 0, `no console or page errors (${errors.slice(0, 3).join(' | ')})`);
+await browser.close();
+console.log('E2E OK');

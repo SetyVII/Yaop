@@ -36,6 +36,12 @@ export const en: Shape<typeof es> = {
     library: 'Library',
     collapse: 'Collapse sidebar',
     expand: 'Expand sidebar',
+    navigation: 'Navigation',
+    splitPane: 'Split pane',
+    inspector: 'Inspector',
+    back: 'Back',
+    forward: 'Forward',
+    libraryAll: 'Library',
   },
   actions: {
     cancel: 'Cancel',

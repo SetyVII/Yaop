@@ -1,0 +1,615 @@
+// Onboarding (docs/web-plan.md Fase 3 §2, screens 20 · 27 · 28): the three ways into a vault.
+//
+//   create  → a fresh 32-byte Vault Key, its 24 words shown once, a mandatory check of four
+//             random words, then the vault opens (product §15.2: without the phrase and
+//             without a device the data is unrecoverable, and the app says so).
+//   restore → the 24 words typed or pasted (any spacing), checksum validated before opening.
+//   pair    → the QR JSON of an enrolled device plus the 6 digits it shows; the VK arrives
+//             wrapped by the X25519 transfer key and never in clear (spec/crypto.md §Pairing).
+//
+// The Vault Key lives in this component's state only until the provider takes it; nothing is
+// written to localStorage. `createVault` cannot be used here because it boots the workspace and
+// flips the app to the shell *before* returning the phrase, so the phrase would never reach the
+// screen: the view generates the key, shows it, confirms it and opens the vault with
+// `restoreVault(phrase)`, which derives exactly the key that was shown. The vault name and the
+// server token are queued for the first view that owns a workspace (see `pairingflow.ts`).
+
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useApp } from '../state/app';
+import { IconButton, Orb, Pill } from '../components/Primitives';
+import { closeVault, newVaultKey, openVault, vaultFromPhrase, vaultIdOf, vaultPhrase } from '../core/vault';
+import { VaultDb } from '../core/storage/vaultdb';
+import {
+  PairingFlowError,
+  checkCode,
+  enrollFromMaster,
+  joinPairing,
+  newDeviceId,
+  queueSetup,
+  redeemDeviceToken,
+  pairingTarget,
+  waitForVaultKey,
+  type PairingJoin,
+} from './pairingflow';
+import './onboarding.css';
+
+type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair';
+
+/** Four positions to confirm, as 0-based indexes of the phrase. */
+const CHALLENGE = 4;
+
+export function Onboarding() {
+  const app = useApp();
+  const { t } = app;
+  const [step, setStep] = useState<Step>('home');
+  const [name, setName] = useState('');
+  const [phrase, setPhrase] = useState('');
+  const [key, setKey] = useState<Uint8Array | null>(null);
+  const [positions, setPositions] = useState<number[]>([]);
+  const [answers, setAnswers] = useState<string[]>([]);
+  const [wrong, setWrong] = useState<boolean[]>([]);
+  const [copied, setCopied] = useState(false);
+  const [restoreText, setRestoreText] = useState('');
+  const [qrText, setQrText] = useState('');
+  const [code, setCode] = useState('');
+  const [serverUrl, setServerUrl] = useState('');
+  const [masterToken, setMasterToken] = useState('');
+  const [pendingPhrase, setPendingPhrase] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<'phrase' | 'open' | 'pair' | ''>('');
+  const joining = useRef<AbortController | null>(null);
+
+  // The VK dies with this component: leaving the screen zeroes it.
+  useEffect(() => {
+    return () => {
+      joining.current?.abort();
+      key?.fill(0);
+    };
+  }, [key]);
+
+  const words = phrase === '' ? [] : phrase.split(' ');
+  const clearMessages = () => {
+    setError('');
+    setCopied(false);
+  };
+
+  const goHome = () => {
+    joining.current?.abort();
+    joining.current = null;
+    key?.fill(0);
+    setKey(null);
+    setPhrase('');
+    setPendingPhrase(null);
+    setStep('home');
+    setBusy('');
+    clearMessages();
+  };
+
+  // ── Create ─────────────────────────────────────────────────────────────────
+
+  const startCreate = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy !== '') return;
+    clearMessages();
+    setBusy('phrase');
+    try {
+      const fresh = newVaultKey();
+      const shown = await vaultPhrase(fresh);
+      setKey(fresh);
+      setPhrase(shown);
+      setStep('phrase');
+    } catch (cause) {
+      setError(describe(cause, t));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const askWords = () => {
+    clearMessages();
+    setPositions(pickPositions(CHALLENGE, words.length));
+    setAnswers(Array.from({ length: CHALLENGE }, () => ''));
+    setWrong(Array.from({ length: CHALLENGE }, () => false));
+    setStep('confirm');
+  };
+
+  const confirmWords = (event: FormEvent) => {
+    event.preventDefault();
+    clearMessages();
+    const flags = positions.map((position, index) => !matches(answers[index] ?? '', words[position] ?? ''));
+    setWrong(flags);
+    if (flags.some(Boolean)) {
+      setError(t.onboarding.mismatch);
+      return;
+    }
+    setPendingPhrase(phrase);
+    setStep('server');
+  };
+
+  /**
+   * Opens the vault this flow prepared (a new one from the confirmed phrase, or a restored one)
+   * and, when a server was given, enrolls this device first: the token binds to the device id,
+   * so the id is seeded in the vault meta before the workspace opens.
+   */
+  const openVaultNow = async (withServer: boolean) => {
+    const target = pendingPhrase ?? phrase;
+    if (target === '' || busy !== '') return;
+    clearMessages();
+    setBusy('open');
+    let derived: Uint8Array | null = null;
+    try {
+      if (withServer) {
+        if (serverUrl.trim() === '' || masterToken.trim() === '') {
+          setError(t.toast.error);
+          return;
+        }
+        const vk = key ?? (derived = await vaultFromPhrase(target));
+        const deviceId = await seedDeviceId(vk);
+        const enrolled = await enrollFromMaster({
+          serverUrl: serverUrl.trim(),
+          masterToken: masterToken.trim(),
+          deviceId,
+          name: t.app.name,
+        });
+        queueSetup({ serverUrl: enrolled.serverUrl, token: enrolled.token });
+      }
+      if (name.trim() !== '') queueSetup({ vaultName: name.trim() });
+      await app.restoreVault(target);
+      setKey(null);
+      setPhrase('');
+      setPendingPhrase(null);
+    } catch (cause) {
+      setError(describe(cause, t));
+    } finally {
+      derived?.fill(0);
+      setBusy('');
+    }
+  };
+
+  // ── Restore ────────────────────────────────────────────────────────────────
+
+  const restore = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy !== '') return;
+    clearMessages();
+    setBusy('phrase');
+    try {
+      const typed = restoreText.replace(/\s+/g, ' ').trim().toLowerCase();
+      try {
+        await vaultFromPhrase(typed);
+      } catch {
+        setError(t.onboarding.invalidPhrase);
+        return;
+      }
+      setPendingPhrase(typed);
+      setStep('server');
+    } catch (cause) {
+      setError(describe(cause, t));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // ── Pair ───────────────────────────────────────────────────────────────────
+
+  const pair = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy !== '') return;
+    clearMessages();
+    setBusy('pair');
+    joining.current?.abort();
+    const controller = new AbortController();
+    joining.current = controller;
+    let join: PairingJoin | null = null;
+    try {
+      join = await joinPairing(qrText);
+      checkCode(join, code);
+      const transferred = await waitForVaultKey(join, controller.signal);
+      const phraseOfPeer = await vaultPhrase(transferred.vk);
+      // The token is bound to the device id, so the id has to exist before the vault opens.
+      const deviceId = await seedDeviceId(transferred.vk);
+      const token = await redeemDeviceToken(pairingTarget(join), deviceId, t.app.name);
+      transferred.vk.fill(0);
+      queueSetup({ serverUrl: join.serverUrl, token });
+      await app.restoreVault(phraseOfPeer);
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setError(pairingMessage(cause, t));
+    } finally {
+      if (joining.current === controller) joining.current = null;
+      setBusy('');
+    }
+  };
+
+  const cancelPairing = () => {
+    joining.current?.abort();
+    joining.current = null;
+    setBusy('');
+    clearMessages();
+  };
+
+  const copyPhrase = async () => {
+    const done = await copyText(phrase);
+    setCopied(done);
+    if (!done) setError(describe(new Error('clipboard'), t));
+  };
+
+  // ── Screens ────────────────────────────────────────────────────────────────
+
+  return (
+    <div className="onboard">
+      <div className="onboard-top">
+        <button type="button" className="onboard-brand" onClick={goHome}>
+          <Orb kind="journal" size={22} />
+          <span>{t.app.name}</span>
+        </button>
+        <span className="spacer" />
+        <div className="segmented" role="group" aria-label={t.settings.language}>
+          {(['es', 'en'] as const).map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              aria-pressed={app.lang === lang}
+              onClick={() => app.setLang(lang)}
+            >
+              {lang.toUpperCase()}
+            </button>
+          ))}
+        </div>
+        <IconButton
+          label={t.nav.theme}
+          onClick={() => app.setTheme(app.theme === 'light' ? 'dark' : 'light')}
+        >
+          <span aria-hidden="true">{app.theme === 'light' ? '◐' : '◑'}</span>
+        </IconButton>
+      </div>
+
+      <main className="onboard-main">
+        {step === 'home' ? (
+          <section className="onboard-hero anim-fade-up">
+            <Orb kind="journal" size={54} />
+            <h1>{t.onboarding.title}</h1>
+            <p className="onboard-lead">{t.app.tagline}</p>
+            <p className="onboard-sub">{t.onboarding.subtitle}</p>
+            <div className="onboard-paths">
+              <button type="button" className="onboard-path" onClick={() => setStep('create')}>
+                <span className="onboard-path-title">{t.onboarding.create}</span>
+                <span className="onboard-path-hint">{t.onboarding.nameLabel}</span>
+              </button>
+              <button type="button" className="onboard-path" onClick={() => setStep('restore')}>
+                <span className="onboard-path-title">{t.onboarding.restore}</span>
+                <span className="onboard-path-hint">{t.onboarding.restoreHint}</span>
+              </button>
+              <button type="button" className="onboard-path" onClick={() => setStep('pair')}>
+                <span className="onboard-path-title">{t.onboarding.pair}</span>
+                <span className="onboard-path-hint">{t.onboarding.pairHint}</span>
+              </button>
+            </div>
+            <Pill tone="ok">{t.app.e2ee} · XChaCha20-Poly1305</Pill>
+          </section>
+        ) : null}
+
+        {step === 'create' ? (
+          <form className="onboard-panel anim-fade-up" onSubmit={(event) => void startCreate(event)}>
+            <h2>{t.onboarding.create}</h2>
+            <div className="field">
+              <label htmlFor="vault-name">{t.onboarding.nameLabel}</label>
+              <input
+                id="vault-name"
+                className="input"
+                autoFocus
+                value={name}
+                placeholder={t.onboarding.namePlaceholder}
+                onChange={(event) => setName(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            <p className="onboard-hint">{t.onboarding.subtitle}</p>
+            <Actions>
+              <button type="button" className="button" data-variant="ghost" onClick={goHome}>
+                {t.onboarding.back}
+              </button>
+              <button type="submit" className="button" disabled={busy !== ''}>
+                {t.actions.next}
+              </button>
+            </Actions>
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+
+        {step === 'phrase' ? (
+          <section className="onboard-panel anim-fade-up">
+            <h2>{t.onboarding.passphraseTitle}</h2>
+            <ol className="phrase-grid">
+              {words.map((word, index) => (
+                <li key={`${index}-${word}`} className="phrase-word">
+                  <span className="phrase-index mono">{index + 1}</span>
+                  <span className="phrase-text">{word}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="onboard-warning" role="note">
+              {t.onboarding.passphraseWarning}
+            </div>
+            <Actions>
+              <button type="button" className="button" data-variant="ghost" onClick={() => void copyPhrase()}>
+                {copied ? t.actions.copied : t.onboarding.copyPhrase}
+              </button>
+              <button type="button" className="button" onClick={askWords}>
+                {t.actions.next}
+              </button>
+            </Actions>
+            <ErrorLine message={error} />
+          </section>
+        ) : null}
+
+        {step === 'confirm' ? (
+          <form className="onboard-panel anim-fade-up" onSubmit={confirmWords}>
+            <h2>{t.onboarding.confirmTitle}</h2>
+            <p className="onboard-hint">{t.onboarding.confirmHint}</p>
+            <div className="confirm-grid">
+              {positions.map((position, index) => (
+                <div className="field" key={position}>
+                  <label htmlFor={`word-${position}`}>{t.onboarding.wordN(position + 1)}</label>
+                  <input
+                    id={`word-${position}`}
+                    className="input"
+                    autoFocus={index === 0}
+                    value={answers[index] ?? ''}
+                    aria-invalid={wrong[index] === true}
+                    onChange={(event) => {
+                      const next = [...answers];
+                      next[index] = event.target.value;
+                      setAnswers(next);
+                      const flags = [...wrong];
+                      flags[index] = false;
+                      setWrong(flags);
+                    }}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </div>
+              ))}
+            </div>
+            <Actions>
+              <button type="button" className="button" data-variant="ghost" onClick={() => setStep('phrase')}>
+                {t.onboarding.back}
+              </button>
+              <button type="submit" className="button">
+                {t.onboarding.confirmOk}
+              </button>
+            </Actions>
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+
+        {step === 'server' ? (
+          <form
+            className="onboard-panel anim-fade-up"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void openVaultNow(true);
+            }}
+          >
+            <h2>{t.settings.server}</h2>
+            <div className="field">
+              <label htmlFor="server-url">{t.onboarding.serverLabel}</label>
+              <input
+                id="server-url"
+                className="input"
+                value={serverUrl}
+                placeholder={t.onboarding.serverPlaceholder}
+                onChange={(event) => setServerUrl(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                inputMode="url"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="server-token">{t.onboarding.tokenLabel}</label>
+              <input
+                id="server-token"
+                className="input"
+                type="password"
+                value={masterToken}
+                onChange={(event) => setMasterToken(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            <Actions>
+              <button type="button" className="button" data-variant="ghost" onClick={() => void openVaultNow(false)}>
+                {t.onboarding.offline}
+              </button>
+              <button
+                type="submit"
+                className="button"
+                disabled={busy !== '' || serverUrl.trim() === '' || masterToken.trim() === ''}
+              >
+                {t.onboarding.connect}
+              </button>
+            </Actions>
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+
+        {step === 'restore' ? (
+          <form className="onboard-panel anim-fade-up" onSubmit={(event) => void restore(event)}>
+            <h2>{t.onboarding.restoreTitle}</h2>
+            <div className="field">
+              <label htmlFor="restore-phrase">{t.onboarding.restoreHint}</label>
+              <textarea
+                id="restore-phrase"
+                className="textarea mono"
+                autoFocus
+                rows={4}
+                value={restoreText}
+                onChange={(event) => setRestoreText(event.target.value)}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+            <Actions>
+              <button type="button" className="button" data-variant="ghost" onClick={goHome}>
+                {t.onboarding.back}
+              </button>
+              <button type="submit" className="button" disabled={busy !== '' || restoreText.trim() === ''}>
+                {t.onboarding.restoreGo}
+              </button>
+            </Actions>
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+
+        {step === 'pair' ? (
+          <form className="onboard-panel anim-fade-up" onSubmit={(event) => void pair(event)}>
+            <h2>{t.onboarding.pairTitle}</h2>
+            <p className="onboard-hint">{t.onboarding.pairHint}</p>
+            <div className="field">
+              <label htmlFor="pairing-qr">{t.onboarding.pairHint}</label>
+              <textarea
+                id="pairing-qr"
+                className="textarea mono"
+                autoFocus
+                rows={3}
+                value={qrText}
+                onChange={(event) => setQrText(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="pairing-code">{t.onboarding.pairCode}</label>
+              <input
+                id="pairing-code"
+                className="input mono"
+                inputMode="numeric"
+                maxLength={6}
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+                autoComplete="off"
+              />
+            </div>
+            {busy === 'pair' ? (
+              <p className="onboard-hint" role="status">
+                {t.onboarding.pairWait}
+              </p>
+            ) : null}
+            <Actions>
+              {busy === 'pair' ? (
+                <button type="button" className="button" data-variant="ghost" onClick={cancelPairing}>
+                  {t.actions.cancel}
+                </button>
+              ) : (
+                <button type="button" className="button" data-variant="ghost" onClick={goHome}>
+                  {t.onboarding.back}
+                </button>
+              )}
+              <button
+                type="submit"
+                className="button"
+                disabled={busy !== '' || qrText.trim() === '' || code.length !== 6}
+              >
+                {t.onboarding.connect}
+              </button>
+            </Actions>
+            <button type="button" className="onboard-link" onClick={goHome}>
+              {t.onboarding.offline}
+            </button>
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+      </main>
+    </div>
+  );
+}
+
+// ── Small pieces ─────────────────────────────────────────────────────────────
+
+function Actions({ children }: { children: ReactNode }) {
+  return <div className="onboard-actions">{children}</div>;
+}
+
+function ErrorLine({ message }: { message: string }) {
+  return (
+    <p className="onboard-error" role="alert" aria-live="polite">
+      {message}
+    </p>
+  );
+}
+
+/** Four distinct 0-based positions, in draw order (crypto random, never Math.random). */
+function pickPositions(count: number, size: number): number[] {
+  const chosen = new Set<number>();
+  const buffer = new Uint32Array(count * 2);
+  while (chosen.size < count) {
+    globalThis.crypto.getRandomValues(buffer);
+    for (const value of buffer) {
+      if (chosen.size >= count) break;
+      chosen.add(value % size);
+    }
+  }
+  return [...chosen].sort((a, b) => a - b);
+}
+
+function matches(answer: string, word: string): boolean {
+  return answer.trim().toLowerCase() === word.toLowerCase();
+}
+
+/**
+ * Seeds the workspace's device id before the vault opens: `/v1/devices/enroll` and the pairing
+ * enroll bind the token to this id, and `Workspace.open` reads it from the vault meta.
+ */
+async function seedDeviceId(vk: Uint8Array): Promise<string> {
+  const deviceId = newDeviceId();
+  const session = await openVault(vk);
+  const db = await VaultDb.open(vaultIdOf(session));
+  await db.setMeta('device_id', deviceId);
+  db.close();
+  closeVault(session);
+  return deviceId;
+}
+
+/** Clipboard with the non-secure-context fallback (the web client may be served over LAN http). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (globalThis.isSecureContext && navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to the textarea */
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '0';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const done = document.execCommand('copy');
+    document.body.removeChild(area);
+    return done;
+  } catch {
+    return false;
+  }
+}
+
+/** Failures become one translated line: the technical detail never reaches the screen. */
+function describe(cause: unknown, t: ReturnType<typeof useApp>['t']): string {
+  if (cause instanceof PairingFlowError) return pairingMessage(cause, t);
+  return t.toast.error;
+}
+
+function pairingMessage(cause: unknown, t: ReturnType<typeof useApp>['t']): string {
+  if (cause instanceof PairingFlowError) {
+    if (cause.failure === 'network') return t.toast.offline;
+    if (cause.failure === 'code') return t.onboarding.mismatch;
+  }
+  return t.toast.error;
+}

@@ -1,0 +1,429 @@
+// App session and UI state. One provider owns the vault handle, the theme, the language and the
+// open tabs; components read it through `useApp()`.
+//
+// The Vault Key only lives in `Workspace.session`: it is never written to localStorage,
+// sessionStorage or IndexedDB, and locking zeroes it (product §18).
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { VaultDb, databaseName } from '../core/storage/vaultdb';
+import { openVault, vaultFromPhrase, vaultPhrase, vaultIdOf, type VaultSession } from '../core/vault';
+import { Workspace } from './workspace';
+import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
+import { I18nProvider, translator, type Lang } from '../i18n';
+import type { Shape } from '../i18n';
+import { es } from '../i18n/es';
+
+export type Theme = 'light' | 'dark';
+export type AppStatus = 'loading' | 'onboarding' | 'locked' | 'ready';
+
+export type TabKind =
+  | 'object'
+  | 'today'
+  | 'calendar'
+  | 'tasks'
+  | 'habits'
+  | 'inbox'
+  | 'sets'
+  | 'tags'
+  | 'tag'
+  | 'graph'
+  | 'trash'
+  | 'library';
+
+export interface Tab {
+  id: string;
+  kind: TabKind;
+  /** Object id, type id or tag name depending on kind. */
+  target?: string;
+  title?: string;
+}
+
+export interface AppApi {
+  status: AppStatus;
+  ws: Workspace | null;
+  version: number;
+  theme: Theme;
+  lang: Lang;
+  t: Shape<typeof es>;
+  tabs: Tab[];
+  activeTab: string;
+  splitTab: string | null;
+  sidebarOpen: boolean;
+  inspectorOpen: boolean;
+  paletteOpen: boolean;
+  settingsOpen: boolean;
+  settingsSection: string;
+  /** Auto-lock timeout in minutes; 0 disables it. */
+  autoLock: number;
+  openTab: (tab: Tab) => void;
+  openObject: (id: string, split?: boolean) => void;
+  openView: (kind: TabKind, target?: string) => void;
+  closeTab: (id: string) => void;
+  setActiveTab: (id: string) => void;
+  setSplitTab: (id: string | null) => void;
+  toggleSidebar: () => void;
+  toggleInspector: () => void;
+  setPalette: (open: boolean) => void;
+  setSettings: (open: boolean, section?: string) => void;
+  setTheme: (theme: Theme) => void;
+  setLang: (lang: Lang) => void;
+  setAutoLock: (minutes: number) => void;
+  toast: (message: string) => void;
+  toastMessage: string;
+  lock: () => void;
+  createVault: (name: string) => Promise<string>;
+  restoreVault: (phrase: string) => Promise<void>;
+  unlock: (phrase: string) => Promise<void>;
+  syncNow: () => Promise<void>;
+  syncing: boolean;
+  pending: number;
+}
+
+const AppContext = createContext<AppApi | null>(null);
+
+export function useApp(): AppApi {
+  const value = useContext(AppContext);
+  if (!value) throw new Error('useApp outside AppProvider');
+  return value;
+}
+
+export function useWorkspace(): Workspace {
+  const { ws } = useApp();
+  if (!ws) throw new Error('workspace not ready');
+  return ws;
+}
+
+const THEME_KEY = 'yaop.theme';
+const LANG_KEY = 'yaop.lang';
+const LOCK_KEY = 'yaop.autolock';
+const VAULT_KEY = 'yaop.hasVault';
+
+function readPref<T extends string>(key: string, fallback: T): T {
+  try {
+    return (localStorage.getItem(key) as T | null) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePref(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode: the pref just does not persist */
+  }
+}
+
+const VIEW_TITLES: Record<string, string> = {
+  today: 'nav.home',
+  calendar: 'nav.calendar',
+  tasks: 'nav.tasks',
+  habits: 'nav.habits',
+  inbox: 'nav.review',
+  sets: 'nav.sets',
+  tags: 'nav.tags',
+  graph: 'nav.graph',
+  trash: 'nav.trash',
+  library: 'nav.library',
+};
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<AppStatus>('loading');
+  const [ws, setWs] = useState<Workspace | null>(null);
+  const [version, setVersion] = useState(0);
+  const [theme, setThemeState] = useState<Theme>(() => readPref<Theme>(THEME_KEY, 'light'));
+  const [lang, setLangState] = useState<Lang>(() => readPref<Lang>(LANG_KEY, 'es'));
+  const [autoLock, setAutoLockState] = useState<number>(() => Number(readPref(LOCK_KEY, '15')) || 0);
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 'today', kind: 'today' }]);
+  const [activeTab, setActiveTab] = useState('today');
+  const [splitTab, setSplitTab] = useState<string | null>(null);
+  // Narrow windows start with the chrome out of the way; both panes stay one click away.
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 900);
+  const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1100);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState('account');
+  const [toastMessage, setToastMessage] = useState('');
+  const [pending, setPending] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const toastTimer = useRef<number | null>(null);
+  const lockTimer = useRef<number | null>(null);
+
+  const t = useMemo(() => translator(lang), [lang]);
+
+  useEffect(() => {
+    document.documentElement.dataset['theme'] = theme;
+    writePref(THEME_KEY, theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    writePref(LANG_KEY, lang);
+  }, [lang]);
+
+  useEffect(() => {
+    writePref(LOCK_KEY, String(autoLock));
+  }, [autoLock]);
+
+  useEffect(() => {
+    let hasVault = false;
+    try {
+      hasVault = localStorage.getItem(VAULT_KEY) === '1';
+    } catch {
+      hasVault = false;
+    }
+    setStatus(hasVault ? 'locked' : 'onboarding');
+  }, []);
+
+  // Re-render on every workspace change (save, merge, sync).
+  useEffect(() => {
+    if (!ws) return;
+    return ws.subscribe(() => setVersion((value) => value + 1));
+  }, [ws]);
+
+  const toast = useCallback((message: string) => {
+    setToastMessage(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMessage(''), 2600);
+  }, []);
+
+  const refreshPending = useCallback(async () => {
+    if (!ws) return;
+    setPending(await ws.outboxCount());
+  }, [ws]);
+
+  useEffect(() => {
+    void refreshPending();
+  }, [refreshPending, version]);
+
+  const boot = useCallback(async (session: VaultSession): Promise<Workspace> => {
+    const db = await VaultDb.open(vaultIdOf(session));
+    const workspace = await Workspace.open({ session, db });
+    setWs(workspace);
+    setStatus('ready');
+    setTabs([{ id: 'today', kind: 'today' }]);
+    setActiveTab('today');
+    try {
+      localStorage.setItem(VAULT_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+    setPending(await workspace.outboxCount());
+    return workspace;
+  }, []);
+
+  const createVault = useCallback(
+    async (name: string) => {
+      const session = await openVault(newKey());
+      const workspace = await boot(session);
+      await workspace.setMeta('vault_name', name);
+      return vaultPhrase(session.vk);
+    },
+    [boot],
+  );
+
+  const restoreVault = useCallback(
+    async (phrase: string) => {
+      const vk = await vaultFromPhrase(phrase);
+      await boot(await openVault(vk));
+    },
+    [boot],
+  );
+
+  const unlock = useCallback(
+    async (phrase: string) => {
+      const vk = await vaultFromPhrase(phrase);
+      await boot(await openVault(vk));
+    },
+    [boot],
+  );
+
+  const lock = useCallback(() => {
+    if (ws) {
+      ws.lock();
+      setWs(null);
+    }
+    setStatus('locked');
+    setTabs([{ id: 'today', kind: 'today' }]);
+    setActiveTab('today');
+    setSplitTab(null);
+  }, [ws]);
+
+  // Idle lock: any interaction resets the timer (product §18).
+  useEffect(() => {
+    if (status !== 'ready' || autoLock <= 0) return;
+    const reset = () => {
+      if (lockTimer.current) window.clearTimeout(lockTimer.current);
+      lockTimer.current = window.setTimeout(() => lock(), autoLock * 60_000);
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'focus'] as const;
+    for (const event of events) window.addEventListener(event, reset, { passive: true });
+    reset();
+    return () => {
+      for (const event of events) window.removeEventListener(event, reset);
+      if (lockTimer.current) window.clearTimeout(lockTimer.current);
+    };
+  }, [authLockKey(status, autoLock), lock]);
+
+  const openTab = useCallback((tab: Tab) => {
+    setTabs((current) => (current.some((item) => item.id === tab.id) ? current : [...current, tab]));
+    setActiveTab(tab.id);
+  }, []);
+
+  const openObject = useCallback(
+    (id: string) => {
+      openTab({ id: `object:${id}`, kind: 'object', target: id });
+    },
+    [openTab],
+  );
+
+  const openView = useCallback(
+    (kind: TabKind, target?: string) => {
+      const id = target ? `${kind}:${target}` : kind;
+      openTab({ id, kind, target });
+    },
+    [openTab],
+  );
+
+  const closeTab = useCallback(
+    (id: string) => {
+      setTabs((current) => {
+        const next = current.filter((tab) => tab.id !== id);
+        const safe = next.length > 0 ? next : [{ id: 'today', kind: 'today' as TabKind }];
+        if (activeTab === id) setActiveTab(safe[safe.length - 1]!.id);
+        if (splitTab === id) setSplitTab(null);
+        return safe;
+      });
+    },
+    [activeTab, splitTab],
+  );
+
+  const syncNow = useCallback(async () => {
+    if (!ws) return;
+    setSyncing(true);
+    try {
+      const settings = await loadSyncSettings(ws);
+      // Offline is the normal state of a local-first vault: it is not an error to report.
+      if (settings.url === '') return;
+      const round = await syncWorkspace(ws);
+      if (round) toast(`${t.toast.synced} · ${round.pulled}↓ ${round.pushed}↑`);
+    } catch (error) {
+      toast(describeSyncError(error));
+    } finally {
+      setSyncing(false);
+      setPending(await ws.outboxCount());
+    }
+  }, [ws, t, toast]);
+
+  // One sync round on unlock and then every two minutes; offline is a normal state.
+  useEffect(() => {
+    if (!ws) return;
+    let cancelled = false;
+    const run = async () => {
+      if (cancelled) return;
+      try {
+        await syncNow();
+      } catch {
+        /* already toasted */
+      }
+    };
+    void run();
+    const interval = window.setInterval(run, 120_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [ws, syncNow]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Warn before closing the tab: the VK dies with the document (product §18).
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const onUnload = () => {
+      ws?.lock();
+    };
+    window.addEventListener('pagehide', onUnload);
+    return () => window.removeEventListener('pagehide', onUnload);
+  }, [status, ws]);
+
+  const api: AppApi = {
+    status,
+    ws,
+    version,
+    theme,
+    lang,
+    t,
+    tabs,
+    activeTab,
+    splitTab,
+    sidebarOpen,
+    inspectorOpen,
+    paletteOpen,
+    settingsOpen,
+    settingsSection,
+    autoLock,
+    openTab,
+    openObject,
+    openView,
+    closeTab,
+    setActiveTab,
+    setSplitTab,
+    toggleSidebar: () => setSidebarOpen((open) => !open),
+    toggleInspector: () => setInspectorOpen((open) => !open),
+    setPalette: setPaletteOpen,
+    setSettings: (open, section) => {
+      setSettingsOpen(open);
+      if (section) setSettingsSection(section);
+    },
+    setTheme: setThemeState,
+    setLang: setLangState,
+    setAutoLock: setAutoLockState,
+    toast,
+    toastMessage,
+    lock,
+    createVault,
+    restoreVault,
+    unlock,
+    syncNow,
+    syncing,
+    pending,
+  };
+
+  return (
+    <AppContext.Provider value={api}>
+      <I18nProvider lang={lang}>{children}</I18nProvider>
+    </AppContext.Provider>
+  );
+}
+
+function newKey(): Uint8Array {
+  const vk = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(vk);
+  return vk;
+}
+
+/** A changing dependency for the idle timer, so changing the timeout re-arms it. */
+function authLockKey(status: AppStatus, minutes: number): string {
+  return `${status}:${minutes}`;
+}
+
+export { databaseName, VIEW_TITLES };

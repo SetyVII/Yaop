@@ -1,0 +1,581 @@
+// One row of the block list: the handles, the indent guides and the renderer of its type.
+//
+// The row is memoised on a signature of the block (its canonical JSON), so saving one block
+// re-renders one row and not the thousand of the document. Every renderer is a pure function of
+// the block; the only local state is the table grid and the object picker of an embed, which are
+// editor artefacts and never a copy of the vault.
+
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { Block } from '../core/model/doc';
+import { MATH_GLYPH } from '../core/model/spans';
+import { asNumber, asString, isJsonObject } from '../core/model/wire';
+import { CALLOUT_TYPES, DEFAULT_EMOJI, levelOf, listMarker, typeOf } from './blockops';
+import { useEditor } from './context';
+import { BlockText } from './richText';
+import { anchorOf, ObjectPicker } from './Menus';
+
+/** Where a block sits inside a `group_id` run (`spec/text.md` §Groups). */
+export type GroupPosition = 'none' | 'start' | 'middle' | 'end' | 'single';
+
+export interface BlockRowProps {
+  block: Block;
+  /** Canonical JSON of the block: what memo compares. */
+  sig: string;
+  group: GroupPosition;
+  first: boolean;
+}
+
+/** Languages offered by the code block (identifiers, never translated). */
+const CODE_LANGUAGES = [
+  'text',
+  'kotlin',
+  'java',
+  'swift',
+  'python',
+  'javascript',
+  'typescript',
+  'go',
+  'rust',
+  'c',
+  'cpp',
+  'csharp',
+  'php',
+  'ruby',
+  'sql',
+  'bash',
+  'json',
+  'yaml',
+  'html',
+  'css',
+  'markdown',
+  'latex',
+];
+
+function BlockRowBase({ block, group, first }: BlockRowProps) {
+  const api = useEditor();
+  const { t } = api;
+  const type = typeOf(block);
+  const id = asString(block.id);
+  const level = levelOf(block);
+  const style = { '--level': level } as CSSProperties;
+  const placeholder = first && type === 'paragraph' ? t.editor.placeholder : undefined;
+
+  return (
+    <div
+      className="block"
+      data-block={id}
+      data-type={type}
+      data-group={group}
+      style={style}
+      tabIndex={-1}
+    >
+      <div className="block-gutter">
+        <button
+          type="button"
+          className="block-handle"
+          aria-label={t.editor.addBlock}
+          title={t.editor.addBlock}
+          onClick={() => api.insertAfter(id)}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="block-handle block-handle-menu"
+          aria-label={t.editor.blockMenu}
+          title={t.editor.blockMenu}
+          onClick={(event) => {
+            api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) });
+          }}
+        >
+          ⋮⋮
+        </button>
+      </div>
+      <div className="block-body">
+        {level > 0 ? (
+          <span className="guides" aria-hidden="true">
+            {Array.from({ length: level }, (_, index) => (
+              <i key={index} />
+            ))}
+          </span>
+        ) : null}
+        <div className="block-content">
+          <BlockBody block={block} placeholder={placeholder} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const BlockRow = memo(
+  BlockRowBase,
+  (prev, next) =>
+    prev.sig === next.sig && prev.group === next.group && prev.first === next.first,
+);
+
+function BlockBody({ block, placeholder }: { block: Block; placeholder?: string }) {
+  const api = useEditor();
+  const { t } = api;
+  const type = typeOf(block);
+  const id = asString(block.id);
+
+  switch (type) {
+    case 'heading': {
+      const level = Math.min(4, Math.max(1, asNumber(block['level']) ?? 1));
+      return (
+        <BlockText
+          block={block}
+          className={`bt-heading bt-h${level}`}
+          label={t.blocks[`heading${Math.min(3, level)}` as 'heading1' | 'heading2' | 'heading3']}
+        />
+      );
+    }
+    case 'bullet_list':
+    case 'numbered_list':
+    case 'alphabetic_list':
+    case 'roman_list':
+      return (
+        <div className="bt-list">
+          <span className="list-marker" aria-hidden="true">
+            {listMarker(block)}
+          </span>
+          <BlockText block={block} className="bt-list-text" label={t.blocks[type as 'bullet_list']} />
+        </div>
+      );
+    case 'todo': {
+      const checked = block['checked'] === true;
+      return (
+        <div className="bt-list" data-checked={checked ? 'true' : 'false'}>
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={checked}
+            aria-label={t.editor.checked}
+            className="todo-box"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => api.toggleField(id, 'checked', !checked)}
+          >
+            {checked ? '✓' : ''}
+          </button>
+          <BlockText block={block} className={`bt-list-text${checked ? ' is-checked' : ''}`} label={t.blocks.todo} />
+        </div>
+      );
+    }
+    case 'toggle': {
+      const expanded = block['expanded'] !== false;
+      return (
+        <div className="bt-toggle">
+          <button
+            type="button"
+            className="toggle-caret"
+            aria-expanded={expanded}
+            aria-label={expanded ? t.editor.collapse : t.editor.expand}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => api.toggleField(id, 'expanded', !expanded)}
+          >
+            {expanded ? '▾' : '▸'}
+          </button>
+          <BlockText block={block} label={t.blocks.toggle} />
+        </div>
+      );
+    }
+    case 'quote':
+      return (
+        <div className="bt-quote">
+          <BlockText block={block} label={t.blocks.quote} />
+        </div>
+      );
+    case 'callout': {
+      const callout = CALLOUT_TYPES.includes(asString(block['callout_type']) as 'NOTE') ? asString(block['callout_type']) : 'NOTE';
+      const emoji = asString(block['emoji']) || DEFAULT_EMOJI;
+      return (
+        <div className="bt-callout" data-callout={callout}>
+          <span className="callout-emoji" aria-hidden="true">
+            {emoji}
+          </span>
+          <BlockText block={block} label={t.blocks.callout} />
+        </div>
+      );
+    }
+    case 'code':
+      return <CodeBlock block={block} />;
+    case 'math':
+      return <MathBlock block={block} />;
+    case 'divider':
+      return <hr className="bt-divider" />;
+    case 'table':
+      return <TableBlock block={block} />;
+    case 'embed':
+      return <EmbedBlock block={block} />;
+    case 'image':
+      return <ImageBlock block={block} />;
+    case 'audio':
+      return <AudioBlock block={block} />;
+    case 'pdf':
+      return <PdfBlock block={block} />;
+    case 'bookmark':
+      return <BookmarkBlock block={block} />;
+    case 'canvas':
+      return (
+        <div className="block-card canvas-card">
+          <span className="card-badge" aria-hidden="true">
+            ▦
+          </span>
+          <div className="card-main">
+            <span className="card-title">{t.blocks.canvas}</span>
+            <span className="card-meta">{asString(block['text'])}</span>
+          </div>
+        </div>
+      );
+    default:
+      return <BlockText block={block} placeholder={placeholder} label={t.blocks.paragraph} />;
+  }
+}
+
+// ── Code ──────────────────────────────────────────────────────────────────────
+
+function CodeBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const text = asString(block['text']);
+  const language = asString(block['language']) || 'kotlin';
+  const lines = text === '' ? 2 : text.split('\n').length;
+  const languages = CODE_LANGUAGES.includes(language) ? CODE_LANGUAGES : [language, ...CODE_LANGUAGES];
+
+  return (
+    <div className="block-card code-card">
+      <header className="card-head">
+        <span className="card-badge" aria-hidden="true">
+          {'{ }'}
+        </span>
+        <label className="sr-only" htmlFor={`lang-${id}`}>
+          {t.editor.language}
+        </label>
+        <select
+          id={`lang-${id}`}
+          className="select code-language"
+          value={language}
+          onChange={(event) => api.editFields(id, { language: event.target.value })}
+        >
+          {languages.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+        <div className="spacer" />
+        <button
+          type="button"
+          className="pill"
+          onClick={() => {
+            void navigator.clipboard?.writeText(text);
+            api.notify(t.actions.copied);
+          }}
+        >
+          {t.editor.copyCode}
+        </button>
+      </header>
+      <textarea
+        className="code-text"
+        value={text}
+        rows={Math.min(28, Math.max(2, lines))}
+        spellCheck={false}
+        aria-label={t.editor.code}
+        onChange={(event) => api.editFields(id, { text: event.target.value })}
+      />
+    </div>
+  );
+}
+
+// ── Math ──────────────────────────────────────────────────────────────────────
+
+function latexOf(block: Block): string {
+  const runs = Array.isArray(block['runs']) ? block['runs'] : [];
+  for (const value of runs) {
+    if (isJsonObject(value)) return asString(value['latex']);
+  }
+  return '';
+}
+
+function MathBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const latex = latexOf(block);
+  return (
+    <div className="block-card math-card">
+      <span className="card-badge" aria-hidden="true">
+        ∑
+      </span>
+      <input
+        className="input math-input"
+        value={latex}
+        placeholder={t.blocks.math}
+        aria-label={t.blocks.math}
+        spellCheck={false}
+        onChange={(event) => {
+          const value = event.target.value;
+          api.editFields(id, {
+            runs: [{ text: MATH_GLYPH, type: 'math', latex: value, display: true }],
+          });
+        }}
+      />
+      <code className="math-chip">{latex === '' ? `$${t.blocks.math}$` : `$${latex}$`}</code>
+    </div>
+  );
+}
+
+// ── Table ─────────────────────────────────────────────────────────────────────
+
+function tableRows(block: Block): string[][] {
+  const raw = Array.isArray(block['rows']) ? block['rows'] : [];
+  const rows = raw.map((row) =>
+    Array.isArray(row)
+      ? row.map((cell) => (isJsonObject(cell) ? asString(cell['text']) : asString(cell)))
+      : [''],
+  );
+  const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  if (rows.length === 0 || width === 0) return [['', ''], ['', ''], ['', '']];
+  return rows.map((row) => {
+    const next = [...row];
+    while (next.length < width) next.push('');
+    return next;
+  });
+}
+
+function TableBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const stored = useMemo(() => tableRows(block), [block]);
+  const [rows, setRows] = useState<string[][]>(stored);
+  const box = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (box.current && box.current.contains(document.activeElement)) return;
+    setRows(stored);
+  }, [stored]);
+
+  const commit = (next: string[][]) => {
+    setRows(next);
+    api.editFields(id, { rows: next.map((row) => row.map((text) => ({ text }))) });
+  };
+
+  const setCell = (row: number, column: number, value: string) => {
+    const next = rows.map((line) => [...line]);
+    const line = next[row];
+    if (!line) return;
+    line[column] = value;
+    commit(next);
+  };
+
+  const addRow = () => {
+    const width = rows[0]?.length ?? 2;
+    commit([...rows.map((row) => [...row]), Array.from({ length: width }, () => '')]);
+  };
+
+  const addColumn = () => {
+    commit(rows.map((row) => [...row, '']));
+  };
+
+  return (
+    <div className="block-card table-card" ref={box}>
+      <div
+        className="table-grid"
+        style={{ '--cols': rows[0]?.length ?? 2 } as CSSProperties}
+        role="grid"
+        aria-label={t.blocks.table}
+      >
+        {rows.map((row, rowIndex) =>
+          row.map((cell, columnIndex) => (
+            <input
+              key={`${rowIndex}-${columnIndex}`}
+              className="table-cell"
+              value={cell}
+              aria-label={`${t.blocks.table} ${rowIndex + 1}.${columnIndex + 1}`}
+              onChange={(event) => setCell(rowIndex, columnIndex, event.target.value)}
+            />
+          )),
+        )}
+      </div>
+      <footer className="card-foot">
+        <button type="button" className="pill" onClick={addRow}>
+          {t.editor.tableAddRow}
+        </button>
+        <button type="button" className="pill" onClick={addColumn}>
+          {t.editor.tableAddColumn}
+        </button>
+      </footer>
+    </div>
+  );
+}
+
+// ── Media and link cards ──────────────────────────────────────────────────────
+
+function EmbedBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const objectId = asString(block['object_id']);
+  const target = objectId === '' ? null : api.objectOf(objectId);
+  const [picking, setPicking] = useState(false);
+
+  if (objectId !== '' && target) {
+    return (
+      <button
+        type="button"
+        className="block-card embed-card"
+        onClick={() => api.openObject(objectId)}
+        title={t.actions.open}
+      >
+        <span className="card-badge" aria-hidden="true">
+          ⊞
+        </span>
+        <span className="card-main">
+          <span className="card-title">{target.title || t.editor.untitled}</span>
+          <span className="card-meta">{api.typeLabel(target.typeId)}</span>
+        </span>
+        <span className="card-action">{t.actions.open}</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="block-card embed-card">
+      <span className="card-badge" aria-hidden="true">
+        ⊞
+      </span>
+      <span className="card-main">
+        <span className="card-title">{t.blocks.embed}</span>
+        <span className="card-meta">{objectId}</span>
+      </span>
+      <button type="button" className="pill" onClick={() => setPicking(true)}>
+        {t.actions.select}
+      </button>
+      {picking ? (
+        <ObjectPicker
+          onClose={() => setPicking(false)}
+          onPick={(picked) => {
+            setPicking(false);
+            api.editFields(id, { object_id: picked });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ImageBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const width = Math.round((asNumber(block['width_percent']) ?? 1) * 100);
+  const asset = asString(block['asset_id']);
+  return (
+    <div className="block-card image-card">
+      <div className="image-frame" style={{ width: `${Math.max(25, Math.min(100, width))}%` }}>
+        <span className="image-placeholder" aria-hidden="true">
+          ▣
+        </span>
+        <span className="card-meta">{asset || t.blocks.image}</span>
+      </div>
+      <div className="card-foot">
+        <BlockText block={block} className="caption" placeholder={t.editor.imageCaption} label={t.editor.imageCaption} />
+        <label className="sr-only" htmlFor={`width-${id}`}>
+          {t.editor.viewFull}
+        </label>
+        <select
+          id={`width-${id}`}
+          className="select width-select"
+          value={width}
+          onChange={(event) => api.editFields(id, { width_percent: Number(event.target.value) / 100 })}
+        >
+          {[25, 50, 75, 100].map((option) => (
+            <option key={option} value={option}>
+              {option}%
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function AudioBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const seconds = asNumber(block['duration_seconds']) ?? 0;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.floor(seconds % 60);
+  return (
+    <div className="block-card media-card">
+      <span className="card-badge" aria-hidden="true">
+        ▶
+      </span>
+      <span className="card-main">
+        <span className="card-title">{asString(block['asset_id']) || t.blocks.audio}</span>
+        <span className="card-meta">
+          {t.blocks.audio} · {minutes}:{String(rest).padStart(2, '0')}
+        </span>
+      </span>
+      <span className="card-action" aria-hidden="true">
+        ♪
+      </span>
+    </div>
+  );
+}
+
+function PdfBlock({ block }: { block: Block }) {
+  const { t } = useEditor();
+  const pages = asNumber(block['page_count']) ?? 1;
+  const read = asNumber(block['last_read_page']) ?? 1;
+  return (
+    <div className="block-card media-card">
+      <span className="card-badge" aria-hidden="true">
+        ▤
+      </span>
+      <span className="card-main">
+        <span className="card-title">{asString(block['file_name'])}</span>
+        <span className="card-meta">
+          {t.blocks.pdf} · {read}/{pages}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function BookmarkBlock({ block }: { block: Block }) {
+  const api = useEditor();
+  const { t } = api;
+  const id = asString(block.id);
+  const url = asString(block['url']);
+  const domain = asString(block['domain']);
+  return (
+    <div className="block-card bookmark-card">
+      <div className="card-main">
+        <input
+          className="input bookmark-title"
+          value={asString(block['title'])}
+          placeholder={t.blocks.bookmark}
+          aria-label={t.blocks.bookmark}
+          onChange={(event) => api.editFields(id, { title: event.target.value })}
+        />
+        <input
+          className="input bookmark-url"
+          value={url}
+          placeholder="https://"
+          aria-label={t.editor.bookmarkOpen}
+          spellCheck={false}
+          onChange={(event) => api.editFields(id, { url: event.target.value })}
+        />
+        <span className="card-meta">{domain || asString(block['description'])}</span>
+      </div>
+      {url === '' ? null : (
+        <a className="pill" href={url} target="_blank" rel="noreferrer noopener">
+          {t.editor.bookmarkOpen}
+        </a>
+      )}
+    </div>
+  );
+}

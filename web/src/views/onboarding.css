@@ -1,0 +1,268 @@
+/* Onboarding and lock screen (screens 20 · 27 · 28). Tokens only: no literal colour. */
+
+.onboard {
+  min-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background:
+    radial-gradient(120% 90% at 15% 0%, var(--bg-subtle) 0%, transparent 60%),
+    var(--bg-canvas);
+  color: var(--ink-body);
+}
+
+/* Lock screen shares the frame but pins its card to the middle. */
+.onboard.is-locked .onboard-main {
+  align-items: center;
+  justify-content: center;
+}
+
+.onboard-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.onboard-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+.onboard-top .segmented button {
+  font-size: var(--fs-2xs);
+}
+
+.onboard-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: var(--sp-6) var(--sp-5) var(--sp-8);
+}
+
+.onboard-hero,
+.onboard-panel {
+  width: min(760px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.onboard-hero {
+  align-items: flex-start;
+  gap: var(--sp-4);
+  padding-top: var(--sp-6);
+}
+
+.onboard-hero h1 {
+  font-size: var(--fs-title);
+  letter-spacing: -0.03em;
+}
+
+.onboard-lead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  color: var(--ink-secondary);
+  letter-spacing: -0.01em;
+}
+
+.onboard-sub {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--ink-secondary);
+  font-size: var(--fs-sm);
+}
+
+.onboard-paths {
+  display: grid;
+  width: 100%;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  margin-top: var(--sp-2);
+}
+
+.onboard-path {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  text-align: left;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.onboard-path:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.onboard-path:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.onboard-path-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  color: var(--ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.onboard-path-hint {
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  line-height: var(--lh-snug);
+}
+
+.onboard-panel {
+  padding: var(--sp-5);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.onboard-panel h2 {
+  font-size: var(--fs-xl);
+}
+
+.onboard-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  line-height: var(--lh-snug);
+}
+
+.onboard-warning {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  color: var(--ink-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+
+.onboard-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.onboard-error {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.onboard-link {
+  align-self: flex-start;
+  font-size: var(--fs-xs);
+  color: var(--ink-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.onboard-link:hover {
+  color: var(--ink-primary);
+}
+
+/* The 24 words: three columns, numbered, monospace so a typo is visible. */
+.phrase-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  counter-reset: none;
+}
+
+.phrase-word {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.phrase-index {
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+  min-width: 1.4em;
+  text-align: right;
+}
+
+.phrase-text {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink-primary);
+  letter-spacing: 0.01em;
+}
+
+.confirm-grid {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.confirm-grid .field {
+  margin-bottom: 0;
+}
+
+/* Lock screen */
+.lock-card {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  align-items: flex-start;
+  padding: var(--sp-6);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.lock-card h1 {
+  font-size: var(--fs-2xl);
+}
+
+.lock-card .field {
+  width: 100%;
+}
+
+.lock-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 620px) {
+  .phrase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

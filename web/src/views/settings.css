@@ -1,0 +1,363 @@
+/* Settings modal (screens 17 · 20 · 36): internal search, four sections, rows.
+   Every colour, radius and space comes from tokens.css; no literal values. */
+
+.settings {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+  min-height: min(66vh, 560px);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+}
+
+.settings-search {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.settings-tab:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.settings-tab[aria-current='true'] {
+  background: var(--bg-active);
+  color: var(--ink-primary);
+}
+
+.settings-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.settings-section-title {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--bg-canvas);
+}
+
+.settings-row[data-wide='true'] {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.settings-row-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-label {
+  font-size: var(--fs-sm);
+  color: var(--ink-primary);
+}
+
+.settings-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  line-height: var(--lh-snug);
+  max-width: 62ch;
+}
+
+.settings-control {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.settings-row[data-wide='false'] .settings-control {
+  align-items: flex-end;
+}
+
+/* A lone control keeps its own width: a stretched button reads as a banner, not an action. */
+.settings-row[data-wide='true'] .settings-control > .button,
+.settings-row[data-wide='true'] .settings-control > label.button,
+.settings-row[data-wide='true'] .settings-control > .segmented {
+  align-self: flex-start;
+}
+
+.settings-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+}
+
+.settings-wrap {
+  flex-wrap: wrap;
+}
+
+.settings-error {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.settings-ok {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ok);
+}
+
+.settings-empty {
+  margin: 0;
+  padding: var(--sp-6);
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+/* Rows that are forms or lists */
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+}
+
+.settings-form .field {
+  margin-bottom: var(--sp-2);
+}
+
+.settings-devices,
+.settings-pairing,
+.settings-type,
+.settings-options,
+.settings-confirm,
+.settings-phrase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+.settings-device-list,
+.settings-type-list,
+.settings-properties,
+.settings-option-list,
+.settings-words {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.settings-device {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  font-size: var(--fs-xs);
+  color: var(--ink-body);
+}
+
+.settings-device-name {
+  color: var(--ink-primary);
+}
+
+.settings-code {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.settings-code-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xl);
+  letter-spacing: 0.14em;
+  color: var(--ink-primary);
+}
+
+/* The 24 words, three columns (product §15.2: shown again from settings). */
+.settings-words {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-1);
+}
+
+.settings-word {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.settings-word-index {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+  min-width: 1.4em;
+  text-align: right;
+}
+
+.settings-word-text {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink-primary);
+}
+
+.settings-warning {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--ink-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+/* Types hub */
+.settings-type {
+  padding: var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+}
+
+.settings-type-name {
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  color: var(--ink-primary);
+}
+
+.settings-property {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-secondary);
+}
+
+.settings-property-key,
+.settings-property-kind {
+  width: auto;
+  flex: 1 1 140px;
+}
+
+.settings-property-kind {
+  flex: 0 0 auto;
+}
+
+.settings-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.settings-option-label {
+  width: auto;
+  flex: 1 1 140px;
+}
+
+.settings-swatches {
+  display: flex;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+}
+
+.settings-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-strong);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.settings-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 1px;
+}
+
+.settings-swatch:hover {
+  transform: scale(1.08);
+}
+
+/* A `<label>` that looks like a ghost button and opens the file picker. */
+label.button {
+  cursor: pointer;
+}
+
+label.button:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .settings-search {
+    flex: 1 1 100%;
+  }
+  .settings-words {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

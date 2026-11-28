@@ -1,0 +1,24 @@
+import { useApp } from './state/app';
+import { Shell } from './views/Shell';
+import { Onboarding } from './views/Onboarding';
+import { LockScreen } from './views/LockScreen';
+import { SettingsModal } from './views/Settings';
+import { CommandPalette } from './views/CommandPalette';
+import { Toast } from './views/Toast';
+
+export function App() {
+  const { status } = useApp();
+
+  if (status === 'loading') return <div className="loading">…</div>;
+  if (status === 'onboarding') return <Onboarding />;
+  if (status === 'locked') return <LockScreen />;
+
+  return (
+    <>
+      <Shell />
+      <CommandPalette />
+      <SettingsModal />
+      <Toast />
+    </>
+  );
+}
