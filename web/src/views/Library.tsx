@@ -3,7 +3,7 @@
 // cover for books, favicon + domain for web links, square mosaic for images, a media card for
 // audio/PDF and a status pill for tasks.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, Orb, Popover, Segmented, SplitButton, Waveform, type OrbKind } from '../components/Primitives';
 import { AssetImage } from '../components/AssetImage';
@@ -46,8 +46,13 @@ export function Library({ typeId }: { typeId?: string }) {
   const { t, lang } = app;
   const [view, setView] = useState<ViewKind>('gallery');
   const [query, setQuery] = useState('');
-  const [limit, setLimit] = useState(48);
+  const [limit, setLimit] = useState(36);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    setLimit(36);
+    setQuery('');
+  }, [typeId]);
 
   const pinned = typeId === 'pinned';
   const def = typeId && !pinned ? ws.typeDef(typeId) : undefined;

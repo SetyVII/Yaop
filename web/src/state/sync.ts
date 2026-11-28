@@ -57,25 +57,27 @@ export async function syncWorkspace(workspace: Workspace): Promise<SyncOutcome |
   if (settings.url === '' || settings.token === '') return null;
   const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
 
-  const round = await syncOnce({
-    client,
-    deviceId: workspace.deviceId,
-    cursor: () => Number(workspace.syncCursor),
-    setCursor: (seq) => {
-      workspace.syncCursor = seq;
-      void workspace.setMeta('cursor', seq);
-    },
-    serverVault: () => workspace.serverVault,
-    setServerVault: (vault) => {
-      workspace.serverVault = vault;
-      void workspace.setMeta('server_vault', vault);
-    },
-    outbox: () => workspace.db.outbox(),
-    dequeue: (wireIds) => workspace.db.dequeue(wireIds),
-    apply: (op) => workspace.applyRemote(op),
-    applyBootstrap: (blob, coveredSeq) => applyBootstrap(workspace, blob, coveredSeq),
-    onNote: (note) => workspace.note(note),
-  });
+  const round = await workspace.batch(() =>
+    syncOnce({
+      client,
+      deviceId: workspace.deviceId,
+      cursor: () => Number(workspace.syncCursor),
+      setCursor: (seq) => {
+        workspace.syncCursor = seq;
+        void workspace.setMeta('cursor', seq);
+      },
+      serverVault: () => workspace.serverVault,
+      setServerVault: (vault) => {
+        workspace.serverVault = vault;
+        void workspace.setMeta('server_vault', vault);
+      },
+      outbox: () => workspace.db.outbox(),
+      dequeue: (wireIds) => workspace.db.dequeue(wireIds),
+      apply: (op) => workspace.applyRemote(op),
+      applyBootstrap: (blob, coveredSeq) => applyBootstrap(workspace, blob, coveredSeq),
+      onNote: (note) => workspace.note(note),
+    }),
+  );
   return { ...round, at: Date.now() };
 }
 

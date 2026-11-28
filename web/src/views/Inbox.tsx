@@ -2,10 +2,12 @@
 // chips, a one-click reviewed action and the split lightbox (2 / 30 ‹ ›) with the viewer on the
 // left and an editable sheet on the right.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
 import { Empty, IconButton, Modal, Orb, Pill, TagPill } from '../components/Primitives';
+import { AssetImage } from '../components/AssetImage';
 import { Icon } from '../components/Icon';
+import { assetIdOfObject } from '../state/assets';
 import { paletteName, propertyLabel } from '../core/model/typedef';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
@@ -24,7 +26,12 @@ export function InboxView() {
   const ws = useWorkspace();
   const { t, lang } = app;
   const [filter, setFilter] = useState<Filter>('pending');
+  const [limit, setLimit] = useState(36);
   const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLimit(36);
+  }, [filter]);
 
   const typeDef = ws.typeDef('web');
   const urlProperty = typeDef?.properties.find((property) => property.key === 'url');
@@ -34,8 +41,18 @@ export function InboxView() {
     [ws, app.version],
   );
 
-  const pending = web.filter((object) => object.properties['reviewed'] !== true);
-  const reviewed = web.filter((object) => object.properties['reviewed'] === true);
+  const { pending, reviewed, counts } = useMemo(() => {
+    const p: WireObject[] = [];
+    const r: WireObject[] = [];
+    const cat = { article: 0, video: 0, podcast: 0 };
+    for (const object of web) {
+      if (object.properties['reviewed'] === true) r.push(object);
+      else p.push(object);
+      const c = object.properties['category'];
+      if (c === 'article' || c === 'video' || c === 'podcast') cat[c] += 1;
+    }
+    return { pending: p, reviewed: r, counts: cat };
+  }, [web]);
 
   const queue = useMemo(() => {
     if (filter === 'pending') return pending;
@@ -53,15 +70,12 @@ export function InboxView() {
     });
   };
 
-  const countCategory = (category: string): number =>
-    web.filter((object) => object.properties['category'] === category).length;
-
   const chips: Array<{ id: Filter; label: string; count: number }> = [
     { id: 'pending', label: t.views.reviewPending, count: pending.length },
     { id: 'reviewed', label: t.views.reviewed, count: reviewed.length },
-    { id: 'article', label: t.views.article, count: countCategory('article') },
-    { id: 'video', label: t.views.video, count: countCategory('video') },
-    { id: 'podcast', label: t.views.podcast, count: countCategory('podcast') },
+    { id: 'article', label: t.views.article, count: counts.article },
+    { id: 'video', label: t.views.video, count: counts.video },
+    { id: 'podcast', label: t.views.podcast, count: counts.podcast },
   ];
 
   const step = (direction: 1 | -1) => {
@@ -105,19 +119,25 @@ export function InboxView() {
           <Empty title={filter === 'reviewed' ? t.views.empty : t.views.noResults} hint={t.views.noResultsHint} />
         ) : (
           <div className="inbox-list">
-            {queue.map((object, position) => {
+            {queue.slice(0, limit).map((object, position) => {
               const category = categoryLabel(object, lang, typeDef);
               const media = object.properties['category'] === 'video' || object.properties['category'] === 'podcast';
               const summary = str(object.properties['description']) || blockLines(object)[0] || '';
+              const coverAsset = assetIdOfObject(object);
+              const fallbackOrb = media ? (
+                <span className="inbox-play">
+                  <Icon name="play" size={18} className="play-glyph" />
+                </span>
+              ) : (
+                <Orb kind={position % 4 === 2 ? 'audio' : position % 4 === 3 ? 'project' : 'web'} size={64} />
+              );
               return (
-                <article key={object.id} className="inbox-row" style={{ animationDelay: `${Math.min(position, 8) * 35}ms` }}>
+                <article key={object.id} className="inbox-row">
                   <button type="button" className={`inbox-cover inbox-cover-${position % 4}`} onClick={() => setOpenId(object.id)} aria-label={object.title || t.editor.untitled}>
-                    {media ? (
-                      <span className="inbox-play">
-                        <Icon name="play" size={18} className="play-glyph" />
-                      </span>
+                    {coverAsset !== '' ? (
+                      <AssetImage assetId={coverAsset} alt={object.title || t.editor.untitled} className="card-thumb" fallback={fallbackOrb} />
                     ) : (
-                      <Orb kind={position % 4 === 2 ? 'audio' : position % 4 === 3 ? 'project' : 'web'} size={64} />
+                      fallbackOrb
                     )}
                   </button>
                   <div className="inbox-main">
@@ -161,6 +181,13 @@ export function InboxView() {
                 </article>
               );
             })}
+            {queue.length > limit ? (
+              <div className="load-more">
+                <button type="button" className="button" data-variant="ghost" onClick={() => setLimit((n) => n + 36)}>
+                  {t.views.seeAll} ({queue.length - limit})
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

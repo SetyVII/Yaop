@@ -84,6 +84,8 @@ export class Workspace {
   private saveChain: Promise<unknown> = Promise.resolve();
   private tagCache: Map<string, TagEntry> | null = null;
   private backlinkCache: Map<string, string[]> | null = null;
+  private batchDepth = 0;
+  private pendingEmit = false;
 
   /** Last seq applied from the server, persisted in meta (plain number, not content). */
   syncCursor = 0;
@@ -138,7 +140,25 @@ export class Workspace {
   }
 
   private emit(): void {
+    if (this.batchDepth > 0) {
+      this.pendingEmit = true;
+      return;
+    }
     for (const listener of this.listeners) listener();
+  }
+
+  /** Coalesces all `emit()` notifications during a bulk operation (e.g. sync pull) into one render. */
+  async batch<T>(work: () => Promise<T>): Promise<T> {
+    this.batchDepth += 1;
+    try {
+      return await work();
+    } finally {
+      this.batchDepth -= 1;
+      if (this.batchDepth === 0 && this.pendingEmit) {
+        this.pendingEmit = false;
+        for (const listener of this.listeners) listener();
+      }
+    }
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────────────
@@ -366,7 +386,27 @@ export class Workspace {
     };
     saved.links = deriveLinks(saved);
     this.objects.set(saved.id, saved);
-    this.markDirty();
+    // Avoid rebuilding vault-wide backlink/tag caches on ordinary text edits.
+    if (
+      !previous ||
+      previous.trashed_at !== saved.trashed_at ||
+      previous.properties['is_template'] !== saved.properties['is_template'] ||
+      !sameStringArray(previous.links, saved.links)
+    ) {
+      this.backlinkCache = null;
+    }
+    if (
+      !previous ||
+      saved.type_id === 'tag' ||
+      previous.type_id === 'tag' ||
+      previous.trashed_at !== saved.trashed_at ||
+      previous.properties['is_template'] !== saved.properties['is_template'] ||
+      canonicalJson(previous.properties['tags'] ?? null) !== canonicalJson(saved.properties['tags'] ?? null) ||
+      hasBlockTagRuns(previous) ||
+      hasBlockTagRuns(saved)
+    ) {
+      this.tagCache = null;
+    }
 
     const record = await sealRecord(this.session, 'obj', saved.id, wireObjectJson(saved));
     await this.db.putRecord(toStored(record));
@@ -516,7 +556,7 @@ export class Workspace {
   }
 
   async outboxCount(): Promise<number> {
-    return (await this.db.outbox()).length;
+    return this.db.outboxCount();
   }
 
   async getMeta<T extends string | number | boolean | null>(key: string, fallback: T): Promise<T> {
@@ -707,4 +747,28 @@ function indexedDoc(object: WireObject): IndexedDoc {
 function textOfRuns(block: JsonObject): string {
   const runs = Array.isArray(block['runs']) ? (block['runs'] as JsonObject[]) : [];
   return runs.map((run) => (typeof run['text'] === 'string' ? run['text'] : '')).join('');
+}
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function hasBlockTagRuns(object: WireObject): boolean {
+  const blocks = object.properties['blocks'];
+  if (!Array.isArray(blocks)) return false;
+  for (const block of blocks) {
+    if (!block || typeof block !== 'object') continue;
+    const runs = (block as JsonObject)['runs'];
+    if (!Array.isArray(runs)) continue;
+    for (const run of runs) {
+      if (run && typeof run === 'object' && typeof (run as JsonObject)['tag_name'] === 'string') {
+        return true;
+      }
+    }
+  }
+  return false;
 }

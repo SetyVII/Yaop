@@ -96,6 +96,12 @@ export class VaultDb {
     return request(tx.objectStore('outbox').getAll() as IDBRequest<OutboxEntry[]>);
   }
 
+  /** O(1) outbox row count without reading any sealed blobs. */
+  async outboxCount(): Promise<number> {
+    const tx = this.db.transaction('outbox', 'readonly');
+    return request(tx.objectStore('outbox').count());
+  }
+
   /** Enqueue collapses by object: a newer save of the same object replaces the queued one. */
   async enqueue(entry: OutboxEntry): Promise<void> {
     const tx = this.db.transaction('outbox', 'readwrite');
