@@ -125,12 +125,12 @@ mobile and desktop, then a test that both pass.
       with other people or as a service.
 - [ ] External review of the crypto composition (envelope, HKDF domains, blind ids, pairing).
 - [ ] Wrap the desktop's fallback key file (no keychain) with a passphrase.
-- [ ] Sign-in with username + password + approval on an enrolled device (product §15.3,
-      `spec/auth.md`). Done: spec, fixture `spec/fixtures/auth/login.json`, Go reference
-      (`simclient/login.go`), server `/v1/auth/*` (`handlers_auth.go`, pepper file, rate limit,
-      `login_request` stream event). Left: web (hash-wasm Argon2id, login screen, waiting screen);
-      Kotlin (BouncyCastle Argon2, login screen, approve sheet + notification); C++ (libsodium
-      `crypto_pwhash`, login screen, approve dialog); Settings › Account on the three. Web off
+- [x] Sign-in with username + password + approval on an enrolled device (product §15.3,
+      `spec/auth.md`): spec + fixture, Go reference, server `/v1/auth/…`, web, Android and
+      desktop (login screen, "is it you?" with the code, phrase fallback, Settings account).
+- [ ] Sign-in follow-ups: Android system notification for `login_request` while the app is in
+      the background (today an in-app dialog); a scripted desktop/Android end-to-end run
+      against a real server (web has one in `tests/integration_server.test.ts`). Web off
       LAN/VPN is still bound by §18.
 - [ ] Serve the web client from static hosting separate from the sync server (e.g. Cloudflare
       Pages built from the repo), so a compromised server cannot ship JS that steals the key.
