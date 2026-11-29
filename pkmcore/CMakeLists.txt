@@ -49,6 +49,7 @@ if(PKMCORE_VAULT)
     add_library(pkmcore_vault STATIC
         vault/vaultcrypto.h vault/vaultcrypto.cpp
         vault/bip39.h vault/bip39.cpp
+        vault/login.h vault/login.cpp
         vault/backup.h vault/backup.cpp
         vault/remoteops.h vault/remoteops.cpp
         vault/nodeops.h vault/nodeops.cpp

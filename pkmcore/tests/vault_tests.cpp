@@ -2,6 +2,7 @@
 #include "backup.h"
 #include "bip39.h"
 #include "bootstrapsnapshot.h"
+#include "login.h"
 #include "model.h"
 #include "nodeops.h"
 #include "remoteops.h"
@@ -849,11 +850,75 @@ static void testSyncPolicy()
     CHECK(!canPurgeTrashed(old, QStringLiteral("synced"), true, now), "trash: a queued op keeps the object");
 }
 
+// spec/fixtures/auth/login.json (spec/auth.md): the same vectors Go, Kotlin and web run.
+static void testLoginConformance()
+{
+    QFile file(specDir() + QLatin1String("/auth/login.json"));
+    CHECK(file.open(QIODevice::ReadOnly), "login: fixture readable");
+    const QJsonObject f = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonObject users = f.value(QLatin1String("username")).toObject();
+    for (const QJsonValue &v : users.value(QLatin1String("accepted")).toArray()) {
+        const auto got = vault::normalizeUsername(v.toObject().value(QLatin1String("in")).toString());
+        CHECK(got && *got == v.toObject().value(QLatin1String("out")).toString(), "login: username accepted");
+    }
+    for (const QJsonValue &v : users.value(QLatin1String("rejected")).toArray())
+        CHECK(!vault::normalizeUsername(v.toString()), "login: username rejected");
+    const QJsonObject rule = f.value(QLatin1String("password_rule")).toObject();
+    const QString user = rule.value(QLatin1String("username")).toString();
+    for (const QJsonValue &v : rule.value(QLatin1String("accepted")).toArray())
+        CHECK(vault::passwordOk(v.toString(), user), "login: password accepted");
+    for (const QJsonValue &v : rule.value(QLatin1String("rejected")).toArray())
+        CHECK(!vault::passwordOk(v.toObject().value(QLatin1String("password")).toString(), user),
+              "login: password rejected");
+    const QStringList words = bip39::embeddedWordlist();
+    for (const QJsonValue &v : f.value(QLatin1String("passphrase")).toArray())
+        CHECK(vault::loginPassphrase(hexBytes(v.toObject().value(QLatin1String("random")).toString()), words)
+                  == v.toObject().value(QLatin1String("passphrase")).toString(),
+              "login: passphrase");
+    const QJsonObject kdfF = f.value(QLatin1String("kdf")).toObject();
+    auto kdfOf = [](const QJsonObject &o) {
+        return vault::LoginKdf{o.value(QLatin1String("alg")).toString(), o.value(QLatin1String("m")).toInt(),
+                               o.value(QLatin1String("t")).toInt(), o.value(QLatin1String("p")).toInt()};
+    };
+    const vault::LoginKdf params = kdfOf(kdfF.value(QLatin1String("params")).toObject());
+    CHECK(vault::loginKdfOk(params), "login: default kdf ok");
+    for (const QJsonValue &v : kdfF.value(QLatin1String("rejected_params")).toArray())
+        CHECK(!vault::loginKdfOk(kdfOf(v.toObject())), "login: weak kdf rejected");
+    const QByteArray salt = hexBytes(kdfF.value(QLatin1String("salt")).toString());
+    for (const QJsonValue &v : kdfF.value(QLatin1String("vectors")).toArray()) {
+        const QJsonObject c = v.toObject();
+        const QByteArray st = vault::loginStretch(c.value(QLatin1String("password")).toString(), salt, params);
+        CHECK(hexStr(st) == c.value(QLatin1String("stretched")).toString(), "login: argon2id stretched");
+        CHECK(vault::loginAuthKey(st) == c.value(QLatin1String("auth_key")).toString(), "login: auth_key");
+    }
+    const QJsonObject rec = f.value(QLatin1String("recovery_key")).toObject();
+    CHECK(vault::loginRecoveryKey(hexBytes(rec.value(QLatin1String("vk")).toString()))
+              == rec.value(QLatin1String("recovery_key")).toString(),
+          "login: recovery_key");
+    const QJsonObject tr = f.value(QLatin1String("transcript")).toObject();
+    const auto pubA = vault::decodePub(tr.value(QLatin1String("pub_a_b64url")).toString());
+    const auto pubN = vault::decodePub(tr.value(QLatin1String("pub_n_b64url")).toString());
+    const auto sharedN = vault::x25519Shared(hexBytes(tr.value(QLatin1String("priv_n")).toString()), *pubA);
+    const auto sharedA = vault::x25519Shared(hexBytes(tr.value(QLatin1String("priv_a")).toString()), *pubN);
+    CHECK(sharedN && sharedA && hexStr(*sharedN) == tr.value(QLatin1String("shared_hex")).toString()
+              && *sharedN == *sharedA,
+          "login: transcript shared");
+    CHECK(vault::pairingCode(*sharedN) == tr.value(QLatin1String("code")).toString(), "login: transcript code");
+    CHECK(vault::pairingEnrollKey(*sharedN) == tr.value(QLatin1String("enroll_key")).toString(),
+          "login: transcript enroll key");
+    const QString loginId = tr.value(QLatin1String("login_id")).toString();
+    const QByteArray nonce = hexBytes(tr.value(QLatin1String("nonce")).toString());
+    const QByteArray env = vault::sealPairingVk(*sharedA, loginId, hexBytes(tr.value(QLatin1String("vk")).toString()),
+                                                quint32(tr.value(QLatin1String("key_epoch")).toInt()), &nonce);
+    CHECK(hexStr(env) == tr.value(QLatin1String("envelope_v1_hex")).toString(), "login: transcript envelope");
+}
+
 int runVaultTests()
 {
     std::printf("== vault (crypto, syncproto, backup) ==\n");
     const int before = failures;
     testCryptoConformance();
+    testLoginConformance();
     testSyncProtoConformance();
     testBackupConformance();
     testNodeOps();
