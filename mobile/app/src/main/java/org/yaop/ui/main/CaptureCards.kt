@@ -91,7 +91,7 @@ fun CaptureCardsPanel(
                 scaleX = s; scaleY = s
             }
             .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFA0B1A4A), RoundedCornerShape(22.dp))
+            .background(Color(0xFFFFFFFF), RoundedCornerShape(22.dp))
             .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(22.dp))
             .padding(14.dp),
     ) {
@@ -157,7 +157,8 @@ private fun CaptureCard(
                 scaleX = s; scaleY = s
             }
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x1FFFFFFF), RoundedCornerShape(16.dp))
+            .background(Color(0xFFF5F4F1), RoundedCornerShape(16.dp))
+            .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(16.dp))
             .clickable(interactionSource = press, indication = null, onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -257,7 +257,7 @@ object MarkdownRenderer {
                         } else {
                             rawTextColor ?: when {
                                 !span.linkUrl.isNullOrBlank() -> AppColors.Accent
-                                TextMark.CODE in span.marks -> Color(0xFFE2E8F0)
+                                TextMark.CODE in span.marks -> Color(0xFF1F2329)
                                 TextMark.HIGHLIGHT in span.marks -> AppColors.TextPrimary
                                 else -> Color.Unspecified
                             }

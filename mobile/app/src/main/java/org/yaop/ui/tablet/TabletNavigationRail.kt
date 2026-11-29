@@ -84,7 +84,7 @@ fun TabletNavigationRail(
         modifier = modifier
             .fillMaxHeight()
             .width(88.dp)
-            .background(Color(0x14FFFFFF)) // Translucent rail: white 8% over the gradient
+            .background(Color(0xFFFAFAFA)) // ElevenLabs sidebar surface
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(vertical = 12.dp, horizontal = 8.dp),
@@ -260,7 +260,7 @@ private fun TabletRailTabItem(
     onClick: () -> Unit,
 ) {
     val bgAnim by animateColorAsState(
-        targetValue = if (isSelected) Color(0x24FFFFFF) else Color.Transparent,
+        targetValue = if (isSelected) Color(0xFFEFECE7) else Color.Transparent,
         animationSpec = AppMotion.gentle(),
         label = "RailTabBg",
     )

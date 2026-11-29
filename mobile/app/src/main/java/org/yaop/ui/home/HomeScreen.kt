@@ -575,7 +575,7 @@ private fun TodayTasksCard(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0x24FFFFFF), CircleShape)
+                    .background(Color(0xFFF5F4F1), CircleShape)
                     .padding(horizontal = 8.dp, vertical = 1.dp),
             ) {
                 AnimatedCounter(count = pendingCount, color = AppColors.TextPrimary, fontSize = 11.sp)

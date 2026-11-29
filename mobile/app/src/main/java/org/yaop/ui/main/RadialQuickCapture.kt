@@ -345,8 +345,7 @@ private fun RadialBubble(
                 .size(ITEM_SIZE)
                 .clip(CircleShape)
                 // Design (§5): translucent bubbles; the colour belongs to content, so the bubble stays neutral.
-                .background(androidx.compose.ui.graphics.Color(0xE60B1A4A), CircleShape)
-                .background(androidx.compose.ui.graphics.Color(if (isHovered) 0x40FFFFFF else 0x1FFFFFFF), CircleShape)
+                .background(androidx.compose.ui.graphics.Color(if (isHovered) 0xFFEFECE7 else 0xFAFFFFFF), CircleShape)
                 .border(
                     width = if (isHovered) 2.dp else 1.dp,
                     color = if (isHovered) AppColors.Accent else AppColors.BorderSubtle,

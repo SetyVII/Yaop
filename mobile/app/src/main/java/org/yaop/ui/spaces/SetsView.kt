@@ -190,10 +190,10 @@ fun SetsView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.clip(RoundedCornerShape(11.dp))
-                    .background(Color(0x29DCEC4E))
-                    .border(1.dp, Color(0x73DCEC4E), RoundedCornerShape(11.dp))
+                    .background(Color(0xFFF5F4F1))
+                    .border(1.dp, Color(0xFFD6D3D1), RoundedCornerShape(11.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("SET", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Color(0xFFDCEC4E), letterSpacing = 1.sp) }
+            ) { Text("SET", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Color(0xFF57534E), letterSpacing = 1.sp) }
             Spacer(Modifier.width(10.dp))
             val types = query.optJSONArray("types")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
             val filters = query.optJSONArray("filters")?.length() ?: 0

@@ -38,7 +38,7 @@ fun DesignModalBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = if (blurs) Color(0xD90B1A4A) else Color(0xF50B1A4A),
+        containerColor = if (blurs) Color(0xF5FFFFFF) else Color(0xFFFFFFFF),
         contentColor = AppColors.TextPrimary,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         dragHandle = dragHandle,

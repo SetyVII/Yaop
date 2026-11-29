@@ -1707,7 +1707,7 @@ fun TableBlockView(
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Min)
                                 .background(
-                                    if (isHeaderRow) Color(0x24FFFFFF) else Color.Transparent,
+                                    if (isHeaderRow) Color(0xFFF5F4F1) else Color.Transparent,
                                 ),
                         ) {
                             row.forEachIndexed { colIndex, cellText ->

@@ -66,7 +66,7 @@ fun TypeBadge(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0x24FFFFFF), RoundedCornerShape(50))
+            .background(Color(0xFFF5F4F1), RoundedCornerShape(50))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

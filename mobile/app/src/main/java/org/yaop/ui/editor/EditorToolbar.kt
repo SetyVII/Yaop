@@ -1094,10 +1094,10 @@ private fun EditorToolbarSurface(
     // Translucent pill bar docked above the keyboard. Only the shape
     // and colours are styled; the dynamic modes, actions and transitions below are untouched.
     Surface(
-        color = Color(0xD90B1A4A),
+        color = Color(0xF8F5F4F1),
         shape = RoundedCornerShape(25.dp),
         border = BorderStroke(1.dp, AppColors.KeyboardBarBorder),
-        shadowElevation = 0.dp,
+        shadowElevation = 2.dp,
         modifier = Modifier
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .fillMaxWidth()
