@@ -79,6 +79,8 @@ Authentication: `Authorization: Bearer <token>` on every sync endpoint; tokens a
 | `GET /v1/assets/{wire_id}/chunk/{n}` | Ciphertext of chunk n (ETag = sha256) |
 | `GET /v1/assets/{wire_id}/content` | Chunks concatenated; cross-chunk `Range` → `206` |
 | `POST /v1/pairing` and family | Pairing transport (below) |
+| `GET /v1/auth/prelogin`, `POST /v1/auth/login` and family | Username + password sign-in approved by an enrolled device (`spec/auth.md`) |
+| `GET\|PUT\|DELETE /v1/auth/account` | The sign-in account (device token) |
 
 There are no content endpoints (search, objects, journal): the server cannot read content.
 
@@ -89,7 +91,14 @@ data: {"v":1,"event":"hello","head_seq":9142}
 id: 9143
 data: {"v":1,"event":"op","op":{"seq":9143,"op_id":"…","device_id":"…","kind":"obj","wire_id":"…","key_epoch":1,"blob":"…","received_at":"…"}}
 : keep-alive                    ← comment every 20 s
+data: {"v":1,"event":"login_request","login":{"login_id":"…","name":"…","platform":"web","created_at":"…"}}
 ```
+
+`login_request` asks the user to approve a sign-in (`spec/auth.md`): best effort, never replayed;
+`GET /v1/auth/logins` lists the pending ones.
+The stored account holds only HMACs keyed by `login.pepper` (32 random bytes created next to
+`yaop.db` on first start; back it up with the data volume, losing it only disables password
+sign-in until the account is set again).
 
 A stream op has EXACTLY the shape of a pull op. Reconnecting: `Last-Event-ID: <seq>` (SSE) or
 `?since_seq=` (WS): the server replays everything after it and stays live. A device keeps ONE

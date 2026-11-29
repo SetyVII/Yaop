@@ -150,6 +150,11 @@ func main() {
 
 	// 7. API Server & HTTP Router
 	srv := api.NewServer(st, identity.ID, bearerToken, origins, tlsFingerprint)
+	pepper, err := loadOrInitPepper(filepath.Join(cfg.dataDir, "login.pepper"))
+	if err != nil {
+		log.Fatalf("Fatal: login pepper: %v", err)
+	}
+	srv.SetLoginPepper(pepper)
 	if cfg.webDir != "" {
 		info, err := os.Stat(cfg.webDir)
 		if err != nil || !info.IsDir() {
@@ -270,6 +275,26 @@ func generateSecrets(masterKeyPath, bearerTokenPath string) error {
 	}
 
 	return nil
+}
+
+// loadOrInitPepper reads the sign-in pepper (spec/auth.md): 32 random bytes in
+// hex, kept outside the database so a stolen yaop.db alone cannot test passwords.
+func loadOrInitPepper(path string) ([]byte, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		raw, err := hex.DecodeString(strings.TrimSpace(string(b)))
+		if err != nil || len(raw) != 32 {
+			return nil, fmt.Errorf("invalid pepper in %s", path)
+		}
+		return raw, nil
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, []byte(hex.EncodeToString(raw)), 0600); err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
 
 func loadOrInitSecrets(dataDir, masterKeyPath, bearerTokenPath string) ([]byte, string, error) {

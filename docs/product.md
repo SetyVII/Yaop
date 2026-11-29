@@ -318,6 +318,21 @@ and **Sky** (the original deep blue with mono labels).
   rotation). Every blob carries a `key_epoch`.
 - **Server authentication**: a token per device, independent from the VK. Server access never
   gives content access.
+- **Sign-in with username + password — DECIDED** (`spec/auth.md`): on a new machine (web,
+  desktop or phone) I type the server, my username and my password, and an already enrolled
+  device asks "new sign-in from <name>, is it you?" with the same 6-digit code both screens
+  show. Approving it sends the VK to the new device wrapped as in QR pairing, plus its own
+  token. The approval is **always** required: a stolen password alone gets nothing.
+  - One account per server (YAOP is single-user, §13). Created from an enrolled device in
+    Settings; the first device still comes from the server's setup QR.
+  - The password **only authenticates to the server, it never unlocks the vault**: the server
+    does not store the VK wrapped with it, so the Argon2id-passphrase rejection of §15.2 still
+    holds and a stolen server database decrypts nothing. The client hashes the password with
+    Argon2id, so the server never sees it either.
+  - Strong password: the app proposes a generated 6-word passphrase; a custom one needs at
+    least 16 characters (`spec/auth.md` §Password rule).
+  - No device at hand: username + password + the 24-word phrase, without approval.
+  - Enrolled devices list and revoke the sign-ins they approved like any other device.
 
 ### 15.4 What the server can and cannot do — DECIDED
 

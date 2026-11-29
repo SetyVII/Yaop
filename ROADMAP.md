@@ -115,6 +115,8 @@ mobile and desktop, then a test that both pass.
 - [ ] Android widgets and quick-settings tiles.
 - [ ] MCP server for agents; public API (block contract as tokens).
 - [ ] Relay embedded in the desktop (topology D, §22.3); hardened web client (§18).
+- [ ] Easy self-hosting for other people: one command or image (server + web + TLS),
+      first-run wizard instead of `-print-setup`, and a migration guide to another server.
 
 ## Security
 
@@ -123,6 +125,15 @@ mobile and desktop, then a test that both pass.
       with other people or as a service.
 - [ ] External review of the crypto composition (envelope, HKDF domains, blind ids, pairing).
 - [ ] Wrap the desktop's fallback key file (no keychain) with a passphrase.
+- [ ] Sign-in with username + password + approval on an enrolled device (product §15.3,
+      `spec/auth.md`). Done: spec, fixture `spec/fixtures/auth/login.json`, Go reference
+      (`simclient/login.go`), server `/v1/auth/*` (`handlers_auth.go`, pepper file, rate limit,
+      `login_request` stream event). Left: web (hash-wasm Argon2id, login screen, waiting screen);
+      Kotlin (BouncyCastle Argon2, login screen, approve sheet + notification); C++ (libsodium
+      `crypto_pwhash`, login screen, approve dialog); Settings › Account on the three. Web off
+      LAN/VPN is still bound by §18.
+- [ ] Serve the web client from static hosting separate from the sync server (e.g. Cloudflare
+      Pages built from the repo), so a compromised server cannot ship JS that steals the key.
 
 ## UI polish
 

@@ -309,7 +309,8 @@ Notes:
 
 ## What this contract does NOT allow
 
-- A passphrase/Argon2id for the vault (rejected, product §15.2). The phrase IS the key.
+- A passphrase/Argon2id for the vault (rejected, product §15.2). The phrase IS the key. The
+  sign-in password (`spec/auth.md`) only authenticates to the server and never wraps the VK.
 - A server that sees titles, types, MIME types, file names, dates or the graph (product §15.1).
   Everything leaves inside an envelope.
 - Deriving subkeys with another salt, info or length: the vectors are exact.

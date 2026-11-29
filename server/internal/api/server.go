@@ -2,6 +2,7 @@ package api
 
 import (
 	"compress/gzip"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -23,18 +24,22 @@ const ApiVersion = "0.1.0"
 // Server is the blind sync server: oplog endpoints, opaque asset chunks,
 // pairing relay and device management (spec/sync.md, spec/crypto.md).
 type Server struct {
-	store          *store.Store
-	engine         *syncengine.Engine
-	hub            *syncengine.Hub
-	tokenHash      [32]byte
-	allowedOrigins map[string]bool
-	tlsFingerprint string
-	mdnsService    *discovery.Service
-	devices        *deviceRegistry
+	store            *store.Store
+	engine           *syncengine.Engine
+	hub              *syncengine.Hub
+	tokenHash        [32]byte
+	allowedOrigins   map[string]bool
+	tlsFingerprint   string
+	mdnsService      *discovery.Service
+	devices          *deviceRegistry
 	limiter          *authLimiter
 	rate             *rateLimiter
 	webRoot          string
 	linkPreviewFetch lpFetchFn
+	pepper           []byte
+	logins           *loginBook
+	loginUserLimit   *authLimiter
+	loginIPLimit     *authLimiter
 }
 
 func NewServer(
@@ -63,7 +68,12 @@ func NewServer(
 		tlsFingerprint: tlsFingerprint,
 		limiter:        &authLimiter{failures: map[string][]time.Time{}},
 		rate:           newRateLimiter(DefaultRateLimits()),
+		logins:         &loginBook{m: map[string]*pendingLogin{}},
+		loginUserLimit: newLimiter(15*time.Minute, 5),
+		loginIPLimit:   newLimiter(15*time.Minute, 20),
 	}
+	s.pepper = make([]byte, 32) // replaced by SetLoginPepper from the data dir
+	_, _ = rand.Read(s.pepper)
 	s.loadDevices()
 	return s
 }
@@ -132,6 +142,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/pairing/{id}/transfer", s.handlePairingTransferGet)
 	mux.HandleFunc("POST /v1/pairing/{id}/enroll", s.handlePairingEnroll)
 
+	// Username + password sign-in approved by an enrolled device (spec/auth.md).
+	mux.HandleFunc("GET /v1/auth/prelogin", s.handlePrelogin)
+	mux.HandleFunc("POST /v1/auth/login", s.handleLogin)
+	mux.HandleFunc("GET /v1/auth/login/{id}", s.handleLoginGet)
+	mux.HandleFunc("GET /v1/auth/login/{id}/transfer", s.handleLoginTransfer)
+	mux.HandleFunc("POST /v1/auth/login/{id}/enroll", s.handleLoginEnroll)
+	mux.HandleFunc("GET /v1/auth/logins", s.handleLoginList)
+	mux.HandleFunc("POST /v1/auth/login/{id}/answer", s.handleLoginAnswer)
+	mux.HandleFunc("POST /v1/auth/login/{id}/approve", s.handleLoginApprove)
+	mux.HandleFunc("POST /v1/auth/login/{id}/deny", s.handleLoginDeny)
+	mux.HandleFunc("GET /v1/auth/account", s.handleAccountGet)
+	mux.HandleFunc("PUT /v1/auth/account", s.handleAccountPut)
+	mux.HandleFunc("DELETE /v1/auth/account", s.handleAccountDelete)
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Version headers
 		w.Header().Set("X-YAOP-Api-Version", ApiVersion)
@@ -157,7 +181,7 @@ func (s *Server) Handler() http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization,Content-Type,Range,Upload-Offset,Upload-Length,Last-Event-ID,If-None-Match,X-YAOP-Api-Version")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization,Content-Type,Range,Upload-Offset,Upload-Length,Last-Event-ID,If-None-Match,X-YAOP-Api-Version,X-YAOP-Enroll-Key")
 			w.Header().Set("Access-Control-Expose-Headers", "Content-Range,Accept-Ranges,ETag,Upload-Offset,Retry-After,X-YAOP-Api-Version")
 			w.Header().Set("Access-Control-Max-Age", "600")
 		}
@@ -169,7 +193,7 @@ func (s *Server) Handler() http.Handler {
 
 		// Public surface: health and the pairing relay (the joining device has
 		// no credentials; the QR's unguessable pairing_id is its capability).
-		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/pairing") {
+		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/pairing") || isPublicAuth(r) {
 			mux.ServeHTTP(w, r)
 			return
 		}

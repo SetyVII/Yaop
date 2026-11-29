@@ -201,6 +201,12 @@ func writeJSONResponse(w http.ResponseWriter, status int, v any) {
 type authLimiter struct {
 	mu       sync.Mutex
 	failures map[string][]time.Time
+	window   time.Duration // 0 = authWindow
+	max      int           // 0 = authMaxFailures
+}
+
+func newLimiter(window time.Duration, max int) *authLimiter {
+	return &authLimiter{failures: map[string][]time.Time{}, window: window, max: max}
 }
 
 const (
@@ -225,7 +231,11 @@ func clientIP(r *http.Request) string {
 func (l *authLimiter) blocked(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(l.prune(ip)) >= authMaxFailures
+	max := l.max
+	if max == 0 {
+		max = authMaxFailures
+	}
+	return len(l.prune(ip)) >= max
 }
 
 func (l *authLimiter) fail(ip string) {
@@ -235,7 +245,11 @@ func (l *authLimiter) fail(ip string) {
 }
 
 func (l *authLimiter) prune(ip string) []time.Time {
-	cut := time.Now().Add(-authWindow)
+	window := l.window
+	if window == 0 {
+		window = authWindow
+	}
+	cut := time.Now().Add(-window)
 	list := l.failures[ip]
 	i := 0
 	for i < len(list) && list[i].Before(cut) {

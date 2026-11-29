@@ -1,0 +1,77 @@
+{
+  "name": "username + password sign-in (spec/auth.md)",
+  "note": "all values are test values (made up); never real keys or passwords",
+  "username": {
+    "accepted": [
+      {"in": "sety", "out": "sety"},
+      {"in": "Sety.Home_01", "out": "sety.home_01"},
+      {"in": "a-b", "out": "a-b"},
+      {"in": "abcdefghijklmnopqrstuvwxyz012345", "out": "abcdefghijklmnopqrstuvwxyz012345"}
+    ],
+    "rejected": ["", "ab", "abcdefghijklmnopqrstuvwxyz0123456", "with space", "señor", "a@b", "ÁNGEL"]
+  },
+  "password_rule": {
+    "username": "sety",
+    "accepted": [
+      "tribe-ozone-ladder-cousin-vivid-sauce",
+      "abcdef0123456789",
+      "contraseña muy larga ñ"
+    ],
+    "rejected": [
+      {"password": "abcdef012345678", "why": "15 code points"},
+      {"password": "ñññññññññññññññ", "why": "15 code points (30 bytes)"},
+      {"password": "abababababababababab", "why": "2 distinct"},
+      {"password": "aabbccddeeaabbccddee", "why": "5 distinct"},
+      {"password": "my-name-is-SETY-really", "why": "contains the username (case-insensitive)"}
+    ]
+  },
+  "passphrase": [
+    {"random": "000000000000000000", "passphrase": "abandon-abandon-abandon-abandon-abandon-abandon"},
+    {"random": "ffffffffffffffffff", "passphrase": "zoo-zoo-zoo-zoo-zoo-zoo"},
+    {"random": "8f14e45fceea167a5a", "passphrase": "monitor-poet-blood-oven-pause-diamond"}
+  ],
+  "kdf": {
+    "params": {"alg": "argon2id", "m": 65536, "t": 3, "p": 1},
+    "salt": "000102030405060708090a0b0c0d0e0f",
+    "salt_b64url": "AAECAwQFBgcICQoLDA0ODw",
+    "vectors": [
+      {
+        "password": "tribe-ozone-ladder-cousin-vivid-sauce",
+        "stretched": "955b3a517edb63137be5344aa2992d0767483c18702364c8ac625c7dc2ae48c0",
+        "auth_key": "4151fbcbaee8973889ddecfa3d0fcbd3572c3347587ac80c1104b0342b86db4c"
+      },
+      {
+        "password": "contraseña muy larga ñ",
+        "stretched": "575e815472b4fe06d60b6be2edd39cec75b03c5f135310a0d514c4a582ae9ca3",
+        "auth_key": "30c74d4a834df909ab240b876363f0ef65c54abbe3001496eea139784b4a361c"
+      }
+    ],
+    "rejected_params": [
+      {"alg": "argon2id", "m": 32768, "t": 3, "p": 1},
+      {"alg": "argon2id", "m": 65536, "t": 2, "p": 1},
+      {"alg": "argon2id", "m": 65536, "t": 3, "p": 4},
+      {"alg": "argon2i", "m": 65536, "t": 3, "p": 1},
+      {"alg": "pbkdf2", "m": 65536, "t": 3, "p": 1}
+    ]
+  },
+  "recovery_key": {
+    "vk": "11223344556677889900aabbccddeeff00112233445566778899aabbccddeeff",
+    "recovery_key": "98d5a17812c95854cad378fe980154b8871446958f2302ed525f72ab8cd155d2"
+  },
+  "transcript": {
+    "desc": "N = the new device (its key is priv_b of pairing_transcript.json), A = the approver (priv_a)",
+    "priv_n": "4b1cdeb5b0ac1f2d3e4f5061728394a5b6c7d8e9f0011223344556677889901f",
+    "pub_n_b64url": "BaG3LP4C_CZMtbPIo4MgVVbO1BJtSv8jDOu2_-ULCWY",
+    "priv_a": "a546e36bf0527c9df6313218952860a4c2e8de38a27bdac9cf2f7b7f6e36ad57",
+    "pub_a_b64url": "eGz-L_16E8ZcIwURATH3FYhvspWA2Ojimldrh6rm_0w",
+    "login_id": "c4ca4238a0b923820dcc509a6f75849b",
+    "shared_hex": "e5c74e20a92bbe6612dbe7582ab7f8980e6681dceb701169c9ad8a35fa74103a",
+    "code": "230346",
+    "vk": "11223344556677889900aabbccddeeff00112233445566778899aabbccddeeff",
+    "key_epoch": 1,
+    "nonce": "505152535455565758595a5b5c5d5e5f6061626364656667",
+    "aad": "pairing/c4ca4238a0b923820dcc509a6f75849b",
+    "envelope_v1_hex": "0100000001505152535455565758595a5b5c5d5e5f6061626364656667805aa52f4e1370c8f64b2b92289e49f23d34b6e5ac061780e7de0e9e27474b10169cb32390c2592030526fee057c3749",
+    "enroll_key": "2bb7c5e34c38d7a42a0745afd22e96997ee87d07c7fbece00519f380485351ae"
+  }
+}

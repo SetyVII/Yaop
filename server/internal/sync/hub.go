@@ -38,11 +38,36 @@ type hubStream struct {
 // streamFrame is every JSON frame of the stream: hello, op or error. The op
 // frame carries the LoggedOp with the exact shape pull uses.
 type streamFrame struct {
-	V       int        `json:"v"`
-	Event   string     `json:"event"`
-	HeadSeq uint64     `json:"head_seq,omitempty"`
-	Op      *LoggedOp  `json:"op,omitempty"`
-	Error   *SyncError `json:"error,omitempty"` // stream-level reports (e.g. oplog_compacted during resume)
+	V       int          `json:"v"`
+	Event   string       `json:"event"`
+	HeadSeq uint64       `json:"head_seq,omitempty"`
+	Op      *LoggedOp    `json:"op,omitempty"`
+	Error   *SyncError   `json:"error,omitempty"` // stream-level reports (e.g. oplog_compacted during resume)
+	Login   *LoginNotice `json:"login,omitempty"` // event "login_request" (spec/auth.md)
+}
+
+// LoginNotice announces a password sign-in waiting for approval.
+type LoginNotice struct {
+	LoginID   string `json:"login_id"`
+	Name      string `json:"name"`
+	Platform  string `json:"platform"`
+	CreatedAt string `json:"created_at"`
+}
+
+// BroadcastLogin tells every live stream that a new device asks to sign in.
+// A full buffer just skips the notice: GET /v1/auth/logins still lists it.
+func (h *Hub) BroadcastLogin(n LoginNotice) {
+	frames := []streamFrame{{V: 1, Event: "login_request", Login: &n}}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, set := range h.streams {
+		for st := range set {
+			select {
+			case st.sink <- frames:
+			default:
+			}
+		}
+	}
 }
 
 func (h *Hub) register(deviceID string, onKill func()) *hubStream {

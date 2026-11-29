@@ -134,8 +134,12 @@ Response:
   ```
   data: {"v":1,"event":"hello","head_seq":9142}
   data: {"v":1,"event":"op","op":{"seq":9143,"op_id":"…","device_id":"…","kind":"obj","wire_id":"…","key_epoch":1,"blob":"…","received_at":"…"}}
+  data: {"v":1,"event":"login_request","login":{"login_id":"…","name":"…","platform":"web","created_at":"…"}}
   : keep-alive every 20 s (SSE comment)
   ```
+
+- `login_request` asks to approve a password sign-in (`spec/auth.md`): best effort, no `id:`,
+  never replayed. Clients ignore events they do not know.
 
 - A stream op has EXACTLY the same shape as a pull op; WebSocket uses the same JSON frame by
   frame (`{"event":…}`) over the HTTP upgrade.
