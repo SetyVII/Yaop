@@ -1012,6 +1012,8 @@ ApplicationWindow {
         id: settingsSheet
     }
 
+    LoginApprovalDialog { appWindow: app }
+
     OptionView { id: optionView; appWindow: app }
 
     Toast { id: toast }

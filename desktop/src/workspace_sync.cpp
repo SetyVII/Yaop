@@ -542,24 +542,19 @@ void Workspace::applyRemoteObject(const QJsonObject &remote, const QString &kind
 
 void Workspace::onLiveEvent(const QJsonObject &event)
 {
-    // yaop-sync/1 stream frames: {"v":1,"event":"hello"|"op",…}.
+    // yaop-sync/1 stream frames: {"v":1,"event":"hello"|"op"|"login_request",…}. The server
+    // never sends this device's own ops (spec/sync.md §stream); unknown events are ignored.
     const QString type = event.value(QLatin1String("event")).toString();
-    if (type == QLatin1String("hello") || type == QLatin1String("ping"))
-        return;
     if (type == QLatin1String("op")) {
         const QJsonObject op = event.value(QLatin1String("op")).toObject();
         // e2e evidence : the live stream delivered this op in real time.
-        const bool self = op.value(QLatin1String("device_id")).toString() == m_deviceId;
         qInfo().noquote() << "LIVEOP seq" << op.value(QLatin1String("seq")).toDouble()
                           << "kind" << op.value(QLatin1String("kind")).toString()
-                          << "wire_id" << op.value(QLatin1String("wire_id")).toString()
-                          << (self ? "self" : "remote");
-        if (self)
-            return; // our own echo comes back through the pull anyway
+                          << "wire_id" << op.value(QLatin1String("wire_id")).toString();
         schedulePull(1200);
-        return;
+    } else if (type == QLatin1String("login_request")) {
+        emit loginRequested(); // spec/auth.md: another device asks "is it you?"
     }
-    schedulePull(1200);
 }
 
 void Workspace::onLiveConnected(bool connected)
@@ -568,9 +563,12 @@ void Workspace::onLiveConnected(bool connected)
         return;
     m_live = connected;
     emit syncStateChanged();
-    // Events sent while the stream was down are lost: catch up with a pull .
-    if (connected)
+    // Events sent while the stream was down are lost: catch up with a pull and re-read the
+    // pending sign-ins.
+    if (connected) {
         schedulePull(300);
+        emit loginRequested();
+    }
 }
 
 void Workspace::markSyncIdle()

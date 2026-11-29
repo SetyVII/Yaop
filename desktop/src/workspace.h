@@ -293,6 +293,8 @@ public:
 
 signals:
     void clipboardChanged();
+    // A password sign-in on another device may wait for approval (spec/auth.md).
+    void loginRequested();
     void devicesChanged();
     void syncStateChanged();
     void configChanged();

@@ -28,6 +28,8 @@ qt_add_executable(yaop-desktop
     src/applock.cpp
     src/onboarding.h
     src/onboarding.cpp
+    src/loginflow.h
+    src/loginflow.cpp
     src/store.h
     src/store.cpp
     src/searchindex.h

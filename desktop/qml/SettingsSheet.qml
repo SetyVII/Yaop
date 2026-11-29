@@ -284,6 +284,62 @@ Popup {
             wrapMode: Text.WordWrap
         }
 
+        // ---- password sign-in (spec/auth.md)
+        LoginApprover { id: account; workspace: ws }
+        Text {
+            text: Theme.caps(qsTr("PASSWORD SIGN-IN"))
+            color: Theme.ice
+            font.family: Theme.mono
+            font.pixelSize: 11
+            font.letterSpacing: Theme.track(1.6)
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("Sign in on a new device with username and password. You always approve it from one you already have; the password never decrypts your vault.")
+            color: Theme.dim
+            wrapMode: Text.WordWrap
+            font.pixelSize: 12
+        }
+        Text {
+            text: account.accountUser !== "" ? qsTr("On for %1").arg(account.accountUser) : qsTr("Off")
+            color: Theme.text
+            font.pixelSize: 12
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            OnbField { id: accountUser; Layout.fillWidth: true; label: Theme.caps(qsTr("USERNAME")) }
+            OnbField { id: accountPassword; Layout.fillWidth: true; label: Theme.caps(qsTr("NEW PASSWORD")) }
+        }
+        Text {
+            Layout.fillWidth: true
+            text: account.accountMessage !== "" ? account.accountMessage : qsTr("At least 16 characters, 6 different, without your username.")
+            color: account.accountMessage !== "" ? Theme.ice : Theme.faint
+            wrapMode: Text.WordWrap
+            font.pixelSize: 11
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Button { text: Theme.caps(qsTr("GENERATE")); onClicked: accountPassword.text = account.generatePassword() }
+            Button {
+                text: Theme.caps(qsTr("SAVE"))
+                primary: true
+                enabled: accountPassword.text !== ""
+                onClicked: { account.saveAccount(accountUser.text, accountPassword.text) }
+            }
+            Button {
+                visible: account.accountUser !== ""
+                text: Theme.caps(qsTr("TURN OFF"))
+                danger: true
+                onClicked: account.turnOffAccount()
+            }
+        }
+        Connections {
+            target: settingsSheet
+            function onOpened() { account.loadAccount() }
+        }
+
         // ---- backup (.yaop, spec §15.6)
         Text {
             text: Theme.caps(qsTr("BACKUP"))

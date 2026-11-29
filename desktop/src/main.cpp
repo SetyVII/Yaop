@@ -6,6 +6,7 @@
 #include "providers.h"
 #include "selftest.h"
 #include "workspace.h"
+#include "loginflow.h"
 #include "onboarding.h"
 #include "applock.h"
 #include "capturebridge.h"
@@ -166,6 +167,8 @@ int main(int argc, char *argv[])
     }
 
     qmlRegisterType<pkm::PairingFlow>("YAOP.Core", 1, 0, "PairingFlow");
+    qmlRegisterType<pkm::LoginFlow>("YAOP.Core", 1, 0, "LoginFlow");
+    qmlRegisterType<pkm::LoginApprover>("YAOP.Core", 1, 0, "LoginApprover");
     qmlRegisterUncreatableType<pkm::VaultOnboarding>("YAOP.Core", 1, 0, "VaultOnboarding",
                                                     QStringLiteral("created by main"));
 

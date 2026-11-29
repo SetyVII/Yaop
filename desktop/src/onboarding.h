@@ -48,8 +48,8 @@ public:
     // Restore: validates the typed phrase; on success the VK is staged for commit().
     Q_INVOKABLE int restore(const QString &phrase);
 
-    // Stage a VK obtained by pairing (guest flow).
-    void adoptVk(const QByteArray &vk, quint32 epoch);
+    // Stage a VK obtained by pairing or a password sign-in.
+    Q_INVOKABLE void adoptVk(const QByteArray &vk, quint32 epoch);
 
     // Server step (optional): url/token stored in QSettings like --server/--token. Returns
     // whether the vault key was persisted.
@@ -113,9 +113,9 @@ public:
     Q_INVOKABLE void cancel();
 
     // Guest result, valid when state == "done".
-    QByteArray receivedVk() const { return m_receivedVk; }
-    quint32 receivedEpoch() const { return m_receivedEpoch; }
-    QString guestServerUrl() const { return m_guestServer; }
+    Q_INVOKABLE QByteArray receivedVk() const { return m_receivedVk; }
+    Q_INVOKABLE quint32 receivedEpoch() const { return m_receivedEpoch; }
+    Q_INVOKABLE QString guestServerUrl() const { return m_guestServer; }
     // Own server token the pairing gave this device (empty if the holder offered none).
     Q_INVOKABLE QString guestToken() const { return m_guestToken; }
     Q_INVOKABLE QString guestDeviceId() const { return m_guestDeviceId; }

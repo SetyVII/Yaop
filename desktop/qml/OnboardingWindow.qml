@@ -14,7 +14,7 @@ ApplicationWindow {
     color: Theme.page
     title: qsTr("YAOP · Welcome")
 
-    // welcome | phrase | confirm | restore | join | server | saved
+    // welcome | phrase | confirm | restore | join | signin | server | saved
     property string step: (typeof initialOnboardingStep !== "undefined" && initialOnboardingStep) ? initialOnboardingStep : "welcome"
     property int restoreError: 0
     property bool confirmWrong: false
@@ -30,14 +30,28 @@ ApplicationWindow {
     PairingFlow {
         id: pairing
         onGuestJoined: {
-            onb.adoptVk(pairing.receivedVk, pairing.receivedEpoch)
-            serverUrlField.text = pairing.guestServerUrl
+            onb.adoptVk(pairing.receivedVk(), pairing.receivedEpoch())
+            serverUrlField.text = pairing.guestServerUrl()
             tokenField.text = pairing.guestToken()
             // The pairing gave this device its own token: nothing to type, go straight in.
             if (pairing.guestToken() !== "")
-                win.commitFailed = !onb.commit(pairing.guestServerUrl, pairing.guestToken(), pairing.guestDeviceId())
+                win.commitFailed = !onb.commit(pairing.guestServerUrl(), pairing.guestToken(), pairing.guestDeviceId())
             if (pairing.guestToken() === "" || win.commitFailed)
                 win.step = "server"
+        }
+    }
+
+    // Username + password, approved by an enrolled device (spec/auth.md).
+    LoginFlow {
+        id: login
+        onSignedIn: {
+            onb.adoptVk(login.receivedVk(), login.receivedEpoch())
+            win.commitFailed = !onb.commit(login.serverUrl(), login.token(), login.deviceId())
+            if (win.commitFailed) {
+                serverUrlField.text = login.serverUrl()
+                tokenField.text = login.token()
+                win.step = "server"
+            }
         }
     }
 
@@ -76,6 +90,7 @@ ApplicationWindow {
                 }
                 Button { text: Theme.caps(qsTr("CREATE A NEW VAULT")); primary: true; onClicked: { onb.startCreate(); win.step = "phrase" } }
                 Button { text: Theme.caps(qsTr("RESTORE WITH MY PHRASE")); onClicked: { win.restoreError = 0; win.step = "restore" } }
+                Button { text: Theme.caps(qsTr("SIGN IN TO MY SERVER")); onClicked: { login.cancel(); win.step = "signin" } }
                 Button { text: Theme.caps(qsTr("ADD THIS DEVICE FROM ANOTHER ONE")); onClicked: { pairing.cancel(); win.step = "join" } }
             }
 
@@ -189,6 +204,69 @@ ApplicationWindow {
                     }
                     Button { text: Theme.caps(qsTr("BACK")); onClicked: win.step = "welcome" }
                 }
+            }
+
+            // ---- sign in with username + password
+            ColumnLayout {
+                visible: win.step === "signin"
+                Layout.fillWidth: true
+                spacing: 12
+                property bool usePhrase: false
+                id: signinBox
+                Text { text: qsTr("Sign in"); color: Theme.text; font.family: Theme.body; font.pixelSize: 18 }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("With username and password. You approve it from another of your devices.")
+                    color: Theme.dim; font.family: Theme.body; font.pixelSize: 12; wrapMode: Text.WordWrap
+                }
+                ColumnLayout {
+                    visible: login.state === "idle" || login.state === "failed"
+                    Layout.fillWidth: true
+                    spacing: 12
+                    OnbField { id: signinServer; Layout.fillWidth: true; label: Theme.caps(qsTr("SERVER URL")) }
+                    OnbField { id: signinUser; Layout.fillWidth: true; label: Theme.caps(qsTr("USERNAME")) }
+                    SecretField { id: signinPassword; Layout.fillWidth: true; label: Theme.caps(qsTr("PASSWORD")) }
+                    OnbField {
+                        id: signinPhrase
+                        visible: signinBox.usePhrase
+                        Layout.fillWidth: true
+                        label: Theme.caps(qsTr("YOUR 24 WORDS"))
+                        multiline: true
+                    }
+                    Text { visible: login.state === "failed"; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: login.error; color: Theme.danger; font.family: Theme.body; font.pixelSize: 12 }
+                    Button {
+                        text: signinBox.usePhrase ? Theme.caps(qsTr("SIGN IN WITH THE PHRASE")) : Theme.caps(qsTr("SIGN IN"))
+                        primary: true
+                        onClicked: login.start(signinServer.text, signinUser.text, signinPassword.text,
+                                               signinBox.usePhrase ? signinPhrase.text : "")
+                    }
+                    Button {
+                        visible: !signinBox.usePhrase
+                        text: Theme.caps(qsTr("I HAVE NO OTHER DEVICE: USE MY 24 WORDS"))
+                        onClicked: signinBox.usePhrase = true
+                    }
+                }
+                Text {
+                    visible: login.state === "deriving"
+                    text: qsTr("Checking the password…"); color: Theme.dim; font.family: Theme.body; font.pixelSize: 12
+                }
+                Text {
+                    visible: login.state === "waiting"
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap
+                    text: qsTr("Open YAOP on another of your devices and approve this sign-in.")
+                    color: Theme.dim; font.family: Theme.body; font.pixelSize: 12
+                }
+                ColumnLayout {
+                    visible: login.state === "compare"
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        text: qsTr("Approve only if the other device shows this same code:")
+                        color: Theme.dim; font.family: Theme.body; font.pixelSize: 12
+                    }
+                    Text { text: login.code; color: Theme.ice; font.family: Theme.code; font.pixelSize: 40 }
+                }
+                Button { text: Theme.caps(qsTr("BACK")); onClicked: { login.cancel(); signinBox.usePhrase = false; win.step = "welcome" } }
             }
 
             // ---- join from another device

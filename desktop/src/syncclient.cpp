@@ -348,13 +348,10 @@ void SyncClient::startLive(const QString &deviceId)
     if (m_liveReply)
         return;
     m_deviceId = deviceId;
-    QUrl url(m_base + QStringLiteral("/v1/sync/stream"));
-    QUrlQuery q;
-    q.addQueryItem(QStringLiteral("device_id"), deviceId);
-    q.addQueryItem(QStringLiteral("token"), m_token);
-    url.setQuery(q);
-
-    QNetworkRequest req(url);
+    // The token names the stream's device (spec/sync.md §stream): no ?device_id, and the token
+    // travels in the header, not in a URL that proxies log.
+    QNetworkRequest req(QUrl(m_base + QStringLiteral("/v1/sync/stream")));
+    req.setRawHeader(QByteArrayLiteral("Authorization"), "Bearer " + m_token.toUtf8());
     req.setRawHeader(QByteArrayLiteral("Accept"), QByteArrayLiteral("text/event-stream"));
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setTransferTimeout(0); // no timeout: stream stays open
