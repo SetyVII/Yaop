@@ -8,6 +8,7 @@ import { CreateObjectModal } from './views/CreateObjectModal';
 import { PeekModal } from './views/PeekModal';
 import { QuickCaptureModal } from './views/QuickCaptureModal';
 import { Toast } from './views/Toast';
+import { LoginApprovals } from './views/LoginApprovals';
 
 // Settings is the biggest screen and nobody opens it on every load.
 const SettingsModal = lazy(() =>
@@ -31,6 +32,7 @@ export function App() {
       <Suspense fallback={null}>
         <SettingsModal />
       </Suspense>
+      <LoginApprovals />
       <Toast />
     </>
   );

@@ -51,6 +51,7 @@ import {
   type PairingOffer,
   type PairingPeer,
 } from './pairingflow';
+import { ServerAccountRow } from './ServerAccountRow';
 import './settings.css';
 
 type SectionId = 'account' | 'general' | 'space' | 'integrations';
@@ -475,6 +476,8 @@ function AccountSection({ ws, query }: { ws: Workspace; query: string }) {
           </div>
         )}
       </Row>
+
+      <ServerAccountRow ws={ws} sync={sync} query={query} />
 
       <Row label={t.settings.devices} query={query} wide>
         <div className="settings-devices">
@@ -1152,7 +1155,7 @@ function IntegrationsSection({
 
 // ── Pieces ─────────────────────────────────────────────────────────────────
 
-function Row({
+export function Row({
   label,
   hint,
   query,
@@ -1215,6 +1218,7 @@ function sectionLabels(id: SectionId, t: ReturnType<typeof useApp>['t']): string
       title,
       t.onboarding.nameLabel,
       t.onboarding.passphraseTitle,
+      t.signin.accountTitle,
       t.settings.devices,
       t.settings.pairing,
       t.settings.backup,

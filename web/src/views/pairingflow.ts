@@ -356,7 +356,7 @@ export function newDeviceId(): string {
  * One request to the pairing/devices surface. `send` only converts transport failures; `request`
  * additionally rejects a non-2xx answer and parses the JSON body.
  */
-async function send(serverUrl: string, path: string, init: RequestInit = {}): Promise<Response> {
+export async function send(serverUrl: string, path: string, init: RequestInit = {}): Promise<Response> {
   const url = `${serverUrl.replace(/\/+$/, "")}${path}`;
   try {
     return await fetch(url, { ...init, cache: "no-store", credentials: "omit" });
@@ -366,7 +366,7 @@ async function send(serverUrl: string, path: string, init: RequestInit = {}): Pr
   }
 }
 
-async function request<T>(serverUrl: string, path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(serverUrl: string, path: string, init: RequestInit = {}): Promise<T> {
   const response = await send(serverUrl, path, init);
   if (!response.ok) {
     throw new PairingFlowError(failureOf(response.status), await errorDetail(response));
@@ -374,13 +374,13 @@ async function request<T>(serverUrl: string, path: string, init: RequestInit = {
   return (await response.json().catch(() => ({}))) as T;
 }
 
-function failureOf(status: number): PairingFailure {
+export function failureOf(status: number): PairingFailure {
   if (status === 404 || status === 409 || status === 410) return "expired";
   if (status === 401 || status === 403) return "enroll";
   return "server";
 }
 
-async function errorDetail(response: Response): Promise<string> {
+export async function errorDetail(response: Response): Promise<string> {
   const text = await response.text().catch(() => "");
   try {
     const parsed = JSON.parse(text) as { error?: { message?: string } };
@@ -405,7 +405,7 @@ async function poll<T>(read: () => Promise<T | null>, signal?: AbortSignal): Pro
   }
 }
 
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
+export function wait(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason ?? new Error("aborted"));
@@ -432,7 +432,7 @@ function decodeQrText(text: string): PairingQrPayload {
   }
 }
 
-function checkServerUrl(value: string): string {
+export function checkServerUrl(value: string): string {
   let url: URL;
   try {
     url = new URL(value.trim());

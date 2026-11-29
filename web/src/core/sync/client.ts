@@ -49,9 +49,11 @@ export interface BootstrapResponse {
 
 export interface StreamEvent {
   v: number;
-  event: 'hello' | 'op';
+  /** Unknown events are passed through; callers ignore what they do not handle. */
+  event: 'hello' | 'op' | 'login_request' | (string & {});
   head_seq?: number;
   op?: RemoteOp;
+  login?: { login_id: string; name: string; platform: string; created_at: string };
 }
 
 export type SyncErrorCode =
@@ -158,10 +160,12 @@ export class SyncClient {
 
   /**
    * Live stream (SSE, spec/sync.md). Yields each parsed event; the caller applies ops and
-   * keeps the cursor. Aborting the signal closes the connection without retrying here.
+   * keeps the cursor. The stream belongs to the token's device and never carries this device's
+   * own ops; a slow consumer is disconnected, so the caller reconnects (or pulls) when it ends.
+   * Aborting the signal closes the connection without retrying here.
    */
-  async *stream(sinceSeq: number, deviceId: string, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
-    const url = `${this.base}/v1/sync/stream?device_id=${encodeURIComponent(deviceId)}&since_seq=${Math.max(0, Math.trunc(sinceSeq))}`;
+  async *stream(sinceSeq: number, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+    const url = `${this.base}/v1/sync/stream?since_seq=${Math.max(0, Math.trunc(sinceSeq))}`;
     const response = await this.fetchImpl(url, {
       method: 'GET',
       headers: {

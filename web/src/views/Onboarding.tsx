@@ -32,9 +32,18 @@ import {
   waitForVaultKey,
   type PairingJoin,
 } from './pairingflow';
+import {
+  LoginFlowError,
+  awaitAnswer,
+  awaitApproval,
+  browserName,
+  loginWithPhrase,
+  prepareLogin,
+  requestLogin,
+} from './loginflow';
 import './onboarding.css';
 
-type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'pairCredentials';
+type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'pairCredentials' | 'signin';
 
 /** Four positions to confirm, as 0-based indexes of the phrase. */
 const CHALLENGE = 4;
@@ -60,7 +69,9 @@ export function Onboarding() {
   const [masterToken, setMasterToken] = useState('');
   const [pendingPhrase, setPendingPhrase] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState<'phrase' | 'open' | 'pair' | ''>('');
+  const [busy, setBusy] = useState<'phrase' | 'open' | 'pair' | 'signin' | ''>('');
+  const [signinStage, setSigninStage] = useState<'' | 'deriving' | 'waiting'>('');
+  const [signinPhrase, setSigninPhrase] = useState<string | null>(null);
   const joining = useRef<AbortController | null>(null);
 
   // The VK dies with this component: leaving the screen zeroes it.
@@ -86,6 +97,7 @@ export function Onboarding() {
     setPendingPhrase(null);
     setPassword('');
     setConfirmPassword('');
+    setSigninPhrase(null);
     setStep('home');
     setBusy('');
     clearMessages();
@@ -277,6 +289,59 @@ export function Onboarding() {
     clearMessages();
   };
 
+  // ── Sign in (spec/auth.md) ─────────────────────────────────────────────────
+
+  /**
+   * Username + password on this new browser: an enrolled device approves and sends the VK, or
+   * the typed phrase replaces the approval. The same username and password then lock the vault
+   * locally, so the next visit is just "unlock".
+   */
+  const signIn = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy !== '') return;
+    clearMessages();
+    setCode('');
+    setBusy('signin');
+    setSigninStage('deriving');
+    joining.current?.abort();
+    const controller = new AbortController();
+    joining.current = controller;
+    let vk: Uint8Array | null = null;
+    try {
+      const start = await prepareLogin(serverUrl, username, password);
+      const deviceName = browserName();
+      let token: string;
+      if (signinPhrase !== null) {
+        try {
+          vk = await vaultFromPhrase(signinPhrase.replace(/\s+/g, ' ').trim().toLowerCase());
+        } catch {
+          setError(t.onboarding.invalidPhrase);
+          return;
+        }
+        token = await loginWithPhrase(start, vk, await seedDeviceId(vk), deviceName);
+      } else {
+        const pending = await requestLogin(start, deviceName);
+        setSigninStage('waiting');
+        const answered = await awaitAnswer(pending, controller.signal);
+        setCode(answered.code);
+        const approved = await awaitApproval(pending, answered.shared, seedDeviceId, deviceName, controller.signal);
+        vk = approved.vk;
+        token = approved.token;
+      }
+      queueSetup({ serverUrl: start.serverUrl, token });
+      await app.registerVault(vk, start.username, password);
+      setPassword('');
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setError(signinMessage(cause, t));
+    } finally {
+      vk?.fill(0);
+      if (joining.current === controller) joining.current = null;
+      setSigninStage('');
+      setBusy('');
+    }
+  };
+
   const copyPhrase = async () => {
     const done = await copyText(phrase);
     setCopied(done);
@@ -330,6 +395,10 @@ export function Onboarding() {
               <button type="button" className="onboard-path" onClick={() => setStep('restore')}>
                 <span className="onboard-path-title">{t.onboarding.restore}</span>
                 <span className="onboard-path-hint">{t.onboarding.restoreHint}</span>
+              </button>
+              <button type="button" className="onboard-path" onClick={() => setStep('signin')}>
+                <span className="onboard-path-title">{t.signin.path}</span>
+                <span className="onboard-path-hint">{t.signin.pathHint}</span>
               </button>
               <button type="button" className="onboard-path" onClick={() => setStep('pair')}>
                 <span className="onboard-path-title">{t.onboarding.pair}</span>
@@ -648,6 +717,111 @@ export function Onboarding() {
           </form>
         ) : null}
 
+        {step === 'signin' ? (
+          <form className="onboard-panel anim-fade-up" onSubmit={(event) => void signIn(event)}>
+            <h2>{t.signin.title}</h2>
+            <p className="onboard-hint">{t.signin.pathHint}</p>
+            <div className="field">
+              <label htmlFor="signin-server">{t.signin.server}</label>
+              <input
+                id="signin-server"
+                className="input mono"
+                autoFocus
+                inputMode="url"
+                value={serverUrl}
+                placeholder="https://"
+                onChange={(event) => setServerUrl(event.target.value)}
+                autoComplete="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={busy === 'signin'}
+              />
+            </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="signin-username">{t.onboarding.usernameLabel}</label>
+                <input
+                  id="signin-username"
+                  className="input"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={busy === 'signin'}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="signin-password">{t.onboarding.passwordLabel}</label>
+                <input
+                  id="signin-password"
+                  className="input"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="current-password"
+                  disabled={busy === 'signin'}
+                />
+              </div>
+            </div>
+            {signinPhrase !== null ? (
+              <div className="field">
+                <label htmlFor="signin-phrase">{t.signin.phraseLabel}</label>
+                <textarea
+                  id="signin-phrase"
+                  className="textarea mono"
+                  rows={3}
+                  value={signinPhrase}
+                  onChange={(event) => setSigninPhrase(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={busy === 'signin'}
+                />
+              </div>
+            ) : null}
+            {signinStage === 'deriving' ? (
+              <p className="onboard-hint" role="status">
+                {t.signin.deriving}
+              </p>
+            ) : null}
+            {signinStage === 'waiting' && code !== '' ? (
+              <div className="onboard-code" role="status">
+                <span className="onboard-hint">{t.signin.code}</span>
+                <span className="mono onboard-code-value">{code}</span>
+                <span className="onboard-hint">{t.signin.compare}</span>
+              </div>
+            ) : signinStage === 'waiting' ? (
+              <p className="onboard-hint" role="status">
+                {t.signin.waiting}
+              </p>
+            ) : null}
+            <Actions>
+              {busy === 'signin' ? (
+                <button type="button" className="button" data-variant="ghost" onClick={cancelPairing}>
+                  {t.actions.cancel}
+                </button>
+              ) : (
+                <button type="button" className="button" data-variant="ghost" onClick={goHome}>
+                  {t.onboarding.back}
+                </button>
+              )}
+              <button
+                type="submit"
+                className="button"
+                disabled={busy !== '' || serverUrl.trim() === '' || username.trim() === '' || password === ''}
+              >
+                {signinPhrase !== null ? t.signin.phraseGo : t.signin.go}
+              </button>
+            </Actions>
+            {signinPhrase === null && busy !== 'signin' ? (
+              <button type="button" className="onboard-link" onClick={() => setSigninPhrase('')}>
+                {t.signin.usePhrase}
+              </button>
+            ) : null}
+            <ErrorLine message={error} />
+          </form>
+        ) : null}
+
         {step === 'pairCredentials' ? (
           <form className="onboard-panel anim-fade-up" onSubmit={(event) => void finishPairCredentials(event)}>
             <h2>{t.onboarding.pairCredentialsTitle}</h2>
@@ -788,6 +962,30 @@ async function copyText(text: string): Promise<boolean> {
 function describe(cause: unknown, t: ReturnType<typeof useApp>['t']): string {
   if (cause instanceof PairingFlowError) return pairingMessage(cause, t);
   return t.toast.error;
+}
+
+function signinMessage(cause: unknown, t: ReturnType<typeof useApp>['t']): string {
+  if (cause instanceof LoginFlowError) {
+    switch (cause.failure) {
+      case 'network':
+        return t.toast.offline;
+      case 'username':
+        return t.signin.errUsername;
+      case 'credentials':
+        return t.signin.errCredentials;
+      case 'rate':
+        return t.signin.errRate(Math.max(1, Math.ceil(cause.retryAfter / 60)));
+      case 'denied':
+        return t.signin.errDenied;
+      case 'expired':
+        return t.signin.errExpired;
+      case 'kdf':
+        return t.signin.errKdf;
+      default:
+        return t.toast.error;
+    }
+  }
+  return describe(cause, t);
 }
 
 function pairingMessage(cause: unknown, t: ReturnType<typeof useApp>['t']): string {

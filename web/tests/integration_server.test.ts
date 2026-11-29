@@ -14,6 +14,16 @@ import { openVault, newVaultKey, vaultIdOf } from '../src/core/vault';
 import { Workspace } from '../src/state/workspace';
 import { saveSyncSettings, syncWorkspace } from '../src/state/sync';
 import { enrollDevice, SyncClient } from '../src/core/sync/client';
+import {
+  answerLogin,
+  approveLogin,
+  awaitAnswer,
+  awaitApproval,
+  listLoginRequests,
+  prepareLogin,
+  putAccount,
+  requestLogin,
+} from '../src/views/loginflow';
 
 const url = process.env.YAOP_TEST_SERVER_URL ?? '';
 const token = process.env.YAOP_TEST_SERVER_TOKEN ?? '';
@@ -69,4 +79,27 @@ describe.skipIf(!enabled)('real server (yaop-server)', () => {
     expect(status.protocol_version).toBe('1');
     expect(status.head_seq).toBeGreaterThanOrEqual(0);
   });
+
+  it('signs in a new browser with username + password, approved by an enrolled device', async () => {
+    const key = newVaultKey();
+    const suffix = Math.random().toString(16).slice(2, 10);
+    const a = await enrollDevice({ baseUrl: url, masterToken: master, deviceId: `dev_web_ap_${suffix}`, name: 'A' });
+    const password = 'tribe-ozone-ladder-cousin-vivid-sauce';
+    await putAccount(url, a.token, 'webtester', password, key);
+
+    const start = await prepareLogin(url, 'WebTester', password);
+    const pending = await requestLogin(start, 'Firefox · Linux');
+    const requests = await listLoginRequests(url, a.token);
+    const request = requests.find((r) => r.loginId === pending.loginId);
+    expect(request?.name).toBe('Firefox · Linux');
+    const answer = await answerLogin(url, a.token, request!);
+    await approveLogin(url, a.token, answer, key, 1);
+
+    const answered = await awaitAnswer(pending);
+    expect(answered.code).toBe(answer.code);
+    const approved = await awaitApproval(pending, answered.shared, async () => `dev_web_n_${suffix}`, 'Firefox · Linux');
+    expect(approved.vk).toEqual(key);
+    const status = await new SyncClient({ baseUrl: url, token: approved.token }).status();
+    expect(status.device_id).toBe(`dev_web_n_${suffix}`);
+  }, 30_000);
 });
