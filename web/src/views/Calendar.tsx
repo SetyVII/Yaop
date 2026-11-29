@@ -81,11 +81,12 @@ export function CalendarView() {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
-  const today = localDate(new Date());
+  const today = localDate(new Date(), app.dayStartsAt);
   const [mode, setMode] = useState<Mode>('month');
   const [selected, setSelected] = useState<string>(() => today);
   const [tab, setTab] = useState<DayTab>('all');
   const [showCreated, setShowCreated] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(false);
   const surface = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -101,6 +102,7 @@ export function CalendarView() {
       if (!found) continue;
       const isTask = object.type_id === 'task';
       const done = isTask && object.properties['status'] === 'done';
+      if (hideCompleted && done) continue;
       const entry: CalendarEntry = { object, day: found.day, time: found.time, isTask, done };
       const list = map.get(found.day);
       if (list) list.push(entry);
@@ -118,7 +120,7 @@ export function CalendarView() {
       });
     }
     return map;
-  }, [ws, app.version]);
+  }, [ws, app.version, hideCompleted]);
 
   const created = useMemo(() => {
     const map = new Map<string, WireObject[]>();
@@ -132,7 +134,7 @@ export function CalendarView() {
     }
     for (const list of map.values()) list.sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
     return map;
-  }, [ws, app.version]);
+  }, [ws, app.version, hideCompleted]);
 
   const toggleTask = (object: WireObject) => {
     const next = object.properties['status'] === 'done' ? 'not_started' : 'done';
@@ -277,6 +279,15 @@ export function CalendarView() {
           <span className="sub">{periodLabel}</span>
         </div>
         <div className="tools">
+          <button
+            type="button"
+            className="button"
+            data-variant={hideCompleted ? 'primary' : 'ghost'}
+            aria-pressed={hideCompleted}
+            onClick={() => setHideCompleted((v) => !v)}
+          >
+            {lang === 'es' ? 'Ocultar completadas' : 'Hide completed'}
+          </button>
           <button
             type="button"
             className="button"

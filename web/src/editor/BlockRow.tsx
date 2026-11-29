@@ -22,6 +22,7 @@ import { assetIdOfObject, assetUrl, mediaIdOf, uploadBinaryAsset, uploadImageAss
 import { recordingClock, useVoiceNote } from './VoiceNote';
 import { extractClipboardImages, normalizeWebUrl } from './paste';
 import { useWorkspace } from '../state/app';
+import { WhiteboardCanvas } from './WhiteboardCanvas';
 
 /** Where a block sits inside a `group_id` run (`spec/text.md` §Groups). */
 export type GroupPosition = 'none' | 'start' | 'middle' | 'end' | 'single';
@@ -239,17 +240,7 @@ function BlockBody({ block, placeholder, hidden = 0 }: { block: Block; placehold
     case 'bookmark':
       return <BookmarkBlock block={block} />;
     case 'canvas':
-      return (
-        <div className="block-card canvas-card">
-          <span className="card-badge" aria-hidden="true">
-            <Icon name="canvas" size={18} />
-          </span>
-          <div className="card-main">
-            <span className="card-title">{t.blocks.canvas}</span>
-            <span className="card-meta">{asString(block['text'])}</span>
-          </div>
-        </div>
-      );
+      return <WhiteboardCanvas block={block} />;
     default:
       return <BlockText block={block} placeholder={placeholder} label={t.blocks.paragraph} />;
   }

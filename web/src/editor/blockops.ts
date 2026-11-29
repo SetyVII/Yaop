@@ -13,7 +13,7 @@
 //   paragraph for everything else;
 // - an empty list item that is split leaves the list (becomes a paragraph).
 
-import { blockTextFromRuns, normalizeBlocks, type Block } from '../core/model/doc';
+import { blockTextFromRuns, emptyBlock, normalizeBlocks, type Block } from '../core/model/doc';
 import { MATH_GLYPH, type Run } from '../core/model/spans';
 import { asNumber, asString, isJsonObject, type Json, type JsonObject } from '../core/model/wire';
 import { displayTextOf, runsOf, sliceRuns, splitRunsAt } from './runs';
@@ -558,6 +558,21 @@ export function applyMarkdownWith(
         ? withRuns(current, 'code', rest)
         : { ...current };
     next[index] = canonical(raw, converted.blocks);
+  }
+  if (point.type === 'divider') {
+    const nextBlock = next[index + 1];
+    if (nextBlock && TEXT_TYPES.has(typeOf(nextBlock))) {
+      return {
+        blocks: renumber(next),
+        focus: { id: idOf(nextBlock), start: 0 },
+      };
+    }
+    const after = emptyBlock('paragraph');
+    next.splice(index + 1, 0, after);
+    return {
+      blocks: renumber(next),
+      focus: { id: idOf(after), start: 0 },
+    };
   }
   return {
     blocks: renumber(next),

@@ -57,6 +57,7 @@ export function CommandPalette() {
     if (!ws) return [];
     const q = query.trim();
     const commands: Result[] = [
+      { kind: 'command', id: 'quickcapture', icon: 'spark', label: app.lang === 'es' ? 'Captura rápida (Alt+N)' : 'Quick capture (Alt+N)', run: () => app.setQuickCapture(true) },
       { kind: 'command', id: 'today', icon: COMMAND_ICON['today'] ?? 'command', label: app.t.nav.home, run: () => app.openView('today') },
       { kind: 'command', id: 'calendar', icon: COMMAND_ICON['calendar'] ?? 'command', label: app.t.nav.calendar, run: () => app.openView('calendar') },
       { kind: 'command', id: 'tasks', icon: COMMAND_ICON['tasks'] ?? 'command', label: app.t.nav.tasks, run: () => app.openView('tasks') },
@@ -86,25 +87,102 @@ export function CommandPalette() {
           .map((object) => ({ kind: 'object' as const, id: object.id, title: object.title, typeId: object.type_id })),
       ];
     }
-    const lower = q.toLowerCase();
+    // Release 74: filter search with `@token` / `-@token` anywhere in the query (e.g. `money @books`, `reunión @task -@work`).
+    const includeTypes = new Set<string>();
+    const excludeTypes = new Set<string>();
+    const includeTags = new Set<string>();
+    const excludeTags = new Set<string>();
+    const allTypes = [...ws.customTypes(), ...ws.standardTypes()];
+    const allTagNames = [...ws.tagIndex().keys()];
+    const words = q.split(/\s+/);
+    const remaining: string[] = [];
+    for (const word of words) {
+      const isExclude = word.startsWith('-@');
+      const isInclude = !isExclude && word.startsWith('@');
+      if (isInclude || isExclude) {
+        const token = word.slice(isExclude ? 2 : 1).toLowerCase();
+        if (token === '') continue;
+        const matchedType = allTypes.find(
+          (td) =>
+            td.id.toLowerCase() === token ||
+            ws.typeLabel(td.id, 'es').toLowerCase().startsWith(token) ||
+            ws.typeLabel(td.id, 'en').toLowerCase().startsWith(token),
+        );
+        if (matchedType) {
+          if (isExclude) excludeTypes.add(matchedType.id);
+          else includeTypes.add(matchedType.id);
+          continue;
+        }
+        const matchedTag = allTagNames.find((name) => name.toLowerCase() === token || name.toLowerCase().startsWith(token));
+        if (matchedTag) {
+          if (isExclude) excludeTags.add(matchedTag.toLowerCase());
+          else includeTags.add(matchedTag.toLowerCase());
+          continue;
+        }
+      }
+      remaining.push(word);
+    }
+    const hasAtFilter = includeTypes.size > 0 || excludeTypes.size > 0 || includeTags.size > 0 || excludeTags.size > 0;
+    const searchText = remaining.join(' ').trim();
+    const matchesAt = (obj: { type_id: string; properties: Record<string, unknown> }): boolean => {
+      if (includeTypes.size > 0 && !includeTypes.has(obj.type_id)) return false;
+      if (excludeTypes.has(obj.type_id)) return false;
+      const objTags = Array.isArray(obj.properties['tags'])
+        ? obj.properties['tags'].filter((t): t is string => typeof t === 'string').map((t) => t.toLowerCase())
+        : [];
+      for (const req of includeTags) {
+        if (!objTags.includes(req)) return false;
+      }
+      for (const ex of excludeTags) {
+        if (objTags.includes(ex)) return false;
+      }
+      return true;
+    };
+
+    const lower = searchText.toLowerCase();
     const started = performance.now();
-    const found = ws.search.search(q, 8);
-    elapsed.current = performance.now() - started;
-    const objects: Result[] = found.objects.map(({ id }) => {
-      const object = ws.get(id);
-      return {
-        kind: 'object' as const,
-        id,
-        title: object?.title ?? id,
-        typeId: object?.type_id ?? 'note',
-      };
-    });
-    const blocks: Result[] = found.blocks.slice(0, 4).map((hit) => ({
-      kind: 'block' as const,
-      objectId: hit.objectId,
-      blockId: hit.blockId,
-      text: hit.text,
-    }));
+    let objects: Result[] = [];
+    let blocks: Result[] = [];
+    if (hasAtFilter && searchText === '') {
+      objects = ws
+        .all()
+        .filter((o) => o.trashed_at === '' && o.properties['is_template'] !== true && matchesAt(o))
+        .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+        .slice(0, 12)
+        .map((object) => ({
+          kind: 'object' as const,
+          id: object.id,
+          title: object.title,
+          typeId: object.type_id,
+        }));
+      elapsed.current = performance.now() - started;
+    } else {
+      const found = ws.search.search(searchText, hasAtFilter ? 32 : 8);
+      elapsed.current = performance.now() - started;
+      objects = found.objects
+        .map(({ id }) => ws.get(id))
+        .filter((o): o is NonNullable<typeof o> => o !== undefined && (!hasAtFilter || matchesAt(o)))
+        .slice(0, 8)
+        .map((object) => ({
+          kind: 'object' as const,
+          id: object.id,
+          title: object.title,
+          typeId: object.type_id,
+        }));
+      blocks = found.blocks
+        .filter((hit) => {
+          if (!hasAtFilter) return true;
+          const obj = ws.get(hit.objectId);
+          return obj !== undefined && matchesAt(obj);
+        })
+        .slice(0, 4)
+        .map((hit) => ({
+          kind: 'block' as const,
+          objectId: hit.objectId,
+          blockId: hit.blockId,
+          text: hit.text,
+        }));
+    }
     const tags: Result[] = [...ws.tagIndex().keys()]
       .filter((name) => name.toLowerCase().includes(lower))
       .slice(0, 4)

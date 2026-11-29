@@ -4464,3 +4464,186 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Graph topic filter & growth timeline (Release 72) ─────────────────────── */
+.graph-topic-input {
+  height: 26px;
+  width: 170px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-size: var(--fs-2xs);
+}
+.graph-topic-input:focus {
+  outline: none;
+  border-color: var(--ink-primary);
+}
+.graph-timeline {
+  left: var(--sp-4);
+  bottom: var(--sp-4);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--r-pill);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.graph-timeline-play {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--ink-primary);
+  color: var(--bg-canvas);
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.graph-timeline input[type='range'] {
+  width: 130px;
+  accent-color: var(--ink-primary);
+}
+.graph-timeline-date {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+  min-width: 72px;
+  text-align: right;
+}
+
+/* ── Quick Capture modal & Manual Sort drag (Release 74) ──────────────────── */
+.qc-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.qc-tabs {
+  display: flex;
+  gap: 6px;
+}
+.qc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.qc-tab.is-active {
+  background: var(--ink-primary);
+  color: var(--bg-canvas);
+  border-color: var(--ink-primary);
+}
+.qc-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  resize: vertical;
+  min-height: 92px;
+}
+.qc-input:focus {
+  outline: none;
+  border-color: var(--ink-primary);
+}
+.qc-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qc-label {
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  min-width: 58px;
+}
+.qc-pills,
+.qc-date-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+.qc-pill {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+  font-size: var(--fs-xs);
+}
+.qc-pill.is-active {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border-color: var(--ink-primary);
+  font-weight: 600;
+}
+.qc-field {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-size: var(--fs-xs);
+}
+.qc-object-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 4px;
+}
+.qc-obj-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  color: var(--ink-primary);
+  text-align: left;
+}
+.qc-obj-row:hover {
+  background: var(--bg-subtle);
+}
+.qc-obj-row.is-active {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+.qc-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.qc-hint {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--ink-muted);
+}
+.qc-actions {
+  display: flex;
+  gap: 8px;
+}
+.lib-drag-wrap.is-manual {
+  cursor: grab;
+}
+.lib-drag-wrap.is-dragging {
+  opacity: 0.45;
+}

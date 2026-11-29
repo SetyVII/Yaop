@@ -98,7 +98,7 @@ func setWebHeaders(w http.ResponseWriter) {
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Permissions-Policy", "geolocation=(), camera=(), microphone=(), payment=()")
+	h.Set("Permissions-Policy", "geolocation=(), camera=(), microphone=(self), payment=()")
 }
 
 // withinRoot reports whether file stays inside root after cleaning (defence in depth on top of

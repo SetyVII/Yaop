@@ -84,6 +84,7 @@ export interface AppApi {
   sidebarOpen: boolean;
   inspectorOpen: boolean;
   paletteOpen: boolean;
+  quickCaptureOpen: boolean;
   settingsOpen: boolean;
   settingsSection: string;
   createModal: CreateModalState | null;
@@ -121,6 +122,7 @@ export interface AppApi {
   toggleSidebar: () => void;
   toggleInspector: () => void;
   setPalette: (open: boolean) => void;
+  setQuickCapture: (open: boolean) => void;
   setSettings: (open: boolean, section?: string) => void;
   setTheme: (theme: Theme) => void;
   setLang: (lang: Lang) => void;
@@ -202,11 +204,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => readPref<Lang>(LANG_KEY, 'es'));
   const [autoLock, setAutoLockState] = useState<number>(() => Number(readPref(LOCK_KEY, '15')) || 0);
   const [dayStartsAt, setDayStartsAtState] = useState<number>(() => readDayStartsAtHour());
-  const setDayStartsAt = useCallback((hour: number) => {
-    const clamped = Math.max(0, Math.min(12, Math.trunc(hour)));
-    writeDayStartsAtHour(clamped);
-    setDayStartsAtState(clamped);
-  }, []);
+  const setDayStartsAt = useCallback(
+    (hour: number) => {
+      const clamped = Math.max(0, Math.min(6, Math.trunc(hour)));
+      writeDayStartsAtHour(clamped);
+      setDayStartsAtState(clamped);
+      if (ws) void ws.setDayStartsAt(clamped);
+    },
+    [ws],
+  );
+
+  // Keep `dayStartsAt` synced whenever the encrypted vault settings object changes (boot or remote sync).
+  useEffect(() => {
+    if (!ws) return;
+    const synced = ws.getDayStartsAt();
+    setDayStartsAtState((prev) => (prev === synced ? prev : synced));
+    writeDayStartsAtHour(synced);
+  }, [ws, version]);
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'today', kind: 'today' }]);
   const [activeTab, setActiveTabRaw] = useState('today');
   const [history, setHistory] = useState<{ stack: Tab[]; index: number }>({
@@ -269,6 +283,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 900);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1100);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState('account');
   const [createModal, setCreateModal] = useState<CreateModalState | null>(null);
@@ -332,6 +347,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToastMessage(''), 2600);
   }, []);
+
+  // Client-side E2EE reminder notifications (Capacities Release 73/74 parity):
+  // checks timed due_date values locally every 30s without exposing dates to the blind server.
+  const firedReminders = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!ws || status !== 'ready') return;
+    const check = () => {
+      const now = Date.now();
+      for (const obj of ws.all()) {
+        if (obj.trashed_at !== '' || obj.properties['is_template'] === true) continue;
+        if (obj.properties['status'] === 'done' || obj.properties['completed'] === true) continue;
+        const raw = obj.properties['due_date'] ?? obj.properties['reminder_at'];
+        if (typeof raw !== 'string' || !/[T ]\d{2}:\d{2}/.test(raw)) continue;
+        const ts = Date.parse(raw.replace(' ', 'T'));
+        if (Number.isNaN(ts)) continue;
+        const diff = now - ts;
+        if (diff >= 0 && diff < 120_000) {
+          const key = `${obj.id}:${raw}`;
+          if (firedReminders.current.has(key)) continue;
+          firedReminders.current.add(key);
+          const label = obj.title || (lang === 'es' ? 'Recordatorio' : 'Reminder');
+          toast(`🔔 ${label}`);
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification(lang === 'es' ? 'Recordatorio · YAOP' : 'Reminder · YAOP', { body: label });
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+      }
+    };
+    check();
+    const id = window.setInterval(check, 30_000);
+    return () => window.clearInterval(id);
+  }, [ws, status, lang, toast]);
 
   const refreshPending = useCallback(async () => {
     if (!ws) return;
@@ -602,6 +653,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen((open) => !open);
+      } else if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        setQuickCaptureOpen((open) => !open);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -788,6 +842,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sidebarOpen,
     inspectorOpen,
     paletteOpen,
+    quickCaptureOpen,
     settingsOpen,
     settingsSection,
     createModal,
@@ -814,6 +869,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleSidebar: () => setSidebarOpen((open) => !open),
     toggleInspector: () => setInspectorOpen((open) => !open),
     setPalette: setPaletteOpen,
+    setQuickCapture: setQuickCaptureOpen,
     setSettings: (open, section) => {
       setSettingsOpen(open);
       if (section) setSettingsSection(section);

@@ -95,6 +95,9 @@ export interface NewObjectInput {
   properties?: JsonObject;
 }
 
+export const VAULT_SETTINGS_ID = 'yaop-vault-settings';
+export const VAULT_SETTINGS_TYPE = 'settings';
+
 export class Workspace {
   readonly search = new SearchIndex();
   readonly objects = new Map<string, WireObject>();
@@ -190,7 +193,54 @@ export class Workspace {
   }
 
   all(): WireObject[] {
-    return [...this.objects.values()];
+    return [...this.objects.values()].filter((o) => o.id !== VAULT_SETTINGS_ID);
+  }
+
+  /** Synced E2EE vault preference: hour (0-6) when a new journal day starts. */
+  getDayStartsAt(): number {
+    const raw = this.objects.get(VAULT_SETTINGS_ID)?.properties['day_starts_at'];
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return Math.max(0, Math.min(6, Math.trunc(raw)));
+    }
+    return readDayStartsAtHour();
+  }
+
+  /** Saves `day_starts_at` inside a hidden E2EE synced object so all devices share it automatically. */
+  async setDayStartsAt(hour: number): Promise<void> {
+    const clamped = Math.max(0, Math.min(6, Math.trunc(hour)));
+    writeDayStartsAtHour(clamped);
+    const existing = this.objects.get(VAULT_SETTINGS_ID);
+    const now = new Date().toISOString();
+    if (existing) {
+      await this.patch(VAULT_SETTINGS_ID, (obj) => {
+        obj.properties['day_starts_at'] = clamped;
+        obj.properties['is_template'] = true;
+      });
+      return;
+    }
+    const created: WireObject = {
+      id: VAULT_SETTINGS_ID,
+      type_id: VAULT_SETTINGS_TYPE,
+      title: 'Vault Settings',
+      title_runs: [],
+      content: '',
+      properties: {
+        day_starts_at: clamped,
+        is_template: true,
+      },
+      links: [],
+      property_links: [],
+      created_at: now,
+      updated_at: now,
+      trashed_at: '',
+      schema_version: 1,
+      hlc: '',
+      field_hlc: {},
+      block_hlc: {},
+      block_anchor: {},
+      deleted_blocks: {},
+    };
+    await this.save(created);
   }
 
   /** Objects of a type, trashed and templates excluded, newest first. */

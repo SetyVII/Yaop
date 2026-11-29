@@ -14,6 +14,8 @@ interface GNode {
   id: string;
   title: string;
   typeId: string;
+  createdAt: string;
+  tags: string[];
   x: number;
   y: number;
 }
@@ -41,6 +43,9 @@ export function GraphView() {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 });
   const [types, setTypes] = useState<Set<string>>(new Set());
+  const [topicQuery, setTopicQuery] = useState('');
+  const [timelinePct, setTimelinePct] = useState(100);
+  const [playing, setPlaying] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   // Entrance: nodes grow out of the centre once per graph (0 → 1 over 650 ms).
@@ -91,10 +96,59 @@ export function GraphView() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [graph]);
 
-  const visible = useMemo(
-    () => graph.nodes.map((node) => types.size === 0 || types.has(node.typeId)),
-    [graph, types],
-  );
+  const sortedDates = useMemo(() => {
+    return graph.nodes
+      .map((n) => n.createdAt)
+      .filter((d) => d !== '')
+      .sort();
+  }, [graph]);
+
+  const timelineCutoff = useMemo(() => {
+    if (timelinePct >= 100 || sortedDates.length === 0) return '';
+    const idx = Math.max(0, Math.min(sortedDates.length - 1, Math.floor((timelinePct / 100) * sortedDates.length)));
+    return sortedDates[idx] ?? '';
+  }, [timelinePct, sortedDates]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      setTimelinePct((prev) => {
+        if (prev >= 100) {
+          setPlaying(false);
+          return 100;
+        }
+        return Math.min(100, prev + 2);
+      });
+    }, 90);
+    return () => window.clearInterval(id);
+  }, [playing]);
+
+  const visible = useMemo(() => {
+    const q = topicQuery.trim().toLowerCase();
+    let topicKeep: Set<number> | null = null;
+    if (q !== '') {
+      topicKeep = new Set<number>();
+      graph.nodes.forEach((node, idx) => {
+        const match =
+          node.title.toLowerCase().includes(q) ||
+          node.typeId.toLowerCase().includes(q) ||
+          node.tags.some((tag) => tag.toLowerCase().includes(q));
+        if (match) topicKeep!.add(idx);
+      });
+      // Include 1-hop neighbors so topic clusters show their context (Capacities R72).
+      const direct = [...topicKeep];
+      for (const edge of graph.edges) {
+        if (direct.includes(edge.a)) topicKeep.add(edge.b);
+        if (direct.includes(edge.b)) topicKeep.add(edge.a);
+      }
+    }
+    return graph.nodes.map((node, idx) => {
+      if (types.size > 0 && !types.has(node.typeId)) return false;
+      if (topicKeep && !topicKeep.has(idx)) return false;
+      if (timelineCutoff !== '' && node.createdAt > timelineCutoff) return false;
+      return true;
+    });
+  }, [graph, types, topicQuery, timelineCutoff]);
 
   useEffect(() => {
     const element = shell.current;
@@ -345,6 +399,9 @@ export function GraphView() {
   const reset = () => {
     setView({ scale: 1, tx: 0, ty: 0 });
     setTypes(new Set());
+    setTopicQuery('');
+    setTimelinePct(100);
+    setPlaying(false);
   };
 
   const toggleType = (typeId: string) => {
@@ -397,13 +454,21 @@ export function GraphView() {
         />
 
         <div className="graph-float graph-filters" role="group" aria-label={t.graph.filter}>
+          <input
+            type="search"
+            className="graph-topic-input"
+            value={topicQuery}
+            onChange={(e) => setTopicQuery(e.target.value)}
+            placeholder={lang === 'es' ? 'Filtrar tema o #etiqueta…' : 'Filter topic or #tag…'}
+            aria-label={lang === 'es' ? 'Filtrar grafo por tema' : 'Filter graph by topic'}
+          />
           <button
             type="button"
             className={`filter-chip filter-chip-sm${types.size === 0 ? ' is-active' : ''}`}
             onClick={() => setTypes(new Set())}
           >
             {t.graph.global}
-            <span className="filter-chip-count">{graph.nodes.length}</span>
+            <span className="filter-chip-count">{shown}</span>
           </button>
           {typeCounts.map(([typeId, count]) => (
             <button
@@ -419,6 +484,37 @@ export function GraphView() {
             </button>
           ))}
         </div>
+
+        {sortedDates.length > 1 ? (
+          <div className="graph-float graph-timeline">
+            <button
+              type="button"
+              className="graph-timeline-play"
+              onClick={() => {
+                if (!playing && timelinePct >= 100) setTimelinePct(5);
+                setPlaying((p) => !p);
+              }}
+              aria-label={playing ? 'Pause' : 'Play'}
+              title={lang === 'es' ? 'Ver evolución del grafo en el tiempo' : 'Animate graph growth over time'}
+            >
+              {playing ? '❚❚' : '▶'}
+            </button>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              value={timelinePct}
+              onChange={(e) => {
+                setPlaying(false);
+                setTimelinePct(Number(e.target.value));
+              }}
+              aria-label={lang === 'es' ? 'Línea temporal del grafo' : 'Graph timeline'}
+            />
+            <span className="graph-timeline-date">
+              {timelineCutoff ? timelineCutoff.slice(0, 10) : lang === 'es' ? 'Todo' : 'All'}
+            </span>
+          </div>
+        ) : null}
 
         <div className="graph-float graph-zoom">
           <button type="button" aria-label={t.graph.zoomOut} onClick={() => zoomBy(1 / 1.2)}>
@@ -506,6 +602,10 @@ function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edg
       id: object.id,
       title: object.title,
       typeId: object.type_id,
+      createdAt: object.created_at,
+      tags: Array.isArray(object.properties['tags'])
+        ? object.properties['tags'].filter((t): t is string => typeof t === 'string')
+        : [],
       x: 0.5 + Math.cos(angle) * r,
       y: 0.5 + Math.sin(angle) * r,
     };

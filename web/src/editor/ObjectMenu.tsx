@@ -22,6 +22,7 @@ export function ObjectMenu({ objectId }: { objectId: string }) {
   if (!object) return null;
 
   const pinned = object.properties['pinned'] === true;
+  const isTemplate = object.properties['is_template'] === true;
   const close = () => setAnchor(null);
 
   return (
@@ -85,6 +86,38 @@ export function ObjectMenu({ objectId }: { objectId: string }) {
           >
             <Icon name="copy" size={15} />
             {t.editor.duplicateObject}
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            disabled={isFixedType(object.type_id)}
+            onClick={() => {
+              close();
+              if (isTemplate) {
+                void ws.patch(objectId, (obj) => {
+                  delete obj.properties['is_template'];
+                });
+                app.toast(app.lang === 'es' ? 'Quitado de plantillas' : 'Removed from templates');
+              } else {
+                // Release 74: Save as template copies content & properties while leaving the original intact.
+                void ws.duplicate(objectId).then(async (copy) => {
+                  if (!copy) return;
+                  await ws.patch(copy.id, (obj) => {
+                    obj.properties['is_template'] = true;
+                  });
+                  app.toast(app.lang === 'es' ? 'Guardado como plantilla' : 'Saved as template');
+                });
+              }
+            }}
+          >
+            <Icon name="spark" size={15} />
+            {isTemplate
+              ? app.lang === 'es'
+                ? 'Quitar de plantillas'
+                : 'Remove from templates'
+              : app.lang === 'es'
+                ? 'Guardar como plantilla'
+                : 'Save as template'}
           </button>
           {object.trashed_at === '' ? (
             <>

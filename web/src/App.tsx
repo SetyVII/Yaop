@@ -6,6 +6,7 @@ import { LockScreen } from './views/LockScreen';
 import { CommandPalette } from './views/CommandPalette';
 import { CreateObjectModal } from './views/CreateObjectModal';
 import { PeekModal } from './views/PeekModal';
+import { QuickCaptureModal } from './views/QuickCaptureModal';
 import { Toast } from './views/Toast';
 
 // Settings is the biggest screen and nobody opens it on every load.
@@ -26,6 +27,7 @@ export function App() {
       <CommandPalette />
       <CreateObjectModal />
       <PeekModal />
+      <QuickCaptureModal />
       <Suspense fallback={null}>
         <SettingsModal />
       </Suspense>

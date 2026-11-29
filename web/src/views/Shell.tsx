@@ -154,6 +154,15 @@ export function Shell() {
           <button
             type="button"
             className="round-button"
+            aria-label={app.lang === 'es' ? 'Captura rápida (Alt+N)' : 'Quick capture (Alt+N)'}
+            title={app.lang === 'es' ? 'Captura rápida · Alt+N' : 'Quick capture · Alt+N'}
+            onClick={() => app.setQuickCapture(true)}
+          >
+            <Icon name="spark" size={15} />
+          </button>
+          <button
+            type="button"
+            className="round-button"
             aria-label={`${t.nav.search} (⌘K)`}
             title={`${t.nav.search} · ⌘K`}
             onClick={() => app.setPalette(true)}

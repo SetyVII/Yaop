@@ -16,7 +16,25 @@ import type { WireObject } from '../core/model/wireobject';
 import './views.css';
 
 type ViewKind = 'gallery' | 'wall' | 'table' | 'list';
-type SortKind = 'updated' | 'created' | 'title_asc' | 'title_desc';
+type SortKind = 'updated' | 'created' | 'title_asc' | 'title_desc' | 'manual';
+
+function readManualOrder(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(`yaop.manualOrder.${key}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeManualOrder(key: string, ids: string[]): void {
+  try {
+    localStorage.setItem(`yaop.manualOrder.${key}`, JSON.stringify(ids));
+  } catch {
+    /* ignore */
+  }
+}
 
 const ORB_KIND: Record<string, OrbKind> = {
   note: 'note',
@@ -47,6 +65,8 @@ export function Library({ typeId }: { typeId?: string }) {
   const { t, lang } = app;
   const [view, setView] = useState<ViewKind>('gallery');
   const [sort, setSort] = useState<SortKind>('updated');
+  const [manualOrder, setManualOrder] = useState<string[]>(() => readManualOrder(typeId ?? 'all'));
+  const [dragId, setDragId] = useState<string | null>(null);
   const [groupBy, setGroupBy] = useState<string>('none');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(36);
@@ -56,6 +76,7 @@ export function Library({ typeId }: { typeId?: string }) {
     setLimit(36);
     setQuery('');
     setGroupBy('none');
+    setManualOrder(readManualOrder(typeId ?? 'all'));
   }, [typeId]);
 
   const pinned = typeId === 'pinned';
@@ -82,13 +103,33 @@ export function Library({ typeId }: { typeId?: string }) {
             return objects.filter((object) => ids.has(object.id) || object.title.toLowerCase().includes(needle));
           })();
     base.sort((a, b) => {
+      if (sort === 'manual') {
+        const ia = manualOrder.indexOf(a.id);
+        const ib = manualOrder.indexOf(b.id);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.updated_at < b.updated_at ? 1 : -1;
+      }
       if (sort === 'created') return a.created_at < b.created_at ? 1 : -1;
       if (sort === 'title_asc') return (a.title || '').localeCompare(b.title || '');
       if (sort === 'title_desc') return (b.title || '').localeCompare(a.title || '');
       return a.updated_at < b.updated_at ? 1 : -1;
     });
     return base;
-  }, [objects, query, ws, sort]);
+  }, [objects, query, ws, sort, manualOrder]);
+
+  const reorderManual = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const current = filtered.map((o) => o.id);
+    const fromIdx = current.indexOf(fromId);
+    const toIdx = current.indexOf(toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    current.splice(fromIdx, 1);
+    current.splice(toIdx, 0, fromId);
+    setManualOrder(current);
+    writeManualOrder(typeId ?? 'all', current);
+  };
 
   const grouped = useMemo(() => {
     if (groupBy === 'none') return null;
@@ -223,6 +264,7 @@ export function Library({ typeId }: { typeId?: string }) {
           <option value="created">{t.libraryTools.sortCreated}</option>
           <option value="title_asc">{t.libraryTools.sortTitleAsc}</option>
           <option value="title_desc">{t.libraryTools.sortTitleDesc}</option>
+          <option value="manual">{lang === 'es' ? 'Orden manual (arrastrar)' : 'Manual order (drag)'}</option>
         </select>
         <select
           className="select toolbar-select"
@@ -292,27 +334,64 @@ export function Library({ typeId }: { typeId?: string }) {
         ) : view === 'list' ? (
           <div className="obj-list">
             {visible.map((object) => (
-              <ObjectRow key={object.id} object={object} />
+              <div
+                key={object.id}
+                className={`lib-drag-wrap${sort === 'manual' ? ' is-manual' : ''}${dragId === object.id ? ' is-dragging' : ''}`}
+                draggable={sort === 'manual'}
+                onDragStart={() => setDragId(object.id)}
+                onDragOver={(e) => sort === 'manual' && e.preventDefault()}
+                onDrop={() => {
+                  if (dragId) reorderManual(dragId, object.id);
+                  setDragId(null);
+                }}
+                onDragEnd={() => setDragId(null)}
+              >
+                <ObjectRow object={object} />
+              </div>
             ))}
           </div>
         ) : view === 'wall' ? (
           <div className="lib-wall">
             {visible.map((object, idx) => (
-              <ObjectCard
+              <div
                 key={object.id}
-                object={object}
-                onPeek={() => app.openPeek(visible.map((o) => o.id), idx)}
-              />
+                className={`lib-drag-wrap${sort === 'manual' ? ' is-manual' : ''}${dragId === object.id ? ' is-dragging' : ''}`}
+                draggable={sort === 'manual'}
+                onDragStart={() => setDragId(object.id)}
+                onDragOver={(e) => sort === 'manual' && e.preventDefault()}
+                onDrop={() => {
+                  if (dragId) reorderManual(dragId, object.id);
+                  setDragId(null);
+                }}
+                onDragEnd={() => setDragId(null)}
+              >
+                <ObjectCard
+                  object={object}
+                  onPeek={() => app.openPeek(visible.map((o) => o.id), idx)}
+                />
+              </div>
             ))}
           </div>
         ) : (
           <div className={`grid-cards lib-grid lib-grid-${pinned ? 'pinned' : typeId}`}>
             {visible.map((object, idx) => (
-              <ObjectCard
+              <div
                 key={object.id}
-                object={object}
-                onPeek={() => app.openPeek(visible.map((o) => o.id), idx)}
-              />
+                className={`lib-drag-wrap${sort === 'manual' ? ' is-manual' : ''}${dragId === object.id ? ' is-dragging' : ''}`}
+                draggable={sort === 'manual'}
+                onDragStart={() => setDragId(object.id)}
+                onDragOver={(e) => sort === 'manual' && e.preventDefault()}
+                onDrop={() => {
+                  if (dragId) reorderManual(dragId, object.id);
+                  setDragId(null);
+                }}
+                onDragEnd={() => setDragId(null)}
+              >
+                <ObjectCard
+                  object={object}
+                  onPeek={() => app.openPeek(visible.map((o) => o.id), idx)}
+                />
+              </div>
             ))}
           </div>
         )}
