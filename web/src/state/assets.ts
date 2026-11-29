@@ -17,8 +17,9 @@ import { normalizeWebUrl } from '../editor/paste';
 import { loadSyncSettings } from './sync';
 import type { Workspace } from './workspace';
 
-/** Covers larger than this are not fetched for a card (the desktop keeps them at ~100 KB). */
+/** Covers larger than this are not fetched for a card; audio/PDF originals allow up to 64 MiB. */
 const MAX_CARD_BYTES = 12 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_CONCURRENT = 4;
 
@@ -47,10 +48,8 @@ export function mediaIdOf(assetId: string): string {
   return assetId.startsWith('media_') ? assetId : `media_${assetId}`;
 }
 
-/** Extracts the image asset id of an `image` or `web` object, or `''` if none. */
+/** Extracts the image/cover asset id of an object (never returns an audio/pdf/video asset as cover). */
 export function assetIdOfObject(object: WireObject): string {
-  const direct = asString(object.properties['asset_id']);
-  if (direct !== '') return direct;
   const cover = object.properties['cover'];
   if (isJsonObject(cover)) {
     const coverAsset = asString(cover['asset_id']);
@@ -58,9 +57,19 @@ export function assetIdOfObject(object: WireObject): string {
   } else if (typeof cover === 'string' && cover !== '' && !cover.startsWith('http')) {
     return cover;
   }
-  if (object.type_id === 'image' && object.id.startsWith('media_')) {
-    return object.id.slice('media_'.length);
+  if (object.type_id === 'image') {
+    const direct = asString(object.properties['asset_id']);
+    if (direct !== '') return direct;
+    if (object.id.startsWith('media_')) return object.id.slice('media_'.length);
   }
+  return '';
+}
+
+/** Extracts the primary media asset id of an `image`, `audio`, `pdf`, or `video` object. */
+export function mediaAssetIdOfObject(object: WireObject): string {
+  const direct = asString(object.properties['asset_id']);
+  if (direct !== '') return direct;
+  if (object.id.startsWith('media_')) return object.id.slice('media_'.length);
   return '';
 }
 
@@ -286,7 +295,8 @@ async function load(ws: Workspace, assetId: string): Promise<string | null> {
   if (!media) return null;
   const chunks = Math.trunc(asNumber(media.properties['chunks']) ?? 1);
   const size = asNumber(media.properties['total_plain_size']) ?? asNumber(media.properties['size']) ?? 0;
-  if (chunks < 1 || size > MAX_CARD_BYTES) return null;
+  const limit = media.type_id === 'image' ? MAX_CARD_BYTES : MAX_MEDIA_BYTES;
+  if (chunks < 1 || size > limit) return null;
   const settings = await loadSyncSettings(ws);
   if (settings.url === '' || settings.token === '') return null;
   const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
@@ -297,8 +307,24 @@ async function load(ws: Workspace, assetId: string): Promise<string | null> {
     const opened = openEnvelope(ws.session.keys.assets, sealed, 'assets', wire, { chunkIndex: index });
     parts.push(opened.payload);
   }
-  const rawMime = asString(media.properties['mime']);
-  const mime = rawMime !== '' ? rawMime : media.type_id === 'image' ? 'image/webp' : 'application/octet-stream';
-  if (!mime.startsWith('image/') && !mime.startsWith('audio/')) return null;
+  const mime = resolveMediaMime(media);
+  if (!mime.startsWith('image/') && !mime.startsWith('audio/') && mime !== 'application/pdf') return null;
   return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime }));
+}
+
+function resolveMediaMime(media: WireObject): string {
+  const raw = (asString(media.properties['mime']) || asString(media.properties['mime_type'])).trim().toLowerCase();
+  if (raw === 'audio/m4a' || raw === 'audio/x-m4a' || raw === 'audio/aac') return 'audio/mp4';
+  if (raw !== '' && raw !== 'application/octet-stream') return raw;
+  const name = (asString(media.properties['file_name']) || media.title).toLowerCase();
+  if (media.type_id === 'audio') {
+    if (name.endsWith('.m4a') || name.endsWith('.mp4') || name.endsWith('.aac')) return 'audio/mp4';
+    if (name.endsWith('.ogg') || name.endsWith('.opus')) return 'audio/ogg';
+    if (name.endsWith('.wav')) return 'audio/wav';
+    if (name.endsWith('.webm')) return 'audio/webm';
+    return 'audio/mpeg';
+  }
+  if (media.type_id === 'pdf') return 'application/pdf';
+  if (media.type_id === 'image') return 'image/webp';
+  return 'application/octet-stream';
 }

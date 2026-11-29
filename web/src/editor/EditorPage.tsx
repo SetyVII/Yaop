@@ -27,7 +27,7 @@ import { AssetImage } from '../components/AssetImage';
 import { Icon, TypeChip } from '../components/Icon';
 import { formatDay, isoWeek } from '../i18n';
 import { localDate } from '../state/workspace';
-import { assetIdOfObject, uploadImageAsset } from '../state/assets';
+import { assetIdOfObject, mediaAssetIdOfObject, uploadImageAsset } from '../state/assets';
 import { useApp, useWorkspace } from '../state/app';
 import {
   appendBlock,
@@ -90,6 +90,7 @@ import { ObjectMenu } from './ObjectMenu';
 import { AppearanceButton, PropertyHeader } from './PropertyHeader';
 import { OutlineFloat } from './OutlineFloat';
 import { ImageViewer } from './ImageViewer';
+import { AudioHero } from './AudioHero';
 import { WeblinkHero, WeblinkSplitPane } from './WeblinkHero';
 import { CollectionView } from './CollectionView';
 import { VoiceNoteButton } from './VoiceNote';
@@ -1053,8 +1054,9 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const journalDay =
     object.type_id === 'journal' && /^\d{4}-\d{2}-\d{2}$/.test(object.title) ? object.title : null;
   const isToday = journalDay !== null && journalDay === localDate(new Date());
-  const coverAsset = object.type_id !== 'image' ? assetIdOfObject(object) : '';
-  const imageAsset = object.type_id === 'image' ? assetIdOfObject(object) : '';
+  const coverAsset = object.type_id !== 'image' && object.type_id !== 'audio' ? assetIdOfObject(object) : '';
+  const imageAsset = object.type_id === 'image' ? mediaAssetIdOfObject(object) : '';
+  const audioAsset = object.type_id === 'audio' ? mediaAssetIdOfObject(object) : '';
   const isImageLightbox = object.type_id === 'image' && imageAsset !== '';
   const isWebObject = object.type_id === WEB_TYPE && asString(object.properties['url']).trim() !== '';
   const setCoverAsset = (assetId: string | null) => {
@@ -1403,6 +1405,10 @@ export function EditorPage({ objectId }: { objectId: string }) {
                   splitOpen={webSplitOpen}
                   onToggleSplit={() => setWebSplitOpen((s) => !s)}
                 />
+              ) : null}
+
+              {object.type_id === 'audio' && audioAsset !== '' ? (
+                <AudioHero object={object} assetId={audioAsset} />
               ) : null}
 
               {!journalDay ? <PropertyHeader object={object} readOnly={readOnly} /> : null}
