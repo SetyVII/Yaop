@@ -20,6 +20,8 @@ cp "$DIR/manifest.firefox.json" "$DIST/firefox/manifest.json"
 if command -v zip >/dev/null 2>&1; then
   (cd "$DIST/chromium" && zip -qr "$DIST/yaop-extension-chromium.zip" .)
   (cd "$DIST/firefox" && zip -qr "$DIST/yaop-extension-firefox.xpi" .)
+  # Same package named after the gecko id, for the unsigned system-scope install.
+  cp "$DIST/yaop-extension-firefox.xpi" "$DIST/yaop-clipper@yaop.local.xpi"
   echo "Built:"
   echo "  $DIST/yaop-extension-chromium.zip"
   echo "  $DIST/yaop-extension-firefox.xpi"

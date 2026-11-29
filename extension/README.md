@@ -26,14 +26,31 @@ unencrypted; YAOP Desktop seals and syncs everything through your vault.
 ## Setup
 
 1. Open **YAOP Desktop** → **Settings** → **Browser Extension** → click **Copy Token**.
-2. Install the extension in your browser:
-   - **Chrome / Brave / Edge / Vivaldi**:
-     1. Open `chrome://extensions` and enable **Developer mode**.
-     2. Click **Load unpacked** and select this `extension/` directory.
-   - **Firefox**:
-     1. Run `./extension/build.sh` (creates `extension/dist/firefox/` and `.xpi`).
-     2. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select
-        `extension/dist/firefox/manifest.json`.
+2. Install the extension in your browser (run `./extension/build.sh` first):
+   - **Chrome / Brave / Edge / Vivaldi** (permanent, survives restarts):
+     1. Copy `extension/dist/chromium/` to a folder you will not delete (the browser reads it
+        from there on every start).
+     2. Open `chrome://extensions` (`vivaldi://extensions`), enable **Developer mode**.
+     3. **Load unpacked** → select that folder. To update: replace the files, click reload.
+   - **Firefox, permanent (recommended)**: release Firefox only installs signed add-ons, and
+     `xpinstall.signatures.required` is ignored there. Sign it as *unlisted* (free, private,
+     automatic, not published on AMO):
+     1. Create API keys at <https://addons.mozilla.org/developers/addon/api/key/>.
+     2. `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… ./extension/sign-firefox.sh`
+     3. Open the `.xpi` from `extension/dist/signed/` in Firefox (or drag it onto a window).
+     Bump `version` in `manifest.firefox.json` before each new signing.
+   - **Firefox, unsigned (Fedora/distro builds)**: these builds accept unsigned add-ons in the
+     system scope. Firefox does not overwrite that folder when it updates:
+     ```bash
+     sudo install -Dm644 extension/dist/yaop-clipper@yaop.local.xpi \
+       "/usr/lib64/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}/yaop-clipper@yaop.local.xpi"
+     ```
+     Restart Firefox and enable it in `about:addons`.
+   - **Firefox Developer Edition / Nightly / ESR**: `about:config` →
+     `xpinstall.signatures.required = false`, then `about:addons` → ⚙ → **Install Add-on From
+     File…** → `extension/dist/yaop-extension-firefox.xpi`.
+   - Temporary (development only): `about:debugging#/runtime/this-firefox` → **Load Temporary
+     Add-on…** → `extension/dist/firefox/manifest.json`.
 3. Open the extension **Settings**, paste your **Bearer token**, click **Test connection**, and
    **Save**.
 
