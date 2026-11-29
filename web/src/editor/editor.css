@@ -462,10 +462,12 @@ body.is-dragging-block .block-gutter {
 .list-marker {
   flex: 0 0 auto;
   min-width: 18px;
-  padding-top: 3px;
+  /* Shares the .bt font box (size, line height, top padding) so it sits on the text's baseline. */
+  padding: 2px 0 0;
   text-align: right;
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
   user-select: none;
@@ -622,11 +624,13 @@ body.is-dragging-block .block-gutter {
 .run-date {
   border-radius: var(--r-xs);
   padding: 0 3px;
+  /* A hairline edge: a pale fill alone vanishes on the white canvas. */
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease);
 }
 .run-mention {
-  background: var(--bg-subtle);
+  background: var(--bg-active);
   color: var(--ink-primary);
 }
 .run-tag {
@@ -636,14 +640,14 @@ body.is-dragging-block .block-gutter {
   font-size: 0.94em;
 }
 .run-date {
-  background: var(--bg-subtle);
+  background: var(--bg-active);
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
 .run-mention:hover,
 .run-tag:hover,
 .run-date:hover {
-  background: var(--bg-active);
+  background: var(--border);
 }
 
 /* ── Block cards (code, math, table, media, links) ──────────────────────── */
@@ -1022,9 +1026,10 @@ button.embed-card:hover {
 
 .bt-divider {
   border: none;
-  height: 1px;
+  height: 2px;
   margin: var(--sp-4) 0;
-  background: var(--border);
+  border-radius: 1px;
+  background: var(--border-strong);
 }
 
 /* ── Menus ──────────────────────────────────────────────────────────────── */
@@ -1578,6 +1583,11 @@ button.embed-card:hover {
   font-size: 15px;
   line-height: 1.6;
   padding: 3px 0;
+}
+.list-marker {
+  font-size: 15px;
+  line-height: 1.6;
+  padding-top: 3px;
 }
 .block-list {
   gap: 2px;
