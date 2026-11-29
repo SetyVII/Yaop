@@ -92,7 +92,7 @@ check(leaked.length === 0, 'IndexedDB holds no plaintext title or block text');
 
 // localStorage may keep preferences only: no phrase, no vault key, no content.
 const storage = await page.evaluate(() => ({ ...localStorage }));
-const allowed = new Set(['yaop.theme', 'yaop.lang', 'yaop.autolock', 'yaop.hasVault']);
+const allowed = new Set(['yaop.theme', 'yaop.lang', 'yaop.autolock', 'yaop.hasVault', 'yaop.dayStartsAt']);
 const extra = Object.keys(storage).filter((key) => !allowed.has(key));
 check(extra.length === 0, `localStorage holds preferences only (${extra.join(', ') || 'none'})`);
 check(!JSON.stringify(storage).includes(phrase.split(' ')[0] + ' ' + phrase.split(' ')[1]), 'no phrase in localStorage');
@@ -147,6 +147,11 @@ const title = await page.locator('.editor-title').innerText();
 const body = await page.locator('.block-list').innerText();
 check(title.includes('Nota end to end'), 'title survives a reload and unlock');
 check(body.includes('nunca sale del navegador'), 'block text survives a reload and unlock');
+// A card click opens the quick view (peek); Escape closes it before walking the views.
+if ((await page.locator('.peek-backdrop').count()) > 0) {
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.peek-backdrop', { state: 'detached' });
+}
 
 // Every view opens without an error, at 1440 and at 800 px.
 for (const label of ['Calendario', 'Tareas', 'Hábitos', 'Por revisar', 'Consultas', 'Etiquetas', 'Grafo', 'Biblioteca', 'Hoy']) {
@@ -155,6 +160,26 @@ for (const label of ['Calendario', 'Tareas', 'Hábitos', 'Por revisar', 'Consult
   await page.screenshot({ path: `${shots}/yaop-view-${label.replace(/\s+/g, '-')}.png` });
 }
 await page.screenshot({ path: `${shots}/yaop-library.png` });
+
+// Typing faster than a save: keys pressed right after Enter (or a merge) land where the caret
+// goes, in order, never in the block that is being split.
+await page.getByRole('button', { name: /^Nuevo$/ }).first().click();
+await page.waitForTimeout(300);
+await page.locator('.block [contenteditable="true"]').first().click();
+await page.keyboard.type('uno\ndos\n- tres\ncuatro');
+await page.keyboard.press('Enter');
+await page.keyboard.type('cinco');
+await page.keyboard.press('Home');
+await page.keyboard.press('Backspace');
+await page.keyboard.type('!');
+await page.waitForTimeout(1500);
+const burst = await page.evaluate(() =>
+  [...document.querySelectorAll('.block')].map((b) => `${b.dataset.type}:${b.querySelector('[data-text-root]')?.textContent ?? ''}`),
+);
+check(
+  JSON.stringify(burst) === JSON.stringify(['paragraph:uno', 'paragraph:dos', 'bullet_list:tres', 'bullet_list:cuatro!cinco']),
+  `a fast burst of Enter, markdown and merge lands in order (${burst.join(' | ')})`,
+);
 
 // Settings opens, its sections render and it closes with Escape.
 await page.getByRole('button', { name: 'Ajustes' }).first().click();

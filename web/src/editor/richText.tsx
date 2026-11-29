@@ -11,7 +11,8 @@
 // `data-date`, `data-latex`. Atomic spans are `contenteditable="false"` and count as one unit for
 // the caret, exactly like `displayOf()` renders them.
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { isHeldKey } from './typeahead';
 import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
@@ -421,6 +422,20 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
     painted.current = signature;
   }, [signature, runs]);
 
+  // Letters typed right after Enter: the native `beforeinput` is the one that can be cancelled.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onBeforeInput = (event: InputEvent) => {
+      if (event.isComposing || composing.current) return;
+      if (event.inputType !== 'insertText' || !event.data || !api.isBusy()) return;
+      event.preventDefault();
+      api.hold({ kind: 'text', data: event.data });
+    };
+    el.addEventListener('beforeinput', onBeforeInput);
+    return () => el.removeEventListener('beforeinput', onBeforeInput);
+  }, [api]);
+
   const currentRuns = (): Run[] => {
     const el = ref.current;
     return el ? runsFromDom(el) : runs;
@@ -467,6 +482,13 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
     if (!el) return;
     const modifier = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
+
+    // Enter, Backspace… right after Enter: the caret has not moved yet, so wait for it.
+    if (!modifier && !event.altKey && !composing.current && isHeldKey(event.key) && api.isBusy()) {
+      event.preventDefault();
+      api.hold({ kind: 'key', key: event.key, shift: event.shiftKey });
+      return;
+    }
 
     if (modifier && !event.altKey) {
       if (key === 'z') {

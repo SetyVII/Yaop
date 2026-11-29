@@ -77,7 +77,9 @@
   height: 6px;
   border-radius: var(--r-pill);
   background: var(--ink-muted);
-  animation: yaop-shimmer 600ms var(--ease-soft) infinite alternate;
+  /* Static on purpose: the dot is up for as long as someone types, and a looping animation keeps
+     the compositor re-layerizing the whole page on every keystroke. */
+  opacity: 0.6;
 }
 .editor-kicker {
   display: inline-flex;

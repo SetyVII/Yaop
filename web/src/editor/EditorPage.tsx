@@ -17,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactElement,
 } from 'react';
 import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, type Run } from '../core/model/spans';
@@ -84,6 +85,7 @@ import {
   type PasteUrlMode,
 } from './weblink';
 import { domText, nodesFromRuns, runsFromDom, selectionOffsets, setSelection } from './richText';
+import { replayHeld, type HeldInput } from './typeahead';
 import { extractClipboardImages, pastedImages, placeImageBlocks, splicePastedBlocks } from './paste';
 import { UndoStack } from './undo';
 import { ObjectMenu } from './ObjectMenu';
@@ -99,6 +101,8 @@ import './editor.css';
 
 /** Debounce of a keystroke on its way to the vault (flushes immediately on Enter/Blur/Undo). */
 const TYPING_DELAY = 450;
+/** Longest a structural save may hold the keyboard before the held keys are let go (ms). */
+const BUSY_LIMIT = 2000;
 
 interface Caret {
   id: string;
@@ -151,6 +155,28 @@ export function EditorPage({ objectId }: { objectId: string }) {
   const readOnly = object !== undefined && object.trashed_at !== '';
   const blocks = useMemo<Block[]>(() => readBlocks(object), [object]);
   const rows = useMemo<Row[]>(() => buildRows(blocks), [blocks]);
+  // The page re-renders on every workspace change (saves, the outbox count, the saving flag).
+  // Reusing the element of every unchanged row lets React skip it without even comparing props,
+  // so a save costs one row, not the whole list.
+  const rowCache = useRef(new Map<string, { row: Row; element: ReactElement }>());
+  const rowElements = useMemo(() => {
+    const previous = rowCache.current;
+    const next = new Map<string, { row: Row; element: ReactElement }>();
+    const elements = rows.map((row) => {
+      const id = idOf(row.block);
+      const cached = previous.get(id);
+      const element =
+        cached && sameRow(cached.row, row) ? (
+          cached.element
+        ) : (
+          <BlockRow key={id} block={row.block} sig={row.sig} group={row.group} first={row.first} hidden={row.hidden} />
+        );
+      next.set(id, { row, element });
+      return element;
+    });
+    rowCache.current = next;
+    return elements;
+  }, [rows]);
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
@@ -267,24 +293,74 @@ export function EditorPage({ objectId }: { objectId: string }) {
     [focusRequest, resync],
   );
 
+  // ── Type-ahead: keys typed while Enter, a merge or a conversion is still saving ──
+  // `busy` counts structural edits whose caret has not landed yet; the keys typed meanwhile are
+  // held and replayed where the caret lands (`typeahead.ts`).
+  const busyRef = useRef(0);
+  const busySinceRef = useRef(0);
+  const landingRef = useRef(0);
+  const heldRef = useRef<HeldInput[]>([]);
+
+  const settle = useCallback((count: number) => {
+    busyRef.current = Math.max(0, busyRef.current - count);
+    if (busyRef.current > 0 || heldRef.current.length === 0) return;
+    // After the caret is placed, before any other key event can arrive.
+    queueMicrotask(() => replayHeld(heldRef.current, () => busyRef.current > 0));
+  }, []);
+
+  const isBusy = useCallback((): boolean => {
+    // A save that never lands (an error path) must not swallow the keyboard.
+    if (busyRef.current > 0 && performance.now() - busySinceRef.current > BUSY_LIMIT) {
+      landingRef.current = 0;
+      settle(busyRef.current);
+    }
+    return busyRef.current > 0;
+  }, [settle]);
+
+  /** Runs a structural edit whose caret move must come before the next keys typed. */
+  const structural = useCallback(
+    (change: (current: Block[]) => BlocksResult | null) => {
+      busyRef.current += 1;
+      busySinceRef.current = performance.now();
+      void commit(change).then((result) => {
+        resync();
+        if (result?.focus) {
+          landingRef.current += 1;
+          focusRequest(result.focus.id, result.focus.start, result.focus.end);
+        } else {
+          settle(1);
+        }
+        if (pendingRef.current.size === 0) setSaving(false);
+      });
+    },
+    [commit, focusRequest, resync, settle],
+  );
+
   // The caret lands after the render that brought the new blocks.
   useLayoutEffect(() => {
     if (!caret) return;
-    const list = listRef.current;
-    if (!list) return;
-    const row = list.querySelector<HTMLElement>(`[data-block="${attr(caret.id)}"]`);
-    if (!row) return;
-    const block = liveBlocks().find((candidate) => idOf(candidate) === caret.id);
-    const root = row.querySelector<HTMLElement>('[data-text-root]');
-    if (root && block && caret.start >= 0) {
-      root.replaceChildren(...nodesFromRuns(runsOf(block)));
-      root.focus({ preventScroll: true });
-      setSelection(root, caret.start, caret.end ?? caret.start);
-    } else {
-      row.focus({ preventScroll: true });
+    placeCaret(caret);
+    const landed = landingRef.current;
+    landingRef.current = 0;
+    if (landed > 0) settle(landed);
+
+    function placeCaret(target: Caret): void {
+      const list = listRef.current;
+      if (!list) return;
+      const row = list.querySelector<HTMLElement>(`[data-block="${attr(target.id)}"]`);
+      if (!row) return;
+      const block = liveBlocks().find((candidate) => idOf(candidate) === target.id);
+      const root = row.querySelector<HTMLElement>('[data-text-root]');
+      if (root && block && target.start >= 0) {
+        root.replaceChildren(...nodesFromRuns(runsOf(block)));
+        root.focus({ preventScroll: true });
+        setSelection(root, target.start, target.end ?? target.start);
+      } else {
+        row.focus({ preventScroll: true });
+      }
+      row.scrollIntoView({ block: 'nearest' });
     }
-    row.scrollIntoView({ block: 'nearest' });
-  }, [caret, liveBlocks]);
+  }, [caret, liveBlocks, settle]);
 
   // Auto-enrich un-enriched Weblink objects (e.g. title is still bare host, no description/cover).
   useEffect(() => {
@@ -402,40 +478,40 @@ export function EditorPage({ objectId }: { objectId: string }) {
       readRuns,
 
       split(blockId, left, right) {
-        void commit((current) => {
+        structural((current) => {
           const index = indexOf(current, blockId);
           if (index < 0) return null;
           return splitBlockWith(current, index, left, right);
-        }).then(applyResult);
+        });
       },
       mergeBack(blockId) {
-        void commit((current) => {
+        structural((current) => {
           const index = indexOf(current, blockId);
           if (index < 0) return null;
           return mergeBackward(current, index);
-        }).then(applyResult);
+        });
       },
       indent(blockId, delta) {
-        void commit((current) => {
+        structural((current) => {
           const index = indexOf(current, blockId);
           if (index < 0) return null;
           return indentBlock(current, index, delta);
-        }).then(applyResult);
+        });
       },
       convert(blockId, type, options, overrideRuns) {
-        void commit((current) => {
+        structural((current) => {
           const index = indexOf(current, blockId);
           if (index < 0) return null;
           const base = overrideRuns ? editFields(current, index, { runs: overrideRuns }).blocks : current;
           return convertBlock(base, index, type, options);
-        }).then(applyResult);
+        });
       },
       markdown(blockId, point, runs) {
-        void commit((current) => {
+        structural((current) => {
           const index = indexOf(current, blockId);
           if (index < 0) return null;
           return applyMarkdownWith(current, index, point, runs);
-        }).then(applyResult);
+        });
       },
       toggleField(blockId, key, value) {
         void commit((current) => {
@@ -728,6 +804,10 @@ export function EditorPage({ objectId }: { objectId: string }) {
       notify(message) {
         appRef.current.toast(message);
       },
+      isBusy,
+      hold(input) {
+        heldRef.current.push(input);
+      },
       isMenuOpen(blockId) {
         return menuBlockRef.current === blockId;
       },
@@ -760,7 +840,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
         return ws.tagIndex().get(name)?.color ?? 'gray';
       },
     };
-  }, [applyResult, commit, focusRequest, lang, liveBlocks, objectId, readOnly, resync, t, ws]);
+  }, [applyResult, commit, focusRequest, isBusy, lang, liveBlocks, objectId, readOnly, resync, structural, t, ws]);
 
   // Ctrl+V with nothing focused (after a click on an empty spot) lands on <body>, outside the
   // editor's own handlers: an image pasted then still goes into the open page.
@@ -1423,16 +1503,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
               onMouseLeave={hidePreview}
               onClick={onListClick}
             >
-              {rows.map((row) => (
-                <BlockRow
-                  key={idOf(row.block)}
-                  block={row.block}
-                  sig={row.sig}
-                  group={row.group}
-                  first={row.first}
-                  hidden={row.hidden}
-                />
-              ))}
+              {rowElements}
               <button type="button" className="block-tail" onClick={() => api.appendBlock()} aria-label={t.editor.addBlock}>
                 <Icon name="plus" size={14} />
               </button>
@@ -1487,6 +1558,11 @@ interface PasteMenuState {
   end: number;
   url: string;
   anchor: { x: number; y: number };
+}
+
+/** Same props as `BlockRow`'s memo compares, so a cached element is exactly what it would keep. */
+function sameRow(a: Row, b: Row): boolean {
+  return a.sig === b.sig && a.group === b.group && a.first === b.first && a.hidden === b.hidden;
 }
 
 function readBlocks(object: WireObject | undefined): Block[] {

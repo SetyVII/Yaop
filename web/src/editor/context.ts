@@ -14,6 +14,7 @@ import type { JsonObject } from '../core/model/wire';
 import type { Mark, RunStyle } from './runs';
 import type { ConvertOptions, MarkdownPoint } from './blockops';
 import type { EmbedViewMode } from './weblink';
+import type { HeldInput } from './typeahead';
 
 /** Where a floating menu grows from (viewport coordinates). */
 export interface MenuAnchor {
@@ -64,6 +65,11 @@ export interface EditorApi {
   flush(blockId: string): void;
   /** The freshest runs of a block: the DOM while it is focused, the stored ones otherwise. */
   readRuns(blockId: string): Run[];
+
+  /** True while Enter, a merge, Tab or a conversion is saving and the caret has not landed yet. */
+  isBusy(): boolean;
+  /** Holds a key typed while busy; it is replayed where the caret lands. */
+  hold(input: HeldInput): void;
 
   // ── Structure ───────────────────────────────────────────────────────────────
   split(blockId: string, left: Run[], right: Run[]): void;
