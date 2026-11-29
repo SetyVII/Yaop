@@ -360,13 +360,26 @@ body.is-dragging-block .block-gutter {
   box-shadow: inset 2px 0 0 var(--border-strong);
   padding: 2px var(--sp-2) 2px 2px;
 }
+/* No gap and no inner corners between members, so the run is one continuous card. */
+.block[data-group='start'],
+.block[data-group='middle'] {
+  padding-bottom: 0;
+  margin-bottom: -2px;
+}
+.block[data-group='middle'],
+.block[data-group='end'] {
+  padding-top: 0;
+}
 .block[data-group='start'] > .block-body {
-  border-top-left-radius: var(--r-sm);
-  border-top-right-radius: var(--r-sm);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.block[data-group='middle'] > .block-body {
+  border-radius: 0;
 }
 .block[data-group='end'] > .block-body {
-  border-bottom-left-radius: var(--r-sm);
-  border-bottom-right-radius: var(--r-sm);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 .block[data-group='single'] > .block-body {
   border-radius: var(--r-sm);
