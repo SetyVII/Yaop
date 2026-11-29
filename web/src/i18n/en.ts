@@ -618,6 +618,8 @@ export const en: Shape<typeof es> = {
     themeDark: 'Dark',
     themeSystem: 'System',
     language: 'Language',
+    dayStartsAt: 'Day starts at',
+    dayStartsAtHint: 'e.g. 04:00: anything written before 4 a.m. counts for the previous day’s journal.',
     autoLock: 'Idle lock',
     minutes: (n: number) => `${n} minutes`,
     never: 'Never',

@@ -68,6 +68,7 @@ const PROPERTY_KINDS: PropertyKind[] = [
   'media',
 ];
 const AUTO_LOCK_MINUTES = [0, 5, 15, 60];
+const DAY_START_HOURS = [0, 1, 2, 3, 4, 5, 6];
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -664,6 +665,24 @@ function GeneralSection({ query, onSynced }: { query: string; onSynced: (at: num
         />
       </Row>
 
+      <Row label={t.settings.dayStartsAt} hint={t.settings.dayStartsAtHint} query={query}>
+        <select
+          className="select"
+          aria-label={t.settings.dayStartsAt}
+          value={String(app.dayStartsAt)}
+          onChange={(event) => {
+            app.setDayStartsAt(Number(event.target.value));
+            app.toast(t.toast.saved);
+          }}
+        >
+          {DAY_START_HOURS.map((hour) => (
+            <option key={hour} value={String(hour)}>
+              {`${String(hour).padStart(2, '0')}:00`}
+            </option>
+          ))}
+        </select>
+      </Row>
+
       <Row label={t.settings.autoLock} hint={t.onboarding.autoLock} query={query}>
         <Segmented
           size="sm"
@@ -1205,7 +1224,7 @@ function sectionLabels(id: SectionId, t: ReturnType<typeof useApp>['t']): string
     ];
   }
   if (id === 'general') {
-    return [title, t.settings.appearance, t.settings.theme, t.settings.language, t.settings.autoLock, t.settings.syncNow];
+    return [title, t.settings.appearance, t.settings.theme, t.settings.language, t.settings.dayStartsAt, t.settings.autoLock, t.settings.syncNow];
   }
   if (id === 'space') {
     return [title, t.settings.types, t.settings.newType, t.settings.properties];

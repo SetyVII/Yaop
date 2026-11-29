@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dateSuggestions, mayBecomeDate, typeSlug } from '../src/core/query/datequery';
 import { triggerOf } from '../src/editor/richText';
+import { localDate } from '../src/state/workspace';
 
 // Fixed reference: Saturday 2026-11-28 14:35
 const NOW = new Date(2026, 10, 28, 14, 35);
@@ -47,5 +48,14 @@ describe('editor triggers (+, @type/, @date)', () => {
     expect(triggerOf('ver @mañana 9', 13)).toEqual({ kind: 'at', start: 4, query: 'mañana 9' });
     expect(triggerOf('ver @en 2 semanas', 17)).toEqual({ kind: 'at', start: 4, query: 'en 2 semanas' });
     expect(triggerOf('ver @hola mundo', 15)).toBeNull();
+  });
+});
+
+describe('localDate dayStartsAt (§20)', () => {
+  it('counts times before dayStartsAt for the previous day', () => {
+    expect(localDate(new Date(2026, 10, 29, 1, 15), 0)).toBe('2026-11-29');
+    expect(localDate(new Date(2026, 10, 29, 1, 15), 4)).toBe('2026-11-28');
+    expect(localDate(new Date(2026, 10, 29, 3, 59), 4)).toBe('2026-11-28');
+    expect(localDate(new Date(2026, 10, 29, 4, 0), 4)).toBe('2026-11-29');
   });
 });

@@ -55,10 +55,32 @@ export function dailyId(date: string): string {
   return `daily-${date}`;
 }
 
-export function localDate(now: Date): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+export const DAY_START_KEY = 'yaop.dayStartsAt';
+
+export function readDayStartsAtHour(): number {
+  try {
+    const raw = Number(globalThis.localStorage?.getItem(DAY_START_KEY) ?? '0');
+    return Number.isFinite(raw) ? Math.max(0, Math.min(12, Math.trunc(raw))) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeDayStartsAtHour(hour: number): void {
+  const clamped = Math.max(0, Math.min(12, Math.trunc(hour)));
+  try {
+    globalThis.localStorage?.setItem(DAY_START_KEY, String(clamped));
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Logical journal date (`docs/product.md` §20): times before `startHour` count for the previous day. */
+export function localDate(now: Date, startHour: number = readDayStartsAtHour()): string {
+  const shifted = startHour > 0 ? new Date(now.getTime() - startHour * 3_600_000) : now;
+  const year = shifted.getFullYear();
+  const month = String(shifted.getMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 

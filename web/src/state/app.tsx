@@ -24,7 +24,7 @@ import {
   type AccountSummary,
 } from '../core/storage/keystore';
 import { openVault, vaultFromPhrase, vaultPhrase, vaultIdOf, type VaultSession } from '../core/vault';
-import { Workspace } from './workspace';
+import { Workspace, readDayStartsAtHour, writeDayStartsAtHour } from './workspace';
 import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
 import { I18nProvider, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
@@ -103,6 +103,9 @@ export interface AppApi {
   ) => Promise<WireObject | null>;
   /** Auto-lock timeout in minutes; 0 disables it. */
   autoLock: number;
+  /** Hour (0–12) at which a new journal day starts (`docs/product.md` §20). */
+  dayStartsAt: number;
+  setDayStartsAt: (hour: number) => void;
   openTab: (tab: Tab) => void;
   /** Shows `tab` in the active tab's place (another day of the daily note), or focuses it. */
   navigateTab: (tab: Tab) => void;
@@ -198,6 +201,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => readPref<Theme>(THEME_KEY, 'light'));
   const [lang, setLangState] = useState<Lang>(() => readPref<Lang>(LANG_KEY, 'es'));
   const [autoLock, setAutoLockState] = useState<number>(() => Number(readPref(LOCK_KEY, '15')) || 0);
+  const [dayStartsAt, setDayStartsAtState] = useState<number>(() => readDayStartsAtHour());
+  const setDayStartsAt = useCallback((hour: number) => {
+    const clamped = Math.max(0, Math.min(12, Math.trunc(hour)));
+    writeDayStartsAtHour(clamped);
+    setDayStartsAtState(clamped);
+  }, []);
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'today', kind: 'today' }]);
   const [activeTab, setActiveTabRaw] = useState('today');
   const [history, setHistory] = useState<{ stack: Tab[]; index: number }>({
@@ -789,6 +798,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     stepPeek,
     requestCreate,
     autoLock,
+    dayStartsAt,
+    setDayStartsAt,
     openTab,
     navigateTab,
     openObject,

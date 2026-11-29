@@ -615,6 +615,8 @@ export const es = {
     themeDark: 'Oscuro',
     themeSystem: 'Sistema',
     language: 'Idioma',
+    dayStartsAt: 'El día empieza a las',
+    dayStartsAtHint: 'Ej. 04:00: lo que escribas antes de las 4 a. m. cuenta para el diario del día anterior.',
     autoLock: 'Bloqueo por inactividad',
     minutes: (n: number) => `${n} minutos`,
     never: 'Nunca',
