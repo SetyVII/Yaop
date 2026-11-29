@@ -6,6 +6,8 @@ import type { Block } from '../src/core/model/doc';
 import { idOf, levelOf } from '../src/editor/blockops';
 import {
   appendMoved,
+  groupRun,
+  moveRun,
   duplicateSelected,
   rangeIds,
   removeSelected,
@@ -92,5 +94,30 @@ describe('takeBlocks (move to another object)', () => {
     const moved = [p('x')];
     expect(ids(appendMoved([p('e', '')], moved))).toEqual(['x']);
     expect(ids(appendMoved([p('e', 'hola')], moved))).toEqual(['e', 'x']);
+  });
+});
+
+describe('groups move as one block', () => {
+  const g = (id: string, level = 0) => p(id, id, level, { group_id: 'G' });
+
+  it('finds the group run with the children of its last member', () => {
+    const doc = [p('a'), g('g1'), g('g2'), p('c', 'c', 1), p('d')];
+    expect(groupRun(doc, 2)).toEqual({ start: 1, end: 4 });
+    expect(groupRun(doc, 0)).toBeNull();
+  });
+
+  it('moves the whole run and keeps relative depth', () => {
+    const doc = [p('a'), g('g1'), g('g2', 1), p('d')];
+    const down = moveRun(doc, 1, 3, 4, 0).blocks;
+    expect(ids(down)).toEqual(['a', 'd', 'g1', 'g2']);
+    expect(down.map(levelOf)).toEqual([0, 0, 0, 1]);
+    const nested = moveRun(doc, 1, 3, 0, 3).blocks;
+    expect(ids(nested)).toEqual(['g1', 'g2', 'a', 'd']);
+    expect(nested[0] && levelOf(nested[0])).toBe(0);
+  });
+
+  it('dropping inside itself changes nothing', () => {
+    const doc = [g('g1'), g('g2'), p('d')];
+    expect(ids(moveRun(doc, 0, 2, 1, 0).blocks)).toEqual(['g1', 'g2', 'd']);
   });
 });

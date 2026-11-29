@@ -37,7 +37,7 @@ export interface BlockModeDeps {
   flushAll: () => void;
 }
 
-export type MoveTarget = { kind: 'object'; id: string } | { kind: 'new' };
+export type MoveTarget = { kind: 'object'; id: string } | { kind: 'new'; typeId?: string };
 
 export function useBlockMode(deps: BlockModeDeps) {
   const { ws, objectId, readOnly, blocks, listRef, liveBlocks, commit, applyResult, focusRequest } = deps;
@@ -100,6 +100,16 @@ export function useBlockMode(deps: BlockModeDeps) {
   );
 
   const clear = useCallback(() => setSel(null), []);
+
+  /** Block mode over a known range (the "Select group" menu entry). */
+  const selectRange = useCallback(
+    (anchor: string, cursor: string) => {
+      deps.flushAll();
+      select({ anchor, cursor });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [select],
+  );
 
   /** Leaves block mode with the caret at the end of the cursor block (Enter). */
   const edit = useCallback(() => {
@@ -165,8 +175,9 @@ export function useBlockMode(deps: BlockModeDeps) {
         let targetId: string;
         let title: string;
         if (target.kind === 'new') {
-          title = displayTextOf(runsOf(moved[0] as Block)).replace(/\s+/g, ' ').trim().slice(0, 80);
-          const created = await ws.create({ typeId: 'note', title, properties: { blocks: moved } });
+          const texts = moved.map((block) => displayTextOf(runsOf(block)).replace(/\s+/g, ' ').trim());
+          title = (texts.find((text) => text !== '') ?? '').slice(0, 80);
+          const created = await ws.create({ typeId: target.typeId ?? 'note', title, properties: { blocks: moved } });
           targetId = created.id;
         } else {
           const existing = ws.get(target.id);
@@ -263,5 +274,5 @@ export function useBlockMode(deps: BlockModeDeps) {
     [sel, select],
   );
 
-  return { active: sel !== null, ids, selected, enter, clear, copy, remove, duplicate, group, moveTo, onKeyDown, onMouseDown };
+  return { active: sel !== null, ids, selected, enter, selectRange, clear, copy, remove, duplicate, group, moveTo, onKeyDown, onMouseDown };
 }

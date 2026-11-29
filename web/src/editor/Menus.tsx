@@ -696,12 +696,13 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
               className="menu-item"
               onClick={() => {
                 onClose();
-                api.selectBlocks(state.blockId, 0);
+                if (grouped) api.selectGroup(state.blockId);
+                else api.selectBlocks(state.blockId, 0);
               }}
             >
               <Icon name="checkCircle" size={15} />
-              {t.editor.blockMode.select}
-              <span className="menu-hint">Esc</span>
+              {grouped ? t.editor.blockMode.selectGroup : t.editor.blockMode.select}
+              {grouped ? null : <span className="menu-hint">Esc</span>}
             </button>
             <div className="menu-separator" />
             <button

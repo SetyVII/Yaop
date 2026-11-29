@@ -223,6 +223,8 @@ export const es = {
     blockMode: {
       count: (n: number) => (n === 1 ? '1 bloque' : `${n} bloques`),
       select: 'Seleccionar (mover, agrupar…)',
+      selectGroup: 'Seleccionar grupo (mover, convertir…)',
+      dragGroup: 'Arrastra para mover el grupo · clic para el menú',
       copy: 'Copiar',
       duplicate: 'Duplicar',
       group: 'Agrupar',

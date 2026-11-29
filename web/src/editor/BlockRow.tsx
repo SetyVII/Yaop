@@ -98,7 +98,7 @@ function BlockRowBase({ block, group, first, hidden }: BlockRowProps) {
           type="button"
           className="block-handle block-handle-menu"
           aria-label={t.editor.blockMenu}
-          title={t.editor.blockMenu}
+          title={group === 'start' ? t.editor.blockMode.dragGroup : t.editor.blockMenu}
           onPointerDown={(event) => api.dragBlock(id, event.nativeEvent)}
           onClick={(event) => {
             api.openBlockMenu({ blockId: id, anchor: anchorOf(event.currentTarget) });

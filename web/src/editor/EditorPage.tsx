@@ -90,6 +90,7 @@ import { extractClipboardImages, pastedImages, placeImageBlocks, splicePastedBlo
 import { UndoStack } from './undo';
 import { ObjectMenu } from './ObjectMenu';
 import { useBlockMode } from './useBlockMode';
+import { groupRun, moveRun } from './blockselect';
 import { BlockSelectionBar } from './BlockSelectionBar';
 import { AppearanceButton, PropertyHeader } from './PropertyHeader';
 import { OutlineFloat } from './OutlineFloat';
@@ -405,8 +406,8 @@ export function EditorPage({ objectId }: { objectId: string }) {
     flushAll: () => void commit((current) => ({ blocks: current })),
   });
   // The api is memoised; block mode changes every render, so the api reaches it through a ref.
-  const enterBlockModeRef = useRef(blockMode.enter);
-  enterBlockModeRef.current = blockMode.enter;
+  const blockModeRef = useRef(blockMode);
+  blockModeRef.current = blockMode;
 
   const api = useMemo<EditorApi>(() => {
     function schedule(blockId: string, fields: JsonObject): void {
@@ -572,6 +573,13 @@ export function EditorPage({ objectId }: { objectId: string }) {
         if (readOnly) return;
         const block = liveBlocks().find((candidate) => idOf(candidate) === blockId);
         if (!block) return;
+        // A grouped block reads as part of one block: the whole group becomes the object.
+        const current = liveBlocks();
+        const run = groupRun(current, indexOf(current, blockId));
+        if (run) {
+          void blockModeRef.current.moveTo({ kind: 'new', typeId }, new Set(current.slice(run.start, run.end).map(idOf)));
+          return;
+        }
         const title = displayTextOf(readRuns(blockId)).replace(/\s+/g, ' ').trim().slice(0, 80);
         void ws
           .create({ typeId, title })
@@ -732,7 +740,12 @@ export function EditorPage({ objectId }: { objectId: string }) {
         const current = liveBlocks();
         const index = indexOf(current, blockId);
         if (index < 0) return;
-        const ids = [blockId, ...childIndices(current, index).map((at) => idOf(current[at] as Block))];
+        // The grip of a group's first member carries the whole group; the others move alone.
+        const run = groupRun(current, index);
+        const whole = run !== null && run.start === index;
+        const ids = whole
+          ? current.slice(run.start, run.end).map(idOf)
+          : [blockId, ...childIndices(current, index).map((at) => idOf(current[at] as Block))];
         startBlockDrag({
           event,
           list,
@@ -744,7 +757,8 @@ export function EditorPage({ objectId }: { objectId: string }) {
               if (from < 0) return null;
               const to = beforeId === null ? latest.length : indexOf(latest, beforeId);
               if (to < 0) return null;
-              return moveSubtree(latest, from, to, level);
+              const now = whole ? groupRun(latest, from) : null;
+              return now ? moveRun(latest, now.start, now.end, to, level) : moveSubtree(latest, from, to, level);
             }).then(applyResult);
           },
         });
@@ -823,8 +837,18 @@ export function EditorPage({ objectId }: { objectId: string }) {
         focusRequest(blockId, start, end);
       },
       moveFocus,
+      selectGroup(blockId) {
+        const current = liveBlocks();
+        const run = groupRun(current, indexOf(current, blockId));
+        if (!run) return;
+        const visible = new Set(visibleIndices(current));
+        const members = current.slice(run.start, run.end).filter((_, at) => visible.has(run.start + at)).map(idOf);
+        const first = members[0];
+        const last = members[members.length - 1];
+        if (first !== undefined && last !== undefined) blockModeRef.current.selectRange(first, last);
+      },
       selectBlocks(blockId, delta) {
-        enterBlockModeRef.current(blockId, delta);
+        blockModeRef.current.enter(blockId, delta);
       },
 
       notify(message) {

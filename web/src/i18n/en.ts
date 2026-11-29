@@ -226,6 +226,8 @@ export const en: Shape<typeof es> = {
     blockMode: {
       count: (n: number) => (n === 1 ? '1 block' : `${n} blocks`),
       select: 'Select (move, group…)',
+      selectGroup: 'Select group (move, convert…)',
+      dragGroup: 'Drag to move the group · click for the menu',
       copy: 'Copy',
       duplicate: 'Duplicate',
       group: 'Group',

@@ -8,7 +8,21 @@
 import type { Block } from '../core/model/doc';
 import { asString } from '../core/model/wire';
 import { displayTextOf, runsOf } from './runs';
-import { appendBlock, childIndices, freshId, idOf, isCollapsedToggle, levelOf, renumber, visibleIndices, withLevel, type BlocksResult } from './blockops';
+import {
+  INDENTLESS_TYPES,
+  MAX_LEVEL,
+  appendBlock,
+  childIndices,
+  freshId,
+  idOf,
+  isCollapsedToggle,
+  levelOf,
+  renumber,
+  typeOf,
+  visibleIndices,
+  withLevel,
+  type BlocksResult,
+} from './blockops';
 
 /** Ids from `anchorId` to `cursorId` in document order (visible rows + hidden children). */
 export function rangeIds(blocks: readonly Block[], anchorId: string, cursorId: string): string[] {
@@ -104,4 +118,43 @@ export function appendMoved(target: readonly Block[], moved: readonly Block[]): 
   const only = target[0];
   const blank = target.length === 1 && only !== undefined && asString(only['type']) === 'paragraph' && displayTextOf(runsOf(only)).trim() === '';
   return renumber(blank ? [...moved] : [...target, ...moved]);
+}
+
+/**
+ * The `group_id` run around `index` (`spec/text.md` §Groups) as `[start, end)`, with the children
+ * of its last member. `null` when the block is not grouped.
+ */
+export function groupRun(blocks: readonly Block[], index: number): { start: number; end: number } | null {
+  const block = blocks[index];
+  const groupId = block ? asString(block['group_id']) : '';
+  if (groupId === '') return null;
+  const same = (at: number) => asString(blocks[at]?.['group_id']) === groupId;
+  let start = index;
+  while (start > 0 && same(start - 1)) start -= 1;
+  let last = index;
+  while (last + 1 < blocks.length && same(last + 1)) last += 1;
+  const children = childIndices(blocks, last);
+  return { start, end: (children[children.length - 1] ?? last) + 1 };
+}
+
+/**
+ * Drag and drop of a run of blocks `[from, end)` (a whole group): it lands before the block now at
+ * `to` (`blocks.length` = the end) with its first block at `level`; the rest keep their depth
+ * relative to it. Same clamping as `moveSubtree`: never deeper than one below the block above.
+ */
+export function moveRun(blocks: readonly Block[], from: number, end: number, to: number, level: number): BlocksResult {
+  const head = blocks[from];
+  if (!head || end <= from) return { blocks: [...blocks] };
+  const target = Math.max(0, Math.min(blocks.length, to));
+  if (target > from && target < end) return { blocks: [...blocks] };
+  const moved = blocks.slice(from, end);
+  const rest = [...blocks.slice(0, from), ...blocks.slice(end)];
+  const at = target >= end ? target - moved.length : target;
+  const above = rest[at - 1];
+  const maxLevel = above ? levelOf(above) + 1 : 0;
+  const before = levelOf(head);
+  const after = INDENTLESS_TYPES.has(typeOf(head)) ? 0 : Math.max(0, Math.min(level, maxLevel, MAX_LEVEL));
+  if (at === from && after === before) return { blocks: [...blocks] };
+  const shifted = moved.map((item) => withLevel(item, levelOf(item) + (after - before)));
+  return { blocks: renumber([...rest.slice(0, at), ...shifted, ...rest.slice(at)]), focus: { id: idOf(head), start: 0 } };
 }

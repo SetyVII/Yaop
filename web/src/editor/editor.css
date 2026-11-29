@@ -256,6 +256,10 @@
 .block:focus-within > .block-gutter {
   opacity: 1;
 }
+/* A group's grip (its first row) stays faintly visible: it is the handle of the whole group. */
+.block[data-group='start']:not(:hover):not(:focus-within) > .block-gutter {
+  opacity: 0.45;
+}
 
 .block-handle {
   display: inline-flex;

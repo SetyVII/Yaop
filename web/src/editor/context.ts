@@ -123,6 +123,8 @@ export interface EditorApi {
   moveFocus(blockId: string, direction: -1 | 1): void;
   /** Enters block mode on the block (0) or on it and its neighbour above/below (Shift+↑/↓ at an edge). */
   selectBlocks(blockId: string, delta: -1 | 0 | 1): void;
+  /** Block mode over the whole `group_id` run of the block. */
+  selectGroup(blockId: string): void;
 
   /** A short confirmation in the status toast (`t.actions.copied`). */
   notify(message: string): void;
