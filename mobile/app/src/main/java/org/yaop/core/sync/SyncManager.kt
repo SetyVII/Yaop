@@ -1,5 +1,6 @@
 package org.yaop.core.sync
 
+import org.yaop.core.pairing.LoginRelay
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -407,7 +408,7 @@ class SyncManager(
 
     /**
      * Connects to the canonical SSE stream `/v1/sync/stream` with the usual backoff.
-     * Any op from ANOTHER device schedules a debounced pull.
+     * Any op schedules a debounced pull; a `login_request` refreshes the pending sign-ins.
      */
     fun startLiveStream() {
         liveStreamJob?.cancel()
@@ -424,13 +425,15 @@ class SyncManager(
                     // Events sent while the stream was down are lost: catch up .
                     schedulePullDebounced(300L)
                     reader = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8))
+                    refreshLoginRequests()
+                    // The server never sends this device's own ops (spec/sync.md §stream), and
+                    // a slow consumer is disconnected rather than skipped: reconnect + pull.
                     while (isActive) {
                         val event = t.readStreamEvent(reader) ?: break
-                        val kind = event.optString("event", "op")
-                        if (kind == "ping") continue
-                        val fromDevice = event.optString("device_id", event.optString("sender_id"))
-                        if (fromDevice.isBlank() || fromDevice != deviceId) {
-                            schedulePullDebounced(1500L)
+                        when (event.optString("event")) {
+                            "op" -> schedulePullDebounced(1500L)
+                            "login_request" -> refreshLoginRequests()
+                            else -> Unit // hello, and events this build does not know
                         }
                     }
                 } catch (e: Exception) {
@@ -444,6 +447,26 @@ class SyncManager(
                 delay(wait)
             }
         }
+    }
+
+    private val _loginRequests = MutableStateFlow<List<LoginRelay.Request>>(emptyList())
+
+    /** Password sign-ins waiting for this device's "is it you?" (spec/auth.md). */
+    val loginRequests: StateFlow<List<LoginRelay.Request>> = _loginRequests.asStateFlow()
+
+    /** Re-reads the pending sign-ins (on connect and on each `login_request` event). */
+    fun refreshLoginRequests() {
+        val url = serverUrl
+        val token = bearerToken
+        if (url.isBlank() || token.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { LoginRelay(url).pending(token) }.onSuccess { _loginRequests.value = it }
+        }
+    }
+
+    /** The user answered a request here: stop showing it. */
+    fun dismissLoginRequest(loginId: String) {
+        _loginRequests.value = _loginRequests.value.filterNot { it.loginId == loginId }
     }
 
     /**

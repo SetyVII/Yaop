@@ -62,26 +62,39 @@ class PairingRelay(baseUrl: String) {
         body: ByteArray?,
         type: String?,
         headers: Map<String, String> = emptyMap(),
-    ): Pair<Int, ByteArray> {
-        val conn = URL(base + path).openConnection() as HttpURLConnection
-        return try {
-            conn.requestMethod = method
-            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            if (body != null) {
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", type)
-                conn.outputStream.use { it.write(body) }
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            code to (stream?.use { it.readBytes() } ?: ByteArray(0))
-        } catch (e: Exception) {
-            android.util.Log.w("PairingRelay", "$method $path failed: $e")
-            -1 to ByteArray(0)
-        } finally {
-            conn.disconnect()
+    ): Pair<Int, ByteArray> = relayRequest(base, method, path, body, type, headers)
+}
+
+/**
+ * One request to the unauthenticated relay surfaces (`/v1/pairing`, `/v1/auth`): status and
+ * body, or -1 when the server cannot be reached. Shared by [PairingRelay] and [LoginRelay].
+ */
+internal fun relayRequest(
+    base: String,
+    method: String,
+    path: String,
+    body: ByteArray?,
+    type: String?,
+    headers: Map<String, String> = emptyMap(),
+): Pair<Int, ByteArray> {
+    val conn = URL(base + path).openConnection() as HttpURLConnection
+    return try {
+        conn.requestMethod = method
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        conn.connectTimeout = 8000
+        conn.readTimeout = 8000
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", type)
+            conn.outputStream.use { it.write(body) }
         }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        code to (stream?.use { it.readBytes() } ?: ByteArray(0))
+    } catch (e: Exception) {
+        android.util.Log.w("Relay", "$method $path failed: $e")
+        -1 to ByteArray(0)
+    } finally {
+        conn.disconnect()
     }
 }

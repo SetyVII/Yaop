@@ -35,6 +35,9 @@ class OnboardingMachine(
         /** Join an enrolled device (QR scan or pasted code); handled by the pairing flow. */
         data object Join : Step
 
+        /** Username + password, approved by an enrolled device (spec/auth.md). */
+        data object SignIn : Step
+
         /** Vault key ready to persist; server connection is optional. */
         data class Server(val vk: ByteArray) : Step
 
@@ -60,6 +63,11 @@ class OnboardingMachine(
     fun join() {
         check(state is Step.Welcome)
         state = Step.Join
+    }
+
+    fun signIn() {
+        check(state is Step.Welcome)
+        state = Step.SignIn
     }
 
     /** The phrase was read; pick the 3 words to confirm. */
@@ -91,9 +99,9 @@ class OnboardingMachine(
         }
     }
 
-    /** VK obtained by pairing (already enrolled through the QR flow). */
+    /** VK obtained by pairing or a password sign-in (already enrolled). */
     fun joined(vk: ByteArray) {
-        check(state is Step.Join)
+        check(state is Step.Join || state is Step.SignIn)
         state = Step.Server(vk)
     }
 
@@ -104,7 +112,7 @@ class OnboardingMachine(
 
     fun back() {
         state = when (state) {
-            is Step.Restore, Step.Join -> Step.Welcome
+            is Step.Restore, Step.Join, Step.SignIn -> Step.Welcome
             is Step.ConfirmPhrase -> (state as Step.ConfirmPhrase).let { Step.ShowPhrase(it.phrase, it.vk) }
             is Step.ShowPhrase -> Step.Welcome
             else -> state

@@ -39,7 +39,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private enum class VaultPane { MENU, PHRASE, ADD, DEVICES, LOCK, BACKUP, CAPTURE, IMAGES, HOME }
+private enum class VaultPane { MENU, PHRASE, ADD, ACCOUNT, DEVICES, LOCK, BACKUP, CAPTURE, IMAGES, HOME }
 
 /** Settings entry for the vault: recovery phrase, add device (QR), device list/revoke (spec §15.2–15.3). */
 @Composable
@@ -53,6 +53,7 @@ fun VaultSheet(onDismiss: () -> Unit) {
                 VaultPane.MENU -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ pane = VaultPane.PHRASE }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.vault_show_phrase)) }
                     OutlinedButton({ pane = VaultPane.ADD }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.vault_add_device)) }
+                    OutlinedButton({ pane = VaultPane.ACCOUNT }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.signin_account_title)) }
                     OutlinedButton({ pane = VaultPane.DEVICES }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.vault_devices)) }
                     OutlinedButton({ pane = VaultPane.HOME }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_settings_title)) }
                     OutlinedButton({ pane = VaultPane.CAPTURE }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.capture_style_title)) }
@@ -62,6 +63,7 @@ fun VaultSheet(onDismiss: () -> Unit) {
                 }
                 VaultPane.PHRASE -> PhrasePane()
                 VaultPane.ADD -> AddDevicePane()
+                VaultPane.ACCOUNT -> ServerAccountPane()
                 VaultPane.DEVICES -> DevicesPane()
                 VaultPane.LOCK -> LockPane()
                 VaultPane.BACKUP -> BackupPane()

@@ -77,6 +77,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Button({ machine.create(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_create)) }
                 OutlinedButton({ machine.restore(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_restore)) }
+                OutlinedButton({ machine.signIn(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.signin_path)) }
                 OutlinedButton({ machine.join(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_join)) }
             }
 
@@ -137,6 +138,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     epoch = ep; qrServer = url; machine.joined(vk)
                     // The pairing gave this device its own token: nothing to type, go straight in.
                     if (token != null) scope.launch { commit(app, vk, ep, url to token); machine.finish(); onDone() } else sync()
+                },
+                onBack = { machine.back(); sync() },
+            )
+
+            is Step.SignIn -> SignInStep(
+                onVk = { vk, ep, url, token ->
+                    epoch = ep; machine.joined(vk)
+                    scope.launch { commit(app, vk, ep, url to token); machine.finish(); onDone() }
                 },
                 onBack = { machine.back(); sync() },
             )

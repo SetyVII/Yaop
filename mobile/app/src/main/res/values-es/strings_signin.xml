@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_path">Iniciar sesión en mi servidor</string>
+    <string name="signin_title">Iniciar sesión</string>
+    <string name="signin_hint">Con usuario y contraseña. Lo apruebas desde otro dispositivo tuyo.</string>
+    <string name="signin_server">Servidor</string>
+    <string name="signin_username">Usuario</string>
+    <string name="signin_password">Contraseña</string>
+    <string name="signin_go">Entrar</string>
+    <string name="signin_deriving">Comprobando la contraseña…</string>
+    <string name="signin_waiting">Abre YAOP en otro dispositivo tuyo y aprueba este inicio de sesión.</string>
+    <string name="signin_compare">Aprueba solo si el otro dispositivo muestra este mismo código.</string>
+    <string name="signin_use_phrase">No tengo otro dispositivo: usar mis 24 palabras</string>
+    <string name="signin_phrase">Tus 24 palabras</string>
+    <string name="signin_phrase_go">Entrar con la frase</string>
+    <string name="signin_err_username">El usuario solo admite letras, números, punto, guion y guion bajo (de 3 a 32).</string>
+    <string name="signin_err_credentials">Usuario o contraseña incorrectos.</string>
+    <string name="signin_err_rate">Demasiados intentos. Vuelve a probar en unos minutos.</string>
+    <string name="signin_err_denied">Se denegó este inicio de sesión desde otro dispositivo.</string>
+    <string name="signin_err_expired">La solicitud caducó. Vuelve a intentarlo.</string>
+    <string name="signin_err_kdf">El servidor pidió parámetros inseguros; no se envió nada.</string>
+    <string name="signin_err_network">No se puede conectar con el servidor.</string>
+    <string name="signin_err_generic">No se pudo iniciar sesión. Vuelve a intentarlo.</string>
+    <string name="signin_request_title">¿Eres tú?</string>
+    <string name="signin_request_body">Nuevo inicio de sesión desde %1$s (%2$s).</string>
+    <string name="signin_review">Revisar</string>
+    <string name="signin_approve">Aprobar</string>
+    <string name="signin_deny">Denegar</string>
+    <string name="signin_approved">Inicio de sesión aprobado</string>
+    <string name="signin_platform_web">web</string>
+    <string name="signin_platform_desktop">escritorio</string>
+    <string name="signin_platform_android">Android</string>
+    <string name="signin_account_title">Inicio de sesión con contraseña</string>
+    <string name="signin_account_hint">Entra desde un dispositivo nuevo con usuario y contraseña. Siempre lo apruebas desde uno que ya tengas; la contraseña nunca descifra tu bóveda.</string>
+    <string name="signin_account_on">Activado para %1$s</string>
+    <string name="signin_account_off">Desactivado</string>
+    <string name="signin_account_save">Guardar</string>
+    <string name="signin_account_turn_off">Desactivar</string>
+    <string name="signin_account_saved">Guardado</string>
+    <string name="signin_generate">Generar una contraseña segura</string>
+    <string name="signin_password_rule">Al menos 16 caracteres, 6 distintos y sin tu usuario.</string>
+</resources>

@@ -99,4 +99,16 @@ class OnboardingMachineTest {
         m.join(); m.back()
         assertTrue(m.state is Step.Welcome)
     }
+
+    @Test
+    fun signInGoesStraightToTheVaultWithTheApprovedKey() {
+        val m = machine()
+        m.signIn()
+        assertTrue(m.state is Step.SignIn)
+        val vk = ByteArray(32) { 7 }
+        m.joined(vk)
+        assertArrayEquals(vk, (m.state as Step.Server).vk)
+        val back = machine().also { it.signIn(); it.back() }
+        assertEquals(Step.Welcome, back.state)
+    }
 }

@@ -171,12 +171,12 @@ class BlindTransport(
     }
 
     /**
-     * Opens the canonical SSE stream (`GET /v1/sync/stream?device_id=…`, `Last-Event-ID` to
+     * Opens the canonical SSE stream (`GET /v1/sync/stream`; the token names the device, `Last-Event-ID` to
      * resume from a seq). Returns the 200 connection with the body ready for [readStreamEvent];
      * the caller owns the loop and the backoff.
      */
     fun openStream(): HttpURLConnection {
-        val conn = URL("$baseUrl/v1/sync/stream?device_id=$deviceId").openConnection() as HttpURLConnection
+        val conn = URL("$baseUrl/v1/sync/stream").openConnection() as HttpURLConnection
         conn.connectTimeout = 10000
         conn.readTimeout = 60000
         conn.setRequestProperty("Authorization", "Bearer $token")

@@ -62,6 +62,7 @@ class MainActivity : FragmentActivity() {
                                 repository = repository,
                                 initialObjectId = targetObjectIdState.value,
                             )
+                            org.yaop.ui.settings.LoginApprovalDialog()
                         }
                     }
                 }

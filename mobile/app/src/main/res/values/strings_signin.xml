@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Username + password sign-in approved by another device (spec/auth.md) -->
+    <string name="signin_path">Sign in to my server</string>
+    <string name="signin_title">Sign in</string>
+    <string name="signin_hint">With username and password. You approve it from another of your devices.</string>
+    <string name="signin_server">Server</string>
+    <string name="signin_username">Username</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_go">Sign in</string>
+    <string name="signin_deriving">Checking the password…</string>
+    <string name="signin_waiting">Open YAOP on another of your devices and approve this sign-in.</string>
+    <string name="signin_compare">Approve only if the other device shows this same code.</string>
+    <string name="signin_use_phrase">I have no other device: use my 24 words</string>
+    <string name="signin_phrase">Your 24 words</string>
+    <string name="signin_phrase_go">Sign in with the phrase</string>
+    <string name="signin_err_username">The username only takes letters, digits, dot, dash and underscore (3 to 32).</string>
+    <string name="signin_err_credentials">Wrong username or password.</string>
+    <string name="signin_err_rate">Too many attempts. Try again in a few minutes.</string>
+    <string name="signin_err_denied">This sign-in was denied from another device.</string>
+    <string name="signin_err_expired">The request expired. Try again.</string>
+    <string name="signin_err_kdf">The server asked for unsafe parameters; nothing was sent.</string>
+    <string name="signin_err_network">Cannot reach the server.</string>
+    <string name="signin_err_generic">Sign-in failed. Try again.</string>
+    <string name="signin_request_title">Is it you?</string>
+    <string name="signin_request_body">New sign-in from %1$s (%2$s).</string>
+    <string name="signin_review">Review</string>
+    <string name="signin_approve">Approve</string>
+    <string name="signin_deny">Deny</string>
+    <string name="signin_approved">Sign-in approved</string>
+    <string name="signin_platform_web">web</string>
+    <string name="signin_platform_desktop">desktop</string>
+    <string name="signin_platform_android">Android</string>
+    <string name="signin_account_title">Password sign-in</string>
+    <string name="signin_account_hint">Sign in on a new device with username and password. You always approve it from one you already have; the password never decrypts your vault.</string>
+    <string name="signin_account_on">On for %1$s</string>
+    <string name="signin_account_off">Off</string>
+    <string name="signin_account_save">Save</string>
+    <string name="signin_account_turn_off">Turn off</string>
+    <string name="signin_account_saved">Saved</string>
+    <string name="signin_generate">Generate a strong password</string>
+    <string name="signin_password_rule">At least 16 characters, 6 different, without your username.</string>
+</resources>
