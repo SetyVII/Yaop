@@ -1139,6 +1139,77 @@ button.embed-card:hover {
   color: var(--ink-muted);
 }
 
+/* ── Block mode (docs/keyboard.md §4.2) ─────────────────────────────────── */
+
+.block-list:focus {
+  outline: none;
+}
+.block-list [data-block][data-selected='true'] {
+  border-radius: var(--r-sm);
+  background: var(--pal-blue);
+  box-shadow: inset 2px 0 0 var(--pal-blue-ink);
+}
+.block-list[data-block-mode='true'] [data-text-root] {
+  caret-color: transparent;
+}
+.block-select-bar {
+  position: fixed;
+  z-index: 55;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 32px);
+  padding: 5px 6px 5px 12px;
+  animation: yaop-toolbar-in 160ms var(--ease) both;
+  border-radius: var(--r-pill);
+  background: var(--bg-floating);
+  color: var(--fg-floating);
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-sm);
+}
+.block-select-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.block-select-button,
+.block-select-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  color: inherit;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease);
+}
+.block-select-close {
+  padding: 0 8px;
+}
+.block-select-button:hover,
+.block-select-close:hover {
+  background: color-mix(in srgb, var(--fg-floating) 14%, transparent);
+}
+.block-select-button[data-danger='true']:hover {
+  background: color-mix(in srgb, var(--pal-red-ink) 30%, transparent);
+}
+.block-select-picker {
+  position: relative;
+}
+.block-select-picker > .popover {
+  left: 0;
+  bottom: calc(100% + 10px);
+  color: var(--ink-body);
+}
+@media (max-width: 640px) {
+  .block-select-button span {
+    display: none;
+  }
+}
+
 /* ── Selection toolbar ──────────────────────────────────────────────────── */
 
 .selection-toolbar {

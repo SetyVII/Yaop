@@ -578,20 +578,30 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
         return;
       }
       case 'Escape': {
-        api.openMenu(null);
+        // Esc order (`docs/keyboard.md` §4.2): popup → text selection → block mode.
+        if (api.isMenuOpen(id)) {
+          api.openMenu(null);
+        } else if (!collapsed) {
+          window.getSelection()?.collapseToEnd();
+        } else {
+          event.preventDefault();
+          api.selectBlocks(id, 0);
+        }
         return;
       }
       case 'ArrowUp': {
         if (collapsed && caretOffset(el) === 0) {
           event.preventDefault();
-          api.moveFocus(id, -1);
+          if (event.shiftKey) api.selectBlocks(id, -1);
+          else api.moveFocus(id, -1);
         }
         return;
       }
       case 'ArrowDown': {
         if (collapsed && caretOffset(el) >= text.length) {
           event.preventDefault();
-          api.moveFocus(id, 1);
+          if (event.shiftKey) api.selectBlocks(id, 1);
+          else api.moveFocus(id, 1);
         }
         return;
       }

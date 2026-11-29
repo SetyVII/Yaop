@@ -691,6 +691,18 @@ export function BlockActionsMenu({ state, onClose }: { state: BlockMenuState; on
               {grouped ? t.editor.ungroupBlock : t.editor.groupBlock}
               <span className="menu-hint">Ctrl G</span>
             </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                onClose();
+                api.selectBlocks(state.blockId, 0);
+              }}
+            >
+              <Icon name="checkCircle" size={15} />
+              {t.editor.blockMode.select}
+              <span className="menu-hint">Esc</span>
+            </button>
             <div className="menu-separator" />
             <button
               type="button"
@@ -1288,16 +1300,22 @@ export function HoverCard({ preview, onClose }: { preview: PreviewState; onClose
 export function ObjectPicker({
   onPick,
   onClose,
+  exclude,
+  create,
 }: {
   onPick: (objectId: string) => void;
   onClose: () => void;
+  /** An object never offered (the one being edited). */
+  exclude?: string;
+  /** A first entry that makes a new object instead of picking one. */
+  create?: { label: string; onCreate: () => void };
 }) {
   const app = useApp();
   const api = useEditor();
   const [query, setQuery] = useState('');
   const needle = fold(query.trim());
   const objects = (app.ws?.all() ?? [])
-    .filter((object) => object.trashed_at === '' && (needle === '' || fold(object.title).includes(needle)))
+    .filter((object) => object.trashed_at === '' && object.id !== exclude && (needle === '' || fold(object.title).includes(needle)))
     .slice(0, 20);
 
   return (
@@ -1311,6 +1329,12 @@ export function ObjectPicker({
         onChange={(event) => setQuery(event.target.value)}
       />
       <div className="menu-separator" />
+      {create ? (
+        <button type="button" className="menu-item" onClick={create.onCreate}>
+          <Icon name="plus" size={14} />
+          <span className="menu-title">{create.label}</span>
+        </button>
+      ) : null}
       {objects.length === 0 ? <div className="menu-empty">{api.t.views.noResults}</div> : null}
       {objects.map((object) => (
         <button key={object.id} type="button" className="menu-item" onClick={() => onPick(object.id)}>

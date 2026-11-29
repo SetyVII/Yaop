@@ -85,6 +85,9 @@ mobile and desktop, then a test that both pass.
 - [ ] Find and replace inside an object (desktop has find only).
 - [ ] Property kinds `content`, `media`, `email`, `phone` (clickable).
 - [ ] Multi-select of **objects** in lists (move to collection, trash, change type).
+- [ ] Block mode "Move to…" (existing object or new note, `docs/product.md` §4.4): web done;
+      desktop moves one block to an existing object only, mobile missing. Web block mode still
+      lacks Tab/Shift+Tab, Ctrl+Shift+↑/↓ and `/` on a selection (`docs/keyboard.md` §4.4).
 
 ## Desktop
 

@@ -89,6 +89,8 @@ import { replayHeld, type HeldInput } from './typeahead';
 import { extractClipboardImages, pastedImages, placeImageBlocks, splicePastedBlocks } from './paste';
 import { UndoStack } from './undo';
 import { ObjectMenu } from './ObjectMenu';
+import { useBlockMode } from './useBlockMode';
+import { BlockSelectionBar } from './BlockSelectionBar';
 import { AppearanceButton, PropertyHeader } from './PropertyHeader';
 import { OutlineFloat } from './OutlineFloat';
 import { ImageViewer } from './ImageViewer';
@@ -384,6 +386,27 @@ export function EditorPage({ objectId }: { objectId: string }) {
     if (empty) titleRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objectId]);
+
+  const blockMode = useBlockMode({
+    ws,
+    objectId,
+    readOnly,
+    blocks,
+    listRef,
+    liveBlocks,
+    commit,
+    applyResult,
+    focusRequest,
+    clearUndo: () => undoRef.current.clear(),
+    toast: (message) => appRef.current.toast(message),
+    untitled: t.editor.untitled,
+    messages: { moved: t.editor.blockMode.moved, copied: t.editor.blockMode.copied, error: t.toast.error },
+    toMarkdown: blockToMarkdown,
+    flushAll: () => void commit((current) => ({ blocks: current })),
+  });
+  // The api is memoised; block mode changes every render, so the api reaches it through a ref.
+  const enterBlockModeRef = useRef(blockMode.enter);
+  enterBlockModeRef.current = blockMode.enter;
 
   const api = useMemo<EditorApi>(() => {
     function schedule(blockId: string, fields: JsonObject): void {
@@ -800,6 +823,9 @@ export function EditorPage({ objectId }: { objectId: string }) {
         focusRequest(blockId, start, end);
       },
       moveFocus,
+      selectBlocks(blockId, delta) {
+        enterBlockModeRef.current(blockId, delta);
+      },
 
       notify(message) {
         appRef.current.toast(message);
@@ -1190,6 +1216,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
         onKeyDown={(event) => {
           // A block already handled it (its own undo/redo): running it again would skip a step.
           if (event.defaultPrevented) return;
+          if (blockMode.onKeyDown(event)) return;
           if ((event.metaKey || event.ctrlKey) && !event.altKey) {
             const k = event.key.toLowerCase();
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -1499,6 +1526,9 @@ export function EditorPage({ objectId }: { objectId: string }) {
             <div
               className="block-list"
               ref={listRef}
+              tabIndex={-1}
+              data-block-mode={blockMode.active ? 'true' : undefined}
+              onMouseDown={blockMode.onMouseDown}
               onMouseOver={showPreview}
               onMouseLeave={hidePreview}
               onClick={onListClick}
@@ -1538,6 +1568,19 @@ export function EditorPage({ objectId }: { objectId: string }) {
         ) : null}
 
         {selection ? <SelectionToolbar info={selection} onClose={() => setSelectionInfo(null)} /> : null}
+
+        {blockMode.active ? (
+          <BlockSelectionBar
+            count={blockMode.ids.length}
+            readOnly={readOnly}
+            onCopy={() => void blockMode.copy(false)}
+            onDuplicate={blockMode.duplicate}
+            onGroup={blockMode.group}
+            onMove={(target) => void blockMode.moveTo(target)}
+            onDelete={blockMode.remove}
+            onClear={blockMode.clear}
+          />
+        ) : null}
 
         {preview ? <HoverCard preview={preview} onClose={() => setPreview(null)} /> : null}
       </div>

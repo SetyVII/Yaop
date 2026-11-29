@@ -117,6 +117,10 @@ Each type defines the template its objects are born with:
 - Block reference = mention + compact preview. Live embed/transclusion — REJECTED (keeps the
   data model simple).
 - Moving blocks between objects (drag / cut-paste) is part of the editor.
+- Block mode "Move to…" (`docs/keyboard.md` §4.4) sends the selected blocks, each with its
+  children, to the end of an existing object or to a **new note** titled after the first block;
+  the new note leaves a mention of itself where the blocks were — DECIDED. Ids are kept, so it
+  merges as a delete plus an insert (`spec/merge.md`).
 
 ### 4.5 Mentions and tags — EXISTS
 

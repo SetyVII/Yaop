@@ -121,6 +121,8 @@ export interface EditorApi {
   applyStyle(blockId: string, start: number, end: number, style: RunStyle): void;
   focusBlock(blockId: string, start: number, end?: number): void;
   moveFocus(blockId: string, direction: -1 | 1): void;
+  /** Enters block mode on the block (0) or on it and its neighbour above/below (Shift+↑/↓ at an edge). */
+  selectBlocks(blockId: string, delta: -1 | 0 | 1): void;
 
   /** A short confirmation in the status toast (`t.actions.copied`). */
   notify(message: string): void;
