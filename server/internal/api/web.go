@@ -16,9 +16,10 @@ import (
 // a static SPA whose CSP forbids anything but 'self'.
 
 // WebCSP is the Content-Security-Policy every HTML response carries. 'unsafe-inline' is only
-// for style attributes (React writes layout inline); scripts never get it.
+// for style attributes (React writes layout inline); scripts never get it. 'wasm-unsafe-eval'
+// lets the bundled Argon2id (spec/auth.md) compile its WebAssembly; it allows no JS eval.
 const WebCSP = "default-src 'self'; " +
-	"script-src 'self'; " +
+	"script-src 'self' 'wasm-unsafe-eval'; " +
 	"style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data: blob:; " +
 	"media-src 'self' blob:; " +
