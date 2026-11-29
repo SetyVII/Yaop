@@ -182,6 +182,7 @@ export const en: Shape<typeof es> = {
     migrateTitle: 'Set up your username and password',
     migrateHint:
       'Your existing vault is preserved intact. Enter your 24 words once to sign in with a username and password from now on.',
+    migrateSignIn: 'Have YAOP on another device? Sign in and approve it there',
     otherVault: 'Create or restore another vault',
     pairCredentialsTitle: 'Create your username and password',
     pairCredentialsHint:

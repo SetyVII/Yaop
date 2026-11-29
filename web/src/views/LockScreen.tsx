@@ -295,6 +295,14 @@ export function LockScreen() {
                 {t.onboarding.recoverSubmit}
               </button>
             </div>
+
+            {isLegacyMigration ? (
+              <div className="lock-links">
+                <button type="button" className="onboard-link" onClick={app.openOnboarding}>
+                  {t.onboarding.migrateSignIn}
+                </button>
+              </div>
+            ) : null}
           </form>
         )}
       </main>

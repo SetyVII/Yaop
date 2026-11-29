@@ -179,6 +179,7 @@ export const es = {
     migrateTitle: 'Configura tu usuario y contraseña',
     migrateHint:
       'Tu bóveda anterior se conserva intacta. Introduce tus 24 palabras una sola vez para entrar con usuario y contraseña a partir de ahora.',
+    migrateSignIn: '¿Tienes otro dispositivo con YAOP? Inicia sesión y apruébalo desde allí',
     otherVault: 'Crear o restaurar otra bóveda',
     pairCredentialsTitle: 'Crea tu usuario y contraseña',
     pairCredentialsHint:
