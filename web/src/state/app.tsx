@@ -165,6 +165,7 @@ const THEME_KEY = 'yaop.theme';
 const LANG_KEY = 'yaop.lang';
 const LOCK_KEY = 'yaop.autolock';
 const VAULT_KEY = 'yaop.hasVault';
+const INSPECTOR_KEY = 'yaop.inspector';
 
 function readPref<T extends string>(key: string, fallback: T): T {
   try {
@@ -281,7 +282,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [restoreHistoryTab]);
   // Narrow windows start with the chrome out of the way; both panes stay one click away.
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 900);
-  const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1100);
+  // The side pane starts closed so every view opens full width; once toggled, the choice is kept
+  // (only on windows wide enough to show it beside the page).
+  const [inspectorOpen, setInspectorOpen] = useState(
+    () => window.innerWidth >= 1100 && readPref<'open' | 'closed'>(INSPECTOR_KEY, 'closed') === 'open',
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -867,7 +872,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     goForward,
     setSplitTab,
     toggleSidebar: () => setSidebarOpen((open) => !open),
-    toggleInspector: () => setInspectorOpen((open) => !open),
+    toggleInspector: () =>
+      setInspectorOpen((open) => {
+        writePref(INSPECTOR_KEY, open ? 'closed' : 'open');
+        return !open;
+      }),
     setPalette: setPaletteOpen,
     setQuickCapture: setQuickCaptureOpen,
     setSettings: (open, section) => {
