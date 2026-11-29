@@ -48,6 +48,35 @@ function displayTitle(object: WireObject, t: Texts): string {
 
 const MONTH_ROWS = 6;
 
+interface CalendarEntry {
+  object: WireObject;
+  day: string;
+  time: string;
+  isTask: boolean;
+  done: boolean;
+}
+
+function parseDateTimeField(value: Json | undefined): { day: string; time: string } | null {
+  if (typeof value !== 'string') return null;
+  const clean = value.trim();
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(clean)) return null;
+  const day = clean.slice(0, 10);
+  const time = clean.length >= 16 && (clean[10] === 'T' || clean[10] === ' ') ? clean.slice(11, 16) : '';
+  return { day, time };
+}
+
+function scheduledFieldOf(object: WireObject): { day: string; time: string } | null {
+  if (object.type_id === 'journal' || object.type_id === 'image' || object.type_id === 'tag' || object.type_id === 'set') {
+    return null;
+  }
+  const keys = ['due_date', 'date', 'start_date', 'event_date', 'reminder_at'] as const;
+  for (const key of keys) {
+    const parsed = parseDateTimeField(object.properties[key]);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
 export function CalendarView() {
   const app = useApp();
   const ws = useWorkspace();
@@ -56,11 +85,40 @@ export function CalendarView() {
   const [mode, setMode] = useState<Mode>('month');
   const [selected, setSelected] = useState<string>(() => today);
   const [tab, setTab] = useState<DayTab>('all');
+  const [showCreated, setShowCreated] = useState(false);
   const surface = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (document.activeElement === document.body) surface.current?.focus();
   }, []);
+
+  // Scheduled items: tasks/reminders with `due_date` + any object with an explicit `date` property.
+  const scheduled = useMemo(() => {
+    const map = new Map<string, CalendarEntry[]>();
+    for (const object of ws.all()) {
+      if (object.trashed_at !== '' || object.properties['is_template'] === true) continue;
+      const found = scheduledFieldOf(object);
+      if (!found) continue;
+      const isTask = object.type_id === 'task';
+      const done = isTask && object.properties['status'] === 'done';
+      const entry: CalendarEntry = { object, day: found.day, time: found.time, isTask, done };
+      const list = map.get(found.day);
+      if (list) list.push(entry);
+      else map.set(found.day, [entry]);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        if (a.time !== b.time) {
+          if (a.time === '') return 1;
+          if (b.time === '') return -1;
+          return a.time < b.time ? -1 : 1;
+        }
+        return (a.object.title || '').localeCompare(b.object.title || '');
+      });
+    }
+    return map;
+  }, [ws, app.version]);
 
   const created = useMemo(() => {
     const map = new Map<string, WireObject[]>();
@@ -75,6 +133,25 @@ export function CalendarView() {
     for (const list of map.values()) list.sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
     return map;
   }, [ws, app.version]);
+
+  const toggleTask = (object: WireObject) => {
+    const next = object.properties['status'] === 'done' ? 'not_started' : 'done';
+    void ws.patch(object.id, (draft) => {
+      draft.properties = { ...draft.properties, status: next };
+    });
+  };
+
+  const addReminder = async (day: string, title: string, time: string) => {
+    const clean = title.trim();
+    if (clean === '') return;
+    const due = time !== '' ? `${day}T${time}` : day;
+    await ws.create({
+      typeId: 'task',
+      title: clean,
+      properties: { status: 'not_started', due_date: due },
+    });
+    app.toast(t.toast.saved);
+  };
 
   const notes = useMemo(() => {
     const set = new Set<string>();
@@ -200,6 +277,14 @@ export function CalendarView() {
           <span className="sub">{periodLabel}</span>
         </div>
         <div className="tools">
+          <button
+            type="button"
+            className="button"
+            data-variant={showCreated ? 'primary' : 'ghost'}
+            onClick={() => setShowCreated((v) => !v)}
+          >
+            {t.calendar.showCreated}
+          </button>
           <Segmented
             label={t.views.calendar}
             value={mode}
@@ -232,49 +317,218 @@ export function CalendarView() {
             setTab={setTab}
             onOpenDaily={() => openDaily(selected)}
             created={created.get(selected) ?? []}
+            scheduled={scheduled.get(selected) ?? []}
+            onToggleTask={toggleTask}
+            onAddReminder={(title, time) => void addReminder(selected, title, time)}
             note={noteObject(ws, selected)}
           />
-        ) : mode === 'month' ? (
-          <MonthGrid
-            selected={selected}
-            today={today}
-            lang={lang}
-            notes={notes}
-            created={created}
-            texts={t}
-            onPick={openDay}
-          />
         ) : (
-          <div className="cal-cols" style={{ gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` }}>
-            {Array.from({ length: days }, (_, index) => {
-              const day = addDays(mode === 'week' ? startOfWeek(selected) : selected, index);
-              return (
-                <div key={day} className={`cal-col${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`}>
-                  <button type="button" className="cal-col-head" onClick={() => openDay(day)} aria-label={dateTitle(day, lang)}>
-                    <span className="kicker">{formatDay(day, lang, { month: undefined, day: undefined, weekday: 'short' })}</span>
-                    <span className="cal-daynum">{Number(day.slice(8, 10))}</span>
-                    {notes.has(day) ? <span className="cal-dot note" aria-hidden="true" /> : null}
-                  </button>
-                  <div className="cal-col-body">
-                    {(created.get(day) ?? []).slice(0, 6).map((object) => (
-                      <button key={object.id} type="button" className="cal-chip" onClick={() => app.openObject(object.id)}>
-                        <Orb kind={orbOf(object.type_id)} size={10} />
-                        <span>{displayTitle(object, t)}</span>
-                      </button>
-                    ))}
-                    {(created.get(day) ?? []).length === 0 ? (
-                      <button type="button" className="cal-empty" onClick={() => openDaily(day)}>
-                        {t.calendar.openDay}
-                      </button>
-                    ) : null}
-                  </div>
+          <div className="cal-split">
+            <div className="cal-split-grid">
+              {mode === 'month' ? (
+                <MonthGrid
+                  selected={selected}
+                  today={today}
+                  lang={lang}
+                  notes={notes}
+                  scheduled={scheduled}
+                  created={showCreated ? created : null}
+                  texts={t}
+                  onSelect={(day) => setSelected(day)}
+                  onOpenDay={openDay}
+                />
+              ) : (
+                <div className="cal-cols" style={{ gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` }}>
+                  {Array.from({ length: days }, (_, index) => {
+                    const day = addDays(mode === 'week' ? startOfWeek(selected) : selected, index);
+                    const entries = scheduled.get(day) ?? [];
+                    return (
+                      <div key={day} className={`cal-col${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`}>
+                        <button type="button" className="cal-col-head" onClick={() => setSelected(day)} aria-label={dateTitle(day, lang)}>
+                          <span className="kicker">{formatDay(day, lang, { month: undefined, day: undefined, weekday: 'short' })}</span>
+                          <span className="cal-daynum">{Number(day.slice(8, 10))}</span>
+                          {notes.has(day) ? <span className="cal-dot note" aria-hidden="true" /> : null}
+                        </button>
+                        <div className="cal-col-body">
+                          {entries.map((entry) => (
+                            <button
+                              key={entry.object.id}
+                              type="button"
+                              className={`cal-chip${entry.done ? ' is-done' : ''}${!entry.done && entry.day < today ? ' is-overdue' : ''}`}
+                              onClick={() => app.openPeek(entries.map((e) => e.object.id), entries.indexOf(entry))}
+                            >
+                              <Orb kind={orbOf(entry.object.type_id)} size={10} />
+                              {entry.time !== '' ? <span className="mono cal-chip-time">{entry.time}</span> : null}
+                              <span>{displayTitle(entry.object, t)}</span>
+                            </button>
+                          ))}
+                          {entries.length === 0 ? (
+                            <button type="button" className="cal-empty" onClick={() => setSelected(day)}>
+                              {t.calendar.noScheduled}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              )}
+            </div>
+
+            <AgendaSidebar
+              day={selected}
+              today={today}
+              lang={lang}
+              entries={scheduled.get(selected) ?? []}
+              hasNote={notes.has(selected)}
+              onOpenDaily={() => openDaily(selected)}
+              onOpenDayView={() => openDay(selected)}
+              onToggleTask={toggleTask}
+              onAddReminder={(title, time) => void addReminder(selected, title, time)}
+            />
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+function AgendaSidebar({
+  day,
+  today,
+  lang,
+  entries,
+  hasNote,
+  onOpenDaily,
+  onOpenDayView,
+  onToggleTask,
+  onAddReminder,
+}: {
+  day: string;
+  today: string;
+  lang: 'es' | 'en';
+  entries: CalendarEntry[];
+  hasNote: boolean;
+  onOpenDaily: () => void;
+  onOpenDayView: () => void;
+  onToggleTask: (object: WireObject) => void;
+  onAddReminder: (title: string, time: string) => void;
+}) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const { t } = app;
+  const [title, setTitle] = useState('');
+  const [time, setTime] = useState('');
+
+  const reminders = entries.filter((e) => e.isTask);
+  const events = entries.filter((e) => !e.isTask);
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (title.trim() === '') return;
+    onAddReminder(title, time);
+    setTitle('');
+    setTime('');
+  };
+
+  return (
+    <aside className="cal-agenda" aria-label={dateTitle(day, lang)}>
+      <div className="cal-agenda-head">
+        <div>
+          <h2 className="cal-agenda-day">{formatDay(day, lang, { month: 'long', day: 'numeric', weekday: 'long' })}</h2>
+          <span className="mono muted">{t.views.weekN(isoWeek(day))}</span>
+        </div>
+        {day === today ? <Pill tone="ok">{t.actions.today}</Pill> : null}
+      </div>
+
+      <form className="cal-quick-add" onSubmit={submit}>
+        <input
+          className="input"
+          value={title}
+          placeholder={t.calendar.addReminderPlaceholder}
+          aria-label={t.calendar.addReminder}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <div className="cal-quick-add-row">
+          <input
+            type="time"
+            className="input cal-time-input"
+            value={time}
+            aria-label={t.typesPage.includeTime}
+            onChange={(e) => setTime(e.target.value)}
+          />
+          <button type="submit" className="button" data-variant="primary" disabled={title.trim() === ''}>
+            <Icon name="plus" size={13} /> {t.actions.create}
+          </button>
+        </div>
+      </form>
+
+      <div className="cal-agenda-section">
+        <div className="cal-agenda-label">
+          <span>{t.calendar.reminders}</span>
+          <span className="mono">{reminders.length}</span>
+        </div>
+        {reminders.length === 0 ? (
+          <p className="muted cal-agenda-empty">{t.calendar.noScheduled}</p>
+        ) : (
+          <ul className="cal-agenda-list">
+            {reminders.map((entry, idx) => (
+              <li key={entry.object.id} className={`cal-agenda-item${entry.done ? ' is-done' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={entry.done}
+                  aria-label={entry.done ? t.dayPanel.reopen : t.dayPanel.markDone}
+                  onChange={() => onToggleTask(entry.object)}
+                />
+                <button
+                  type="button"
+                  className="cal-agenda-item-btn"
+                  onClick={() => app.openPeek(reminders.map((r) => r.object.id), idx)}
+                >
+                  <span className="cal-agenda-title">{entry.object.title || t.editor.untitled}</span>
+                  {entry.time !== '' ? <span className="mono cal-agenda-time">{entry.time}</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {events.length > 0 ? (
+        <div className="cal-agenda-section">
+          <div className="cal-agenda-label">
+            <span>{t.calendar.events}</span>
+            <span className="mono">{events.length}</span>
+          </div>
+          <ul className="cal-agenda-list">
+            {events.map((entry, idx) => (
+              <li key={entry.object.id} className="cal-agenda-item">
+                <Orb kind={orbOf(entry.object.type_id)} size={10} />
+                <button
+                  type="button"
+                  className="cal-agenda-item-btn"
+                  onClick={() => app.openPeek(events.map((e) => e.object.id), idx)}
+                >
+                  <span className="cal-agenda-title">{entry.object.title || t.editor.untitled}</span>
+                  <span className="mono muted">
+                    {entry.time !== '' ? entry.time : ws.typeLabel(entry.object.type_id, lang)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="cal-agenda-foot">
+        <button type="button" className="button" onClick={onOpenDaily}>
+          <Icon name="today" size={14} /> {hasNote ? t.views.dailyNote : t.calendar.openDay}
+        </button>
+        <button type="button" className="button" data-variant="ghost" onClick={onOpenDayView}>
+          {t.views.day}
+        </button>
+      </div>
+    </aside>
   );
 }
 
@@ -283,17 +537,21 @@ function MonthGrid({
   today,
   lang,
   notes,
+  scheduled,
   created,
   texts,
-  onPick,
+  onSelect,
+  onOpenDay,
 }: {
   selected: string;
   today: string;
   lang: 'es' | 'en';
   notes: Set<string>;
-  created: Map<string, WireObject[]>;
+  scheduled: Map<string, CalendarEntry[]>;
+  created: Map<string, WireObject[]> | null;
   texts: Texts;
-  onPick: (day: string) => void;
+  onSelect: (day: string) => void;
+  onOpenDay: (day: string) => void;
 }) {
   const first = `${selected.slice(0, 7)}-01`;
   const start = startOfWeek(first);
@@ -311,32 +569,42 @@ function MonthGrid({
       <div className="cal-grid">
         {cells.map((day) => {
           const outside = day.slice(0, 7) !== month;
-          const items = created.get(day) ?? [];
+          const entries = scheduled.get(day) ?? [];
+          const extraCreated = created ? (created.get(day) ?? []).filter((o) => !entries.some((e) => e.object.id === o.id)) : [];
+          const totalCount = entries.length + extraCreated.length;
           return (
             <button
               key={day}
               type="button"
               aria-pressed={day === selected}
               className={`cal-cell${outside ? ' is-outside' : ''}${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`}
-              onClick={() => onPick(day)}
+              onClick={() => onSelect(day)}
+              onDoubleClick={() => onOpenDay(day)}
             >
               <span className="cal-cell-head">
                 <span className="cal-daynum">{Number(day.slice(8, 10))}</span>
                 <span className="cal-dots" aria-hidden="true">
-                  {notes.has(day) ? <Orb kind="journal" size={7} /> : null}
-                  {[...new Set(items.map((object) => orbOf(object.type_id)))].slice(0, 3).map((kind) => (
-                    <Orb key={kind} kind={kind} size={7} />
-                  ))}
+                  {notes.has(day) ? <Orb kind="journal" size={6} /> : null}
                 </span>
               </span>
               <span className="cal-cell-titles">
-                {items.slice(0, 2).map((object) => (
-                  <span key={object.id} className={`cal-ev type-chip-${orbOf(object.type_id)}`}>
+                {entries.slice(0, 3).map((entry) => (
+                  <span
+                    key={entry.object.id}
+                    className={`cal-ev type-chip-${orbOf(entry.object.type_id)}${entry.done ? ' is-done' : ''}${!entry.done && entry.day < today ? ' is-overdue' : ''}`}
+                  >
                     <i aria-hidden="true" />
-                    {displayTitle(object, texts)}
+                    {entry.time !== '' ? <span className="mono cal-ev-time">{entry.time}</span> : null}
+                    <span className="cal-ev-text">{displayTitle(entry.object, texts)}</span>
                   </span>
                 ))}
-                {items.length > 2 ? <span className="cal-more">+{items.length - 2}</span> : null}
+                {extraCreated.slice(0, Math.max(0, 3 - entries.length)).map((object) => (
+                  <span key={object.id} className={`cal-ev is-created type-chip-${orbOf(object.type_id)}`}>
+                    <i aria-hidden="true" />
+                    <span className="cal-ev-text">{displayTitle(object, texts)}</span>
+                  </span>
+                ))}
+                {totalCount > 3 ? <span className="cal-more">+{totalCount - 3}</span> : null}
               </span>
             </button>
           );
@@ -353,6 +621,9 @@ function DayView({
   setTab,
   onOpenDaily,
   created,
+  scheduled,
+  onToggleTask,
+  onAddReminder,
   note,
 }: {
   day: string;
@@ -361,21 +632,23 @@ function DayView({
   setTab: (tab: DayTab) => void;
   onOpenDaily: () => void;
   created: WireObject[];
+  scheduled: CalendarEntry[];
+  onToggleTask: (object: WireObject) => void;
+  onAddReminder: (title: string, time: string) => void;
   note: WireObject | undefined;
 }) {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
   const [limit, setLimit] = useState(CREATED_PAGE);
+  const [newTitle, setNewTitle] = useState('');
+  const [newTime, setNewTime] = useState('');
   const dueTasks = useMemo(
-    () =>
-      ws
-        .ofType('task')
-        .filter((task) => dueDay(task.properties['due_date']) === day),
-    [ws, day, app.version],
+    () => scheduled.filter((e) => e.isTask).map((e) => e.object),
+    [scheduled],
   );
   const lines = note ? blockLines(note) : [];
-  const emptyDay = created.length === 0 && dueTasks.length === 0 && lines.length === 0;
+  const emptyDay = created.length === 0 && scheduled.length === 0 && lines.length === 0;
 
   return (
     <div className="day-view">
@@ -408,6 +681,71 @@ function DayView({
       </div>
 
       <div className="day-body">
+        <form
+          className="cal-quick-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newTitle.trim() === '') return;
+            onAddReminder(newTitle, newTime);
+            setNewTitle('');
+            setNewTime('');
+          }}
+        >
+          <div className="cal-quick-add-row">
+            <input
+              className="input"
+              style={{ flex: '1 1 220px' }}
+              value={newTitle}
+              placeholder={t.calendar.addReminderPlaceholder}
+              aria-label={t.calendar.addReminder}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+            <input
+              type="time"
+              className="input cal-time-input"
+              style={{ maxWidth: 120 }}
+              value={newTime}
+              aria-label={t.typesPage.includeTime}
+              onChange={(e) => setNewTime(e.target.value)}
+            />
+            <button type="submit" className="button" data-variant="primary" disabled={newTitle.trim() === ''}>
+              <Icon name="plus" size={13} /> {t.actions.create}
+            </button>
+          </div>
+        </form>
+
+        {scheduled.length > 0 ? (
+          <section className="day-section">
+            <h3 className="kicker">
+              {t.calendar.reminders} · {scheduled.length}
+            </h3>
+            <ul className="cal-agenda-list">
+              {scheduled.map((entry, idx) => (
+                <li key={entry.object.id} className={`cal-agenda-item${entry.done ? ' is-done' : ''}`}>
+                  {entry.isTask ? (
+                    <input
+                      type="checkbox"
+                      checked={entry.done}
+                      aria-label={entry.done ? t.dayPanel.reopen : t.dayPanel.markDone}
+                      onChange={() => onToggleTask(entry.object)}
+                    />
+                  ) : (
+                    <Orb kind={orbOf(entry.object.type_id)} size={10} />
+                  )}
+                  <button
+                    type="button"
+                    className="cal-agenda-item-btn"
+                    onClick={() => app.openPeek(scheduled.map((s) => s.object.id), idx)}
+                  >
+                    <span className="cal-agenda-title">{entry.object.title || t.editor.untitled}</span>
+                    {entry.time !== '' ? <span className="mono cal-agenda-time">{entry.time}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         {tab === 'all' && emptyDay ? (
           <Empty
             title={t.views.empty}
