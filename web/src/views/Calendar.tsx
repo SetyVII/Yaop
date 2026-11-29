@@ -13,6 +13,9 @@ import './views.css';
 
 type Mode = 'month' | 'week' | 'three' | 'day';
 const CREATED_PAGE = 12;
+const NOTE_PAGE = 12;
+// Marker line in the daily-note preview for a divider block.
+const DIVIDER = '\u0000divider';
 type DayTab = 'all' | 'note' | 'created';
 type Texts = ReturnType<typeof useApp>['t'];
 
@@ -322,6 +325,7 @@ export function CalendarView() {
       <div className="page-scroll cal-scroll">
         {mode === 'day' ? (
           <DayView
+            key={selected}
             day={selected}
             today={today}
             tab={tab}
@@ -652,6 +656,7 @@ function DayView({
   const ws = useWorkspace();
   const { t, lang } = app;
   const [limit, setLimit] = useState(CREATED_PAGE);
+  const [noteLimit, setNoteLimit] = useState(NOTE_PAGE);
   const [newTitle, setNewTitle] = useState('');
   const [newTime, setNewTime] = useState('');
   const dueTasks = useMemo(
@@ -773,11 +778,20 @@ function DayView({
             <section className="day-section">
               <h3 className="kicker">{t.views.dailyNote}</h3>
               {note && lines.length > 0 ? (
-                <ul className="day-note">
-                  {lines.slice(0, 8).map((line, index) => (
-                    <li key={index}>{line}</li>
-                  ))}
-                </ul>
+                <>
+                  <ul className="day-note">
+                    {lines.slice(0, noteLimit).map((line, index) =>
+                      line === DIVIDER ? <li key={index} className="day-note-divider" aria-hidden /> : <li key={index}>{line}</li>,
+                    )}
+                  </ul>
+                  {lines.length > noteLimit ? (
+                    <div className="load-more">
+                      <button type="button" className="button" data-variant="ghost" onClick={() => setNoteLimit(lines.length)}>
+                        {t.views.seeAll}
+                      </button>
+                    </div>
+                  ) : null}
+                </>
               ) : (
                 <p className="muted">{note ? t.views.empty : t.calendar.noNote}</p>
               )}
@@ -859,10 +873,28 @@ function blockLines(object: WireObject): string[] {
   const out: string[] = [];
   for (const block of blocks) {
     if (!isObject(block)) continue;
-    const text = typeof block['text'] === 'string' ? block['text'] : runsText(block);
-    if (text.trim() !== '') out.push(text.trim());
+    if (block['type'] === 'divider') {
+      if (out.length > 0 && out[out.length - 1] !== DIVIDER) out.push(DIVIDER);
+      continue;
+    }
+    const text = block['type'] === 'bookmark' ? bookmarkText(block) : blockText(block);
+    const clean = text.replace(/[\u200b\ufeff]/g, '').trim();
+    if (clean !== '') out.push(clean);
   }
+  if (out[out.length - 1] === DIVIDER) out.pop();
   return out;
+}
+
+function blockText(block: JsonObject): string {
+  return typeof block['text'] === 'string' ? block['text'] : runsText(block);
+}
+
+function bookmarkText(block: JsonObject): string {
+  for (const key of ['title', 'url', 'domain']) {
+    const value = block[key];
+    if (typeof value === 'string' && value.trim() !== '') return value;
+  }
+  return blockText(block);
 }
 
 function runsText(block: JsonObject): string {

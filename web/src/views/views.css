@@ -612,6 +612,12 @@
   color: var(--ink-body);
 }
 
+.day-note-divider {
+  height: 1px;
+  margin: var(--sp-1) 0;
+  background: var(--border-subtle);
+}
+
 /* ── Tasks ───────────────────────────────────────────────────────────────── */
 
 .task-add {
