@@ -73,12 +73,14 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         (application as YaopApp).appLock.onForegrounded()
+        (application as YaopApp).syncManager.onForeground()
         applySecureFlag()
     }
 
     override fun onStop() {
         super.onStop()
         (application as YaopApp).appLock.onBackgrounded(isChangingConfigurations)
+        if (!isChangingConfigurations) (application as YaopApp).syncManager.onBackground()
     }
 
     override fun onDestroy() {

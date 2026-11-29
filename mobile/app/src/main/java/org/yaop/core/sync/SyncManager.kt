@@ -153,11 +153,11 @@ class SyncManager(
         scope.launch {
             if (repository.vaultKeyStore.hasVaultKey()) _syncState.value = _syncState.value.copy(vaultReady = true)
         }
-        // Test connectivity, initial sync, and start real-time live streaming
+        // Test connectivity and initial sync; the live stream opens only while visible (onForeground).
         scope.launch {
             checkHealth()
             syncNow()
-            startLiveStream()
+            if (foreground) startLiveStream()
         }
     }
 
@@ -173,9 +173,35 @@ class SyncManager(
         scope.launch {
             checkHealth()
             syncNow()
-            startLiveStream()
+            if (foreground) startLiveStream()
         }
     }
+
+    /** True while a UI activity is started; the live stream lives only then (battery). */
+    @Volatile private var foreground = false
+
+    /** App became visible: catch up and reopen the live stream. */
+    fun onForeground() {
+        if (foreground) return
+        foreground = true
+        schedulePullDebounced(300L)
+        startLiveStream()
+    }
+
+    /**
+     * App left the screen: close the live stream so a cached process does not keep the socket
+     * and the radio awake (keep-alive every 20 s). Pending pushes still run; the next
+     * [onForeground] pulls what was missed.
+     */
+    fun onBackground() {
+        foreground = false
+        liveStreamJob?.cancel()
+        liveStreamJob = null
+        // Cancel does not interrupt the blocking read: drop the socket now.
+        liveConn?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.disconnect() } } }
+    }
+
+    @Volatile private var liveConn: HttpURLConnection? = null
 
     private val syncMutex = Mutex()
     @Volatile private var resyncRequested = false
@@ -420,6 +446,7 @@ class SyncManager(
                 try {
                     val t = transport()
                     conn = t.openStream()
+                    liveConn = conn
                     Log.i(TAG, "Live /v1 stream connected to $serverUrl after $attempt retries")
                     attempt = 0
                     // Events sent while the stream was down are lost: catch up .
@@ -474,6 +501,7 @@ class SyncManager(
      * backoff or the next event. Called from the default-network callback.
      */
     fun onNetworkAvailable() {
+        if (!foreground) return
         schedulePullDebounced(500L)
         startLiveStream()
     }
