@@ -139,6 +139,10 @@ Response:
 
 - A stream op has EXACTLY the same shape as a pull op; WebSocket uses the same JSON frame by
   frame (`{"event":…}`) over the HTTP upgrade.
+- The stream belongs to the token's device (`?device_id` only names token-less streams) and
+  **never carries that device's own ops**: it already has them. Pull still returns ALL ops.
+- A consumer too slow to keep up is **disconnected**, never sent a stream with holes: the
+  client reconnects with `Last-Event-ID` (or pulls) and catches up.
 
 ### GET /v1/sync/bootstrap
 
@@ -225,7 +229,7 @@ its blind `wire_id`.
 | ops per push | 500 |
 | max request | 64 MiB |
 | blob per op | 32 MiB (256 MiB if `kind=snapshot`) |
-| push rate | 60/min per device; 20 000 ops/day |
+| push rate | 60/min per device; 20 000 ops/day (every op of a push counts) |
 | pull rate | 120/min per device |
 | pull `limit` | 200 default, 1000 max |
 | open streams | 1 per device |

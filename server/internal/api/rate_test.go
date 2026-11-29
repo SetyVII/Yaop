@@ -96,3 +96,17 @@ func pushStatus(t *testing.T, h http.Handler, token, deviceID string) int {
 	rec := doRequest(t, h, "POST", "/v1/sync/push", token, pushBody(t, deviceID), "application/json")
 	return rec.Code
 }
+
+// The daily quota counts every op of a push, not one per push.
+func TestDailyQuotaCountsOps(t *testing.T) {
+	r := newRateLimiter(RateLimits{PushPerMin: 100, PullPerMin: 100, OpsPerDay: 10})
+	if _, err := r.allowPush("dev", 8); err != nil {
+		t.Fatalf("first push of 8: %v", err)
+	}
+	if _, err := r.allowPush("dev", 3); err == nil {
+		t.Fatal("8 + 3 ops must exceed a quota of 10")
+	}
+	if _, err := r.allowPush("dev", 2); err != nil {
+		t.Fatalf("8 + 2 ops fit: %v", err)
+	}
+}

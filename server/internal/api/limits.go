@@ -96,7 +96,10 @@ func (r *rateLimiter) allowPush(deviceID string, nOps int) (time.Duration, *sync
 
 	pushes = append(pushes, now)
 	r.pushes[deviceID] = pushes
-	r.ops[deviceID] = append(r.ops[deviceID], now)
+	for i := 0; i < nOps; i++ { // the daily quota counts ops, not pushes
+		ops = append(ops, now)
+	}
+	r.ops[deviceID] = ops
 	return 0, nil
 }
 

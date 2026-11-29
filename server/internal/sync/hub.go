@@ -58,11 +58,10 @@ func (h *Hub) register(deviceID string, onKill func()) *hubStream {
 		h.streams[deviceID] = map[*hubStream]struct{}{}
 	}
 	for old := range h.streams[deviceID] { // one stream per device: replace
-		delete(h.streams[deviceID], old)
-		close(old.kill)
-		if old.onKill != nil {
-			old.onKill()
-		}
+		h.dropLocked(old)
+	}
+	if h.streams[deviceID] == nil {
+		h.streams[deviceID] = map[*hubStream]struct{}{}
 	}
 	h.streams[deviceID][st] = struct{}{}
 	return st
@@ -84,27 +83,58 @@ func (h *Hub) unregister(st *hubStream) {
 	}
 }
 
-// BroadcastOps offers fresh ops to every live stream. Slow consumers drop
-// frames rather than blocking a push — a dropped op is recovered by the
-// client's pull, and reconnects replay from Last-Event-ID.
+// BroadcastOps offers fresh ops to every live stream except the pushing
+// device's own: a device already has what it pushed, so the echo would only
+// make every client filter it out (or pull for nothing).
+//
+// A consumer whose buffer is full is disconnected instead of silently losing
+// frames: its client reconnects (Last-Event-ID replay, or the pull every
+// client does on connect) and nothing goes missing without it noticing.
 func (h *Hub) BroadcastOps(ops []LoggedOp) {
 	if len(ops) == 0 {
 		return
 	}
-	frames := make([]streamFrame, len(ops))
-	for i, op := range ops {
-		o := op
-		frames[i] = streamFrame{V: 1, Event: "op", Op: &o}
-	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	for _, set := range h.streams {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for deviceID, set := range h.streams {
+		frames := framesFor(ops, deviceID)
+		if len(frames) == 0 {
+			continue
+		}
 		for st := range set {
 			select {
 			case st.sink <- frames:
-			default: // buffer full: discard on this stream only
+			default: // too slow: drop the connection, never a silent hole
+				h.dropLocked(st)
 			}
 		}
+	}
+}
+
+// framesFor builds the op frames a device should see: every op it did not push.
+func framesFor(ops []LoggedOp, deviceID string) []streamFrame {
+	frames := make([]streamFrame, 0, len(ops))
+	for _, op := range ops {
+		if op.DeviceID == deviceID {
+			continue
+		}
+		o := op
+		frames = append(frames, streamFrame{V: 1, Event: "op", Op: &o})
+	}
+	return frames
+}
+
+// dropLocked closes a stream; the caller holds h.mu.
+func (h *Hub) dropLocked(st *hubStream) {
+	if set := h.streams[st.deviceID]; set != nil {
+		delete(set, st)
+		if len(set) == 0 {
+			delete(h.streams, st.deviceID)
+		}
+	}
+	close(st.kill)
+	if st.onKill != nil {
+		st.onKill()
 	}
 }
 

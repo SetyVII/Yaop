@@ -75,11 +75,11 @@ func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 
 // handleSyncStream is the canonical SSE (or WebSocket upgrade) of /3.
 func (s *Server) handleSyncStream(w http.ResponseWriter, r *http.Request) {
-	deviceID := r.URL.Query().Get("device_id")
+	// A device token names the stream: ?device_id cannot replace another
+	// device's stream, and the hub can skip the device's own echoes.
+	deviceID, _ := r.Context().Value(ctxDevice).(string)
 	if deviceID == "" {
-		if fromCtx, _ := r.Context().Value(ctxDevice).(string); fromCtx != "" {
-			deviceID = fromCtx // a token-authenticated device names itself
-		}
+		deviceID = r.URL.Query().Get("device_id")
 	}
 	if deviceID == "" {
 		deviceID = "client-" + r.RemoteAddr
