@@ -55,16 +55,7 @@ export function AssetImage({
   }, [ws, assetId, visible]);
 
   return (
-    <span
-      ref={hostRef}
-      style={{
-        display: 'flex',
-        width: '100%',
-        height: '100%',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
+    <span ref={hostRef} className="asset-image">
       {src ? <img src={src} alt={alt} loading="lazy" decoding="async" className={className} /> : fallback}
     </span>
   );
