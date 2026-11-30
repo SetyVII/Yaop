@@ -66,11 +66,11 @@ export function TagsView() {
         <div className="titles">
           <h1>
             {t.tags.title}
-            <span className="count-pill">{`${tags.length} · ${objectTotal + blockTotal} ${t.tags.uses}`}</span>
+            {tags.length > 0 ? <span className="count-pill">{t.tags.summary(tags.length, objectTotal + blockTotal)}</span> : null}
           </h1>
-          <span className="sub">
-            {`${t.tags.objects}: ${objectTotal} · ${t.tags.blocks}: ${blockTotal}`}
-          </span>
+          {tags.length > 0 ? (
+            <span className="sub">{`${t.tags.objects}: ${objectTotal} · ${t.tags.blocks}: ${blockTotal}`}</span>
+          ) : null}
         </div>
         <div className="tools">
           <input

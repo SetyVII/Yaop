@@ -26,7 +26,7 @@ import {
 import { openVault, vaultFromPhrase, vaultPhrase, vaultIdOf, type VaultSession } from '../core/vault';
 import { Workspace, readDayStartsAtHour, writeDayStartsAtHour } from './workspace';
 import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
-import { I18nProvider, translator, type Lang } from '../i18n';
+import { I18nProvider, objectTitle, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
 import { es } from '../i18n/es';
 import { forgetAssets } from './assets';
@@ -372,11 +372,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const key = `${obj.id}:${raw}`;
           if (firedReminders.current.has(key)) continue;
           firedReminders.current.add(key);
-          const label = obj.title || (lang === 'es' ? 'Recordatorio' : 'Reminder');
+          const label = objectTitle(obj, lang, t.calendar.reminder);
           toast(`🔔 ${label}`);
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             try {
-              new Notification(lang === 'es' ? 'Recordatorio · YAOP' : 'Reminder · YAOP', { body: label });
+              new Notification(`${t.calendar.reminder} · YAOP`, { body: label });
             } catch {
               /* ignore */
             }
@@ -387,7 +387,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     check();
     const id = window.setInterval(check, 30_000);
     return () => window.clearInterval(id);
-  }, [ws, status, lang, toast]);
+  }, [ws, status, lang, t, toast]);
 
   const refreshPending = useCallback(async () => {
     if (!ws) return;

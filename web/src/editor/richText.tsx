@@ -17,12 +17,11 @@ import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
 import { idOf, markdownPrefix } from './blockops';
-import { inlineMarkdownAt } from './inlineMarkdown';
 import { mayBecomeDate } from '../core/query/datequery';
 import { pastedUrl } from './weblink';
 import { parsePastedMarkdown, pastedImages } from './paste';
 import { useEditor } from './context';
-import { displayOf, displayTextOf, paletteOf, rewriteRange, runsOf, splitRunsAt, type Mark } from './runs';
+import { displayOf, displayTextOf, paletteOf, runsOf, splitRunsAt } from './runs';
 
 // ── Colours ───────────────────────────────────────────────────────────────────
 
@@ -405,9 +404,6 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
   const api = useEditor();
   const ref = useRef<HTMLDivElement | null>(null);
   const composing = useRef(false);
-  // Where an inline Markdown mark was just closed (offset, mark, text length then), until the
-  // next input: the browser types the next letters inside that mark, and they belong outside.
-  const closedMark = useRef<{ at: number; mark: Mark; length: number } | null>(null);
   const runs = useMemo(() => runsOf(block), [block]);
   const signature = useMemo(() => JSON.stringify(runs), [runs]);
   const painted = useRef('');
@@ -453,29 +449,9 @@ export function BlockText({ block, className = '', placeholder, label }: BlockTe
     const text = displayTextOf(domRuns);
     const caret = caretOffset(el);
     if (!composing.current) {
-      const closed = closedMark.current;
-      closedMark.current = null;
-      if (closed && caret > closed.at && caret - closed.at === text.length - closed.length) {
-        const plain = rewriteRange(domRuns, closed.at, caret, (run) => {
-          const next = { ...run };
-          delete next[closed.mark];
-          return next;
-        });
-        if (JSON.stringify(plain) !== JSON.stringify(domRuns)) {
-          api.rewriteRuns(id, plain, caret);
-          return;
-        }
-      }
       const point = markdownPrefix(text);
       if (point && caret === text.length) {
         api.markdown(id, point, domRuns);
-        return;
-      }
-      const closing = text.charAt(caret - 1);
-      const inline = closing === '*' || closing === '~' || closing === '`' ? inlineMarkdownAt(domRuns, caret) : null;
-      if (inline) {
-        closedMark.current = { at: inline.caret, mark: inline.mark, length: displayTextOf(inline.runs).length };
-        api.rewriteRuns(id, inline.runs, inline.caret);
         return;
       }
     }

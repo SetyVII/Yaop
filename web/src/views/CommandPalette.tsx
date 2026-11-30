@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/app';
 import { Kbd } from '../components/Primitives';
-import { objectTitle } from '../i18n';
+import { journalDayOf, longDay, objectTitle } from '../i18n';
 import { Icon, TypeChip, type IconName } from '../components/Icon';
 import './palette.css';
 
@@ -58,7 +58,7 @@ export function CommandPalette() {
     if (!ws) return [];
     const q = query.trim();
     const commands: Result[] = [
-      { kind: 'command', id: 'quickcapture', icon: 'spark', label: app.lang === 'es' ? 'Captura rápida (Alt+N)' : 'Quick capture (Alt+N)', run: () => app.setQuickCapture(true) },
+      { kind: 'command', id: 'quickcapture', icon: 'spark', label: `${app.t.nav.quickCapture} (Alt+N)`, run: () => app.setQuickCapture(true) },
       { kind: 'command', id: 'today', icon: COMMAND_ICON['today'] ?? 'command', label: app.t.nav.home, run: () => app.openView('today') },
       { kind: 'command', id: 'calendar', icon: COMMAND_ICON['calendar'] ?? 'command', label: app.t.nav.calendar, run: () => app.openView('calendar') },
       { kind: 'command', id: 'tasks', icon: COMMAND_ICON['tasks'] ?? 'command', label: app.t.nav.tasks, run: () => app.openView('tasks') },
@@ -170,6 +170,22 @@ export function CommandPalette() {
           title: object.title,
           typeId: object.type_id,
         }));
+      // A daily note is stored as its ISO date, so "lunes" or "noviembre" finds it by the day it shows.
+      if (searchText.length >= 3 && !hasAtFilter) {
+        const want = fold(searchText);
+        const seen = new Set(objects.map((r) => (r.kind === 'object' ? r.id : '')));
+        const days = ws
+          .all()
+          .filter((o) => o.trashed_at === '' && !seen.has(o.id))
+          .filter((o) => {
+            const day = journalDayOf(o);
+            return day !== null && fold(longDay(day, app.lang)).includes(want);
+          })
+          .sort((a, b) => (a.title < b.title ? 1 : -1))
+          .slice(0, Math.max(0, 8 - objects.length))
+          .map((object) => ({ kind: 'object' as const, id: object.id, title: object.title, typeId: object.type_id }));
+        objects = [...objects, ...days];
+      }
       blocks = found.blocks
         .filter((hit) => {
           if (!hasAtFilter) return true;
@@ -394,4 +410,9 @@ function ResultIcon({ result }: { result: Result }) {
       <TypeChip typeId={typeId} size={18} />
     </span>
   );
+}
+
+/** Lowercase without accents, so "miercoles" finds "miércoles". */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }

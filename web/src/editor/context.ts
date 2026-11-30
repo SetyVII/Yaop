@@ -78,8 +78,6 @@ export interface EditorApi {
   /** Converts a block; `runs` overrides its content in the same save (the `/` menu). */
   convert(blockId: string, type: string, options?: ConvertOptions, runs?: Run[]): void;
   markdown(blockId: string, point: MarkdownPoint, runs: Run[]): void;
-  /** Replaces the runs and moves the caret like a structural edit: keys typed meanwhile wait. */
-  rewriteRuns(blockId: string, runs: Run[], caret: number): void;
   toggleField(blockId: string, key: 'checked' | 'expanded', value: boolean): void;
   remove(blockId: string): void;
   duplicate(blockId: string): void;

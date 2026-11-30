@@ -2146,6 +2146,9 @@
 }
 
 /* Month grid as one sheet (screen 15): hairlines inside, today in a black disc. */
+.cal-month {
+  gap: 0;
+}
 .cal-month .cal-dows {
   padding: 10px 0;
   border: 1px solid var(--border);

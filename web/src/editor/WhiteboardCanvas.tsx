@@ -141,7 +141,7 @@ export function WhiteboardCanvas({ block }: { block: Block }) {
       y: Math.round((-pan.y + 40 + offset) / scale),
       w: kind === 'frame' ? 320 : kind === 'object' ? 220 : 200,
       h: kind === 'frame' ? 220 : kind === 'object' ? 96 : 112,
-      text: kind === 'frame' ? (app.lang === 'es' ? 'Marco' : 'Frame') : '',
+      text: kind === 'frame' ? app.t.editor.frame : '',
       color: kind === 'note' ? 'amber' : 'default',
       ...extra,
     };

@@ -264,7 +264,7 @@ export function Library({ typeId }: { typeId?: string }) {
           <option value="created">{t.libraryTools.sortCreated}</option>
           <option value="title_asc">{t.libraryTools.sortTitleAsc}</option>
           <option value="title_desc">{t.libraryTools.sortTitleDesc}</option>
-          <option value="manual">{lang === 'es' ? 'Orden manual (arrastrar)' : 'Manual order (drag)'}</option>
+          <option value="manual">{t.libraryTools.sortManual}</option>
         </select>
         <select
           className="select toolbar-select"

@@ -460,8 +460,8 @@ export function GraphView() {
             className="graph-topic-input"
             value={topicQuery}
             onChange={(e) => setTopicQuery(e.target.value)}
-            placeholder={lang === 'es' ? 'Filtrar tema o #etiqueta…' : 'Filter topic or #tag…'}
-            aria-label={lang === 'es' ? 'Filtrar grafo por tema' : 'Filter graph by topic'}
+            placeholder={t.graph.topicFilter}
+            aria-label={t.graph.topicFilterLabel}
           />
           <button
             type="button"
@@ -509,10 +509,10 @@ export function GraphView() {
                 setPlaying(false);
                 setTimelinePct(Number(e.target.value));
               }}
-              aria-label={lang === 'es' ? 'Línea temporal del grafo' : 'Graph timeline'}
+              aria-label={t.graph.timeline}
             />
             <span className="graph-timeline-date">
-              {timelineCutoff ? timelineCutoff.slice(0, 10) : lang === 'es' ? 'Todo' : 'All'}
+              {timelineCutoff ? timelineCutoff.slice(0, 10) : t.graph.all}
             </span>
           </div>
         ) : null}
