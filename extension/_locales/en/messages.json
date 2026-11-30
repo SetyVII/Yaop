@@ -89,5 +89,14 @@
   "btnSignIn": { "message": "Sign in" },
   "loginOk": { "message": "Signed in to YAOP" },
   "loginInvalid": { "message": "Incorrect username or password." },
-  "loginNeedTab": { "message": "Open YAOP Web in a tab or configure Desktop in Settings." }
+  "loginNeedTab": { "message": "Open YAOP Web in a tab or configure Desktop in Settings." },
+  "tabLink": { "message": "Link" },
+  "tabPhotos": { "message": "Photos" },
+  "btnMore": { "message": "More" },
+  "btnLess": { "message": "Less" },
+  "btnSave": { "message": "Save" },
+  "btnUpdate": { "message": "Update" },
+  "btnCover": { "message": "Cover" },
+  "btnOmitCover": { "message": "Remove photo" },
+  "btnRestoreCover": { "message": "Restore photo" }
 }

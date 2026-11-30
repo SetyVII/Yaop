@@ -15,7 +15,7 @@ import {
 import { extractPageData } from "./extractor.js";
 import { t, translateDom } from "./i18n.js";
 import { detectBrowserWebSession, loginInWebTab } from "./session.js";
-import { fetchAndConvertToWebP, formatBytes } from "./webp.js";
+import { fetchAndConvertToWebP } from "./webp.js";
 
 const FALLBACK_CATEGORIES = [
   { id: "article", label: "Article" },
@@ -38,15 +38,27 @@ const state = {
   tab: null,
   page: null,
   connected: false,
-  webSession: null,     // { connected, source, username, tabId, origin, lockedTabId }
+  webSession: null, // { connected, source, username, tabId, origin, lockedTabId }
   existing: false,
-  coverWebP: null,      // { base64, dataUrl, width, height, originalBytes, webpBytes }
+  coverWebP: null,  // { base64, dataUrl, width, height, originalBytes, webpBytes }
   coverUrl: "",
   wlTags: [],
   noteTags: [],
+  moreOpen: false,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function formatDisplayUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./, "");
+    const path = u.pathname === "/" ? "" : u.pathname.replace(/\/$/, "");
+    return host + path;
+  } catch {
+    return rawUrl || "";
+  }
+}
 
 function showToast(msg, kind = "ok") {
   const el = $("toast");
@@ -57,8 +69,9 @@ function showToast(msg, kind = "ok") {
 
 function setStatus(kind, text) {
   const pill = $("status-pill");
-  pill.className = `status-pill status-${kind}`;
-  $("status-text").textContent = text;
+  pill.className = `status-dot-btn status-${kind}`;
+  pill.title = text;
+  pill.setAttribute("aria-label", text);
 }
 
 function switchTab(tabName) {
@@ -70,6 +83,23 @@ function switchTab(tabName) {
   for (const name of ["weblink", "images", "note", "queue"]) {
     $(`panel-${name}`).classList.toggle("hidden", name !== tabName);
   }
+}
+
+function updateMoreIndicator() {
+  const hasExtra =
+    state.existing ||
+    state.wlTags.length > 0 ||
+    Boolean($("wl-category").value) ||
+    Boolean($("wl-note").value.trim()) ||
+    $("wl-reviewed").checked;
+  $("more-dot").classList.toggle("hidden", !hasExtra);
+}
+
+function setMoreOpen(open) {
+  state.moreOpen = open;
+  $("wl-more").classList.toggle("hidden", !open);
+  $("btn-toggle-more").setAttribute("aria-expanded", open ? "true" : "false");
+  $("btn-more-label").textContent = open ? t("btnLess", "Less") : t("btnMore", "More");
 }
 
 function renderTagChips(containerId, list) {
@@ -85,6 +115,7 @@ function renderTagChips(containerId, list) {
     btn.addEventListener("click", () => {
       list.splice(idx, 1);
       renderTagChips(containerId, list);
+      updateMoreIndicator();
     });
     chip.appendChild(btn);
     container.appendChild(chip);
@@ -99,6 +130,7 @@ function wireTagInput(inputId, containerId, list) {
     if (!list.some((x) => x.toLowerCase() === raw.toLowerCase())) {
       list.push(raw);
       renderTagChips(containerId, list);
+      updateMoreIndicator();
     }
     input.value = "";
   };
@@ -109,6 +141,7 @@ function wireTagInput(inputId, containerId, list) {
     } else if (e.key === "Backspace" && input.value === "" && list.length > 0) {
       list.pop();
       renderTagChips(containerId, list);
+      updateMoreIndicator();
     }
   });
   input.addEventListener("blur", addFromInput);
@@ -146,21 +179,20 @@ async function prepareCoverWebP(imageUrl) {
   state.coverUrl = imageUrl || "";
   state.coverWebP = null;
 
+  const card = $("cover-card");
   const preview = $("cover-preview");
-  const empty = $("cover-empty");
-  const stats = $("cover-stats");
+  const restore = $("btn-restore-cover");
+
+  restore.classList.add("hidden");
 
   if (!imageUrl) {
-    preview.classList.add("hidden");
-    empty.classList.remove("hidden");
-    stats.textContent = "";
+    card.classList.add("hidden");
     return;
   }
 
-  empty.classList.add("hidden");
+  $("wl-include-cover").checked = true;
   preview.src = imageUrl;
-  preview.classList.remove("hidden");
-  stats.textContent = t("coverConverting", "Converting to WebP...");
+  card.classList.remove("hidden");
 
   try {
     const converted = await fetchAndConvertToWebP(imageUrl, {
@@ -170,15 +202,8 @@ async function prepareCoverWebP(imageUrl) {
     });
     state.coverWebP = converted;
     preview.src = converted.dataUrl;
-    const savedPct =
-      converted.originalBytes > 0
-        ? Math.round((1 - converted.webpBytes / converted.originalBytes) * 100)
-        : 0;
-    const delta = savedPct > 0 ? ` (-${savedPct}%)` : "";
-    stats.textContent = `${converted.width}×${converted.height} · WebP ${formatBytes(converted.webpBytes)}${delta}`;
   } catch {
     state.coverWebP = null;
-    stats.textContent = t("coverFallback", "Desktop will fetch & convert to WebP");
   }
 }
 
@@ -208,21 +233,13 @@ function renderImagesTab(images) {
     thumb.loading = "lazy";
     card.appendChild(thumb);
 
-    const body = document.createElement("div");
-    body.className = "img-card-body";
-
-    const dim = document.createElement("div");
-    dim.className = "img-card-dim";
-    dim.textContent = img.width && img.height ? `${img.width}×${img.height}` : "image";
-    body.appendChild(dim);
-
     const btns = document.createElement("div");
     btns.className = "img-card-btns";
 
     const btnSave = document.createElement("button");
     btnSave.type = "button";
     btnSave.className = "primary";
-    btnSave.textContent = t("btnSaveImage", "Save WebP");
+    btnSave.textContent = t("btnSave", "Save");
     btnSave.addEventListener("click", async () => {
       btnSave.disabled = true;
       try {
@@ -250,10 +267,7 @@ function renderImagesTab(images) {
           showToast(t("queuedOk", "Desktop offline — added to queue"), "warn");
           await refreshQueueView();
         } else if (res.ok) {
-          showToast(
-            `${t("savedOk", "Saved to YAOP")} · WebP ${formatBytes(converted.webpBytes)}`,
-            "ok"
-          );
+          showToast(t("savedOk", "Saved to YAOP"), "ok");
         } else {
           showToast(`${t("saveError", "Could not save")}: ${res.error}`, "err");
         }
@@ -266,45 +280,42 @@ function renderImagesTab(images) {
 
     const btnCover = document.createElement("button");
     btnCover.type = "button";
-    btnCover.textContent = t("btnUseAsCover", "Use as cover");
+    btnCover.textContent = t("btnCover", "Cover");
     btnCover.addEventListener("click", async () => {
-      $("wl-include-cover").checked = true;
       switchTab("weblink");
       await prepareCoverWebP(img.url);
     });
 
     btns.appendChild(btnSave);
     btns.appendChild(btnCover);
-    body.appendChild(btns);
-    card.appendChild(body);
+    card.appendChild(btns);
     grid.appendChild(card);
   }
 }
 
 async function refreshQueueView() {
   const queue = await getQueue();
+  const tab = $("tab-queue");
   const badge = $("queue-count");
   const list = $("queue-list");
   const empty = $("queue-empty");
 
   if (queue.length > 0) {
+    tab.classList.remove("hidden");
     badge.textContent = String(queue.length);
     badge.classList.remove("hidden");
     empty.classList.add("hidden");
   } else {
+    tab.classList.add("hidden");
     badge.classList.add("hidden");
     empty.classList.remove("hidden");
+    if (tab.classList.contains("active")) switchTab("weblink");
   }
 
   list.innerHTML = "";
   for (const item of queue) {
     const li = document.createElement("li");
     li.className = "queue-item";
-
-    const kind = document.createElement("span");
-    kind.className = "queue-kind";
-    kind.textContent = item.kind;
-    li.appendChild(kind);
 
     const info = document.createElement("div");
     info.className = "queue-info";
@@ -313,15 +324,16 @@ async function refreshQueueView() {
     title.textContent = item.label || item.url || item.kind;
     const sub = document.createElement("div");
     sub.className = "queue-sub";
-    sub.textContent = item.lastError ? `error: ${item.lastError}` : item.url || item.createdAt;
+    sub.textContent = item.lastError ? `error: ${item.lastError}` : formatDisplayUrl(item.url) || item.createdAt;
     info.appendChild(title);
     info.appendChild(sub);
     li.appendChild(info);
 
     const rm = document.createElement("button");
     rm.type = "button";
-    rm.className = "btn-ghost";
-    rm.textContent = t("btnRemove", "Remove");
+    rm.className = "queue-rm";
+    rm.title = t("btnRemove", "Remove");
+    rm.textContent = "×";
     rm.addEventListener("click", async () => {
       await removeQueueItem(item.id);
       await refreshQueueView();
@@ -335,12 +347,35 @@ async function init() {
   translateDom();
   state.cfg = await loadConfig();
 
-  // Wire navigation & inputs
   for (const btn of document.querySelectorAll(".tab")) {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   }
   $("btn-options").addEventListener("click", () => chrome.runtime.openOptionsPage());
   $("status-pill").addEventListener("click", () => chrome.runtime.openOptionsPage());
+  $("btn-toggle-more").addEventListener("click", () => setMoreOpen(!state.moreOpen));
+
+  $("btn-omit-cover").addEventListener("click", () => {
+    $("wl-include-cover").checked = false;
+    $("cover-card").classList.add("hidden");
+    if (state.coverUrl) $("btn-restore-cover").classList.remove("hidden");
+  });
+  $("btn-restore-cover").addEventListener("click", () => {
+    $("wl-include-cover").checked = true;
+    $("btn-restore-cover").classList.add("hidden");
+    if (state.coverUrl) $("cover-card").classList.remove("hidden");
+  });
+
+  $("wl-title").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $("btn-save-weblink").click();
+    }
+  });
+
+  $("wl-category").addEventListener("change", updateMoreIndicator);
+  $("wl-note").addEventListener("input", updateMoreIndicator);
+  $("wl-reviewed").addEventListener("change", updateMoreIndicator);
+
   wireTagInput("wl-tag-input", "wl-tag-chips", state.wlTags);
   wireTagInput("note-tag-input", "note-tag-chips", state.noteTags);
   populateCategories(FALLBACK_CATEGORIES);
@@ -380,8 +415,14 @@ async function init() {
     state.page = extracted;
 
     $("wl-title").value = extracted.title || "";
-    $("wl-url-display").textContent = extracted.url;
+    $("wl-url-display").textContent = formatDisplayUrl(extracted.url);
     $("wl-url-display").title = extracted.url;
+    if (extracted.faviconUrl) {
+      const fav = $("wl-favicon");
+      fav.src = extracted.faviconUrl;
+      fav.classList.remove("hidden");
+      fav.addEventListener("error", () => fav.classList.add("hidden"), { once: true });
+    }
     $("wl-desc").value = extracted.description || "";
     if (extracted.selection) {
       $("wl-highlight-wrap").classList.remove("hidden");
@@ -415,7 +456,6 @@ async function init() {
       setStatus("ok", t("statusConnected", "Connected"));
       $("login-box").classList.add("hidden");
 
-      // Drain any queued captures silently now that desktop is online
       flushQueue().then((r) => {
         if (r && r.sent > 0) refreshQueueView();
       });
@@ -430,8 +470,7 @@ async function init() {
       }
       if (lookupRes && lookupRes.data && lookupRes.data.found) {
         state.existing = true;
-        $("existing-banner").classList.remove("hidden");
-        $("btn-save-weblink").textContent = t("btnUpdateWebLink", "Update Web link");
+        $("btn-save-weblink").textContent = t("btnUpdate", "Update");
         if (lookupRes.data.category) $("wl-category").value = lookupRes.data.category;
         if (Array.isArray(lookupRes.data.tags)) {
           for (const tg of lookupRes.data.tags) {
@@ -440,6 +479,7 @@ async function init() {
           renderTagChips("wl-tag-chips", state.wlTags);
         }
         $("wl-reviewed").checked = Boolean(lookupRes.data.reviewed);
+        updateMoreIndicator();
       }
     } else if (ping.reachable && !ping.authenticated) {
       setStatus("err", t("statusAuthError", "Invalid token · check Settings"));
@@ -448,7 +488,6 @@ async function init() {
       setStatus("warn", t("statusOffline", "Desktop offline · will queue"));
     }
   } else {
-    // Neither YAOP Web session nor Desktop token: show inline username + password sign-in.
     setStatus("warn", t("statusSignIn", "Sign in required"));
     $("login-box").classList.remove("hidden");
   }
