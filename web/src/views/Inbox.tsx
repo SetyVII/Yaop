@@ -116,7 +116,11 @@ export function InboxView() {
 
       <div className="page-scroll">
         {queue.length === 0 ? (
-          <Empty title={filter === 'reviewed' ? t.views.empty : t.views.noResults} hint={t.views.noResultsHint} />
+          filter === 'pending' ? (
+            <Empty title={t.views.reviewEmpty} hint={t.views.reviewEmptyHint} />
+          ) : (
+            <Empty title={filter === 'reviewed' ? t.views.empty : t.views.noResults} hint={t.views.noResultsHint} />
+          )
         ) : (
           <div className="inbox-list">
             {queue.slice(0, limit).map((object, position) => {

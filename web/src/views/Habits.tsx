@@ -85,7 +85,7 @@ export function HabitsView() {
               aria-label={t.nav.new}
               onChange={(event) => setDraft(event.target.value)}
             />
-            <button type="submit" className="button">
+            <button type="submit" className="button" disabled={draft.trim() === ''}>
               {t.actions.create}
             </button>
           </form>
@@ -106,7 +106,7 @@ export function HabitsView() {
       <div className="page-scroll">
         {habits.length > 0 ? <HabitStats habits={habits} days={days} today={today} /> : null}
         {habits.length === 0 ? (
-          <Empty title={t.habits.noHabits} hint={t.views.emptyHint} />
+          <Empty title={t.habits.noHabits} hint={t.habits.emptyHint} />
         ) : (
           <div className="habit-grid" role="table" aria-label={t.habits.title}>
             <div className="habit-row habit-row-head" role="row">

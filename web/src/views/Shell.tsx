@@ -23,6 +23,7 @@ const TrashView = lazy(() => import('./Trash').then((m) => ({ default: m.TrashVi
 const TypesView = lazy(() => import('./Types').then((m) => ({ default: m.TypesView })));
 const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 import { Popover } from '../components/Primitives';
+import { objectTitle } from '../i18n';
 
 const NAV = [
   { kind: 'today', key: 'home', icon: 'today', hint: 'D' },
@@ -46,6 +47,9 @@ const VIEW_ICON: Partial<Record<TabKind, IconName>> = {
   library: 'library',
   types: 'settings',
 };
+
+/** Width at which the sidebar becomes an overlay (`app.css` @media). */
+const NARROW = 900;
 
 export function Shell() {
   const app = useApp();
@@ -127,7 +131,14 @@ export function Shell() {
           onClick={app.toggleSidebar}
         />
       ) : null}
-      <aside className="sidebar" aria-label={t.nav.navigation}>
+      <aside
+        className="sidebar"
+        aria-label={t.nav.navigation}
+        onClick={(event) => {
+          // On a narrow window the sidebar is an overlay: picking a place closes it.
+          if (window.innerWidth <= NARROW && (event.target as HTMLElement).closest('.nav-item')) app.toggleSidebar();
+        }}
+      >
         <div className="sidebar-head">
           <button type="button" className="vault-switch" onClick={() => app.setSettings(true, 'account')}>
             <YaopMark size={22} />
@@ -154,8 +165,8 @@ export function Shell() {
           <button
             type="button"
             className="round-button"
-            aria-label={app.lang === 'es' ? 'Captura rápida (Alt+N)' : 'Quick capture (Alt+N)'}
-            title={app.lang === 'es' ? 'Captura rápida · Alt+N' : 'Quick capture · Alt+N'}
+            aria-label={`${t.nav.quickCapture} (Alt+N)`}
+            title={`${t.nav.quickCapture} · Alt+N`}
             onClick={() => app.setQuickCapture(true)}
           >
             <Icon name="spark" size={15} />
@@ -215,7 +226,7 @@ export function Shell() {
                     <span className="nav-active" aria-hidden="true" />
                   ) : null}
                   <TypeChip typeId={object.type_id} size={16} />
-                  <span className="nav-label">{object.title || t.editor.untitled}</span>
+                  <span className="nav-label">{objectTitle(object, app.lang, t.editor.untitled)}</span>
                 </button>
               ))
             )}
@@ -461,8 +472,7 @@ function TabIcon({ tab, ws }: { tab: Tab; ws: ReturnType<typeof useApp>['ws'] })
 function tabTitle(tab: Tab, app: ReturnType<typeof useApp>): string {
   const { t, ws } = app;
   if (tab.kind === 'object' && tab.target) {
-    const object = ws?.get(tab.target);
-    return object?.title || t.editor.untitled;
+    return objectTitle(ws?.get(tab.target), app.lang, t.editor.untitled);
   }
   if (tab.kind === 'tag' && tab.target) return `#${tab.target}`;
   if (tab.kind === 'library' && tab.target) {

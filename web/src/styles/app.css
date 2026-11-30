@@ -366,6 +366,7 @@
 
 .tabbar {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--sp-2);
   height: var(--tabbar-h);

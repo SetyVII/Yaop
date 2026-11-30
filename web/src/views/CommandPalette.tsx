@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/app';
 import { Kbd } from '../components/Primitives';
+import { objectTitle } from '../i18n';
 import { Icon, TypeChip, type IconName } from '../components/Icon';
 import './palette.css';
 
@@ -354,8 +355,8 @@ function keyOf(result: Result): string {
 }
 
 function labelOf(result: Result, app: ReturnType<typeof useApp>): string {
-  if (result.kind === 'object') return result.title || app.t.editor.untitled;
-  if (result.kind === 'block') return app.ws?.get(result.objectId)?.title || app.t.editor.untitled;
+  if (result.kind === 'object') return objectTitle({ type_id: result.typeId, title: result.title }, app.lang, app.t.editor.untitled);
+  if (result.kind === 'block') return objectTitle(app.ws?.get(result.objectId), app.lang, app.t.editor.untitled);
   if (result.kind === 'tag') return `#${result.name}`;
   if (result.kind === 'create') return app.t.search.quickCreate(result.title);
   return result.label;

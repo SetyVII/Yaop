@@ -10,7 +10,7 @@ import { AssetImage } from '../components/AssetImage';
 import { Icon, TypeChip, typeIconName, typeTone } from '../components/Icon';
 import { assetIdOfObject } from '../state/assets';
 import { paletteName, propertyLabel, typeLabel, type PropertyDef, type PropertyOption, type TypeDef } from '../core/model/typedef';
-import { formatDay } from '../i18n';
+import { formatDay, objectTitle } from '../i18n';
 import type { Json, JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import './views.css';
@@ -520,7 +520,7 @@ function ObjectCard({ object, onPeek }: { object: WireObject; onPeek?: () => voi
     app.openObject(object.id);
   };
   const tags = readTags(object);
-  const title = object.title || t.editor.untitled;
+  const title = objectTitle(object, lang, t.editor.untitled);
   const preview = object.type_id === 'task' ? '' : blockPreview(object);
   const kind = orbOf(object.type_id);
 
@@ -533,12 +533,13 @@ function ObjectCard({ object, onPeek }: { object: WireObject; onPeek?: () => voi
 
   const foot = (
     <span className="card-foot-row">
+      {/* No tags: the row keeps only the date instead of an "Empty" label on every card. */}
       <span className="obj-tags">
-        <Icon name="tag" size={13} className="card-foot-icon" />
-        {tags.length === 0 ? (
-          <span className="card-none">{t.views.none}</span>
-        ) : (
-          tags.slice(0, 3).map((name) => <MiniTag key={name} name={name} />)
+        {tags.length === 0 ? null : (
+          <>
+            <Icon name="tag" size={13} className="card-foot-icon" />
+            {tags.slice(0, 3).map((name) => <MiniTag key={name} name={name} />)}
+          </>
         )}
       </span>
       <span className="mono card-date">{dateLabel(object.updated_at, lang)}</span>
@@ -726,7 +727,7 @@ function ObjectRow({ object }: { object: WireObject }) {
   return (
     <button type="button" className="list-row" onClick={() => app.openObject(object.id)}>
       <TypeChip typeId={object.type_id} size={20} />
-      <span className="list-title">{object.title || t.editor.untitled}</span>
+      <span className="list-title">{objectTitle(object, lang, t.editor.untitled)}</span>
       <span className="list-snippet">{blockPreview(object)}</span>
       <span className="list-meta mono">{dateLabel(object.updated_at, lang)}</span>
     </button>
@@ -759,7 +760,7 @@ function ObjectTable({ objects, def }: { objects: WireObject[]; def?: TypeDef })
               <td>
                 <button type="button" className="cell-title" onClick={() => app.openObject(object.id)}>
                   <TypeChip typeId={object.type_id} size={18} />
-                  {object.title || t.editor.untitled}
+                  {objectTitle(object, lang, t.editor.untitled)}
                 </button>
               </td>
               {columns.map((property) => (

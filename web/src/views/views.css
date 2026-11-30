@@ -564,7 +564,10 @@
 
 .day-headline h2 {
   font-size: var(--fs-2xl);
-  text-transform: capitalize;
+}
+.day-headline h2::first-letter,
+.cal-agenda-day::first-letter {
+  text-transform: uppercase;
 }
 
 .day-sub {
@@ -4388,7 +4391,6 @@
   margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
-  text-transform: capitalize;
 }
 .cal-quick-add {
   display: flex;

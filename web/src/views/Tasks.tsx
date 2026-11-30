@@ -105,7 +105,7 @@ export function TasksView() {
             aria-label={t.nav.new}
             onChange={(event) => setDraft(event.target.value)}
           />
-          <button type="submit" className="button">
+          <button type="submit" className="button" disabled={draft.trim() === ''}>
             {t.actions.create}
           </button>
         </form>
@@ -113,7 +113,7 @@ export function TasksView() {
 
       <div className="page-scroll">
         {tasks.length === 0 ? (
-          <Empty title={t.views.empty} hint={t.views.emptyHint} />
+          <Empty title={t.views.empty} hint={t.tasks.emptyHint} />
         ) : (
           <LayoutGroup>
             <div className="task-board">

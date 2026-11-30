@@ -12,7 +12,7 @@ import { Icon, TypeChip, type IconName } from '../components/Icon';
 import { STANDARD_PALETTE, typeLabel } from '../core/model/typedef';
 import { asString } from '../core/model/wire';
 import { dateSuggestions, typeSlug, type DateSuggestion } from '../core/query/datequery';
-import { formatDay } from '../i18n';
+import { formatDay, objectTitle } from '../i18n';
 import type { Shape } from '../i18n';
 import type { es } from '../i18n/es';
 import { assetIdOfObject } from '../state/assets';
@@ -455,7 +455,7 @@ export function InlineMenus(props: InlineMenuProps) {
                   ) : (
                     <Orb kind={orbOf(object.type_id)} size={10} />
                   )}
-                  <span className="menu-title">{object.title || t.editor.untitled}</span>
+                  <span className="menu-title">{objectTitle(object, api.lang, t.editor.untitled)}</span>
                   <span className="menu-hint">{ws?.typeLabel(object.type_id, api.lang)}</span>
                 </button>
               );
@@ -1265,7 +1265,7 @@ export function HoverCard({ preview, onClose }: { preview: PreviewState; onClose
               onClose();
             }}
           >
-            <span className="hover-title">{object?.title || t.editor.untitled}</span>
+            <span className="hover-title">{objectTitle(object, api.lang, t.editor.untitled)}</span>
             <span className="hover-meta">{object ? api.typeLabel(object.type_id) : preview.objectId}</span>
             {snippet === '' ? null : <span className="hover-snippet">{snippet}</span>}
           </button>
@@ -1339,7 +1339,7 @@ export function ObjectPicker({
       {objects.length === 0 ? <div className="menu-empty">{api.t.views.noResults}</div> : null}
       {objects.map((object) => (
         <button key={object.id} type="button" className="menu-item" onClick={() => onPick(object.id)}>
-          <span className="menu-title">{object.title || api.t.editor.untitled}</span>
+          <span className="menu-title">{objectTitle(object, app.lang, api.t.editor.untitled)}</span>
           <span className="menu-hint">{app.ws?.typeLabel(object.type_id, app.lang)}</span>
         </button>
       ))}

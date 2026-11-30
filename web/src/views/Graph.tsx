@@ -8,6 +8,7 @@ import { Empty } from '../components/Primitives';
 import { Icon, TypeChip, typeIconName } from '../components/Icon';
 import { paletteName } from '../core/model/typedef';
 import type { WireObject } from '../core/model/wireobject';
+import { objectTitle, type Lang } from '../i18n';
 import './views.css';
 
 interface GNode {
@@ -61,7 +62,7 @@ export function GraphView() {
     return parts.join('|');
   }, [ws, app.version]);
 
-  const graph = useMemo(() => buildGraph(ws.all(), MAX_NODES), [ws, signature]);
+  const graph = useMemo(() => buildGraph(ws.all(), MAX_NODES, app.lang), [ws, signature, app.lang]);
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -494,8 +495,8 @@ export function GraphView() {
                 if (!playing && timelinePct >= 100) setTimelinePct(5);
                 setPlaying((p) => !p);
               }}
-              aria-label={playing ? 'Pause' : 'Play'}
-              title={lang === 'es' ? 'Ver evolución del grafo en el tiempo' : 'Animate graph growth over time'}
+              aria-label={playing ? t.graph.pause : t.graph.play}
+              title={t.graph.timelineHint}
             >
               {playing ? '❚❚' : '▶'}
             </button>
@@ -555,7 +556,7 @@ export function GraphView() {
 
         {graph.nodes.length === 0 ? (
           <div className="graph-empty">
-            <Empty title={t.views.empty} hint={t.views.emptyHint} />
+            <Empty title={t.views.empty} hint={t.graph.emptyHint} />
           </div>
         ) : null}
       </div>
@@ -582,7 +583,7 @@ const NODE_PALETTE: Record<string, string> = {
   whiteboard: 'pink',
 };
 
-function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edges: GEdge[] } {
+function buildGraph(objects: WireObject[], limit: number, lang: Lang): { nodes: GNode[]; edges: GEdge[] } {
   const alive = objects
     .filter(
       (object) =>
@@ -600,7 +601,7 @@ function buildGraph(objects: WireObject[], limit: number): { nodes: GNode[]; edg
     const angle = i * goldenAngle;
     return {
       id: object.id,
-      title: object.title,
+      title: objectTitle(object, lang, ''),
       typeId: object.type_id,
       createdAt: object.created_at,
       tags: Array.isArray(object.properties['tags'])
