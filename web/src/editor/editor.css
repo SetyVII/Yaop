@@ -2156,10 +2156,14 @@ button.embed-card:hover {
 .prop-chip-trigger:hover {
   background: var(--bg-subtle);
 }
+.prop-multi-wrap {
+  cursor: text;
+}
 .prop-chip-input {
+  flex: 1 1 64px;
+  min-width: 48px;
   border: none;
   background: transparent;
-  width: 72px;
   font-size: var(--fs-xs);
   color: var(--ink-primary);
   outline: none;
@@ -2168,10 +2172,11 @@ button.embed-card:hover {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  z-index: 40;
+  z-index: 45;
   min-width: 210px;
   max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   border-radius: var(--r-md);
   background: var(--bg-elevated);

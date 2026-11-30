@@ -4,7 +4,7 @@
 // - Edits all type properties inline (checkbox, number, text, url/email/phone, DatePicker,
 //   select/multi_select with on-the-fly option creation, object-ref with on-the-fly object creation).
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DatePicker } from '../components/DatePicker';
 import { Icon } from '../components/Icon';
 import { Popover } from '../components/Primitives';
@@ -259,6 +259,26 @@ function InlinePropRow({
   const label = propertyLabel(prop, lang);
   const [newOpt, setNewOpt] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPickerOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pickerOpen]);
 
   const isEmail = prop.key === 'email';
   const isPhone = prop.key === 'phone' || prop.key === 'telefono';
@@ -294,7 +314,7 @@ function InlinePropRow({
             }}
           />
         ) : prop.kind === 'select' ? (
-          <div className="prop-select-wrap">
+          <div className="prop-select-wrap" ref={wrapRef}>
             <button
               type="button"
               className="prop-chip-trigger"
@@ -360,7 +380,17 @@ function InlinePropRow({
             ) : null}
           </div>
         ) : prop.kind === 'multi_select' ? (
-          <div className="prop-multi-wrap">
+          <div
+            className="prop-multi-wrap"
+            ref={wrapRef}
+            onClick={(e) => {
+              if (readOnly) return;
+              const target = e.target as HTMLElement;
+              if (target.closest('.insp-chip-x') || target.closest('.prop-inline-menu')) return;
+              setPickerOpen(true);
+              inputRef.current?.focus();
+            }}
+          >
             {(Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []).map((id) => {
               const found = (prop.options ?? []).find((o) => o.id === id);
               const c = paletteName(found?.color ?? 'gray');
@@ -375,7 +405,8 @@ function InlinePropRow({
                     <button
                       type="button"
                       className="insp-chip-x"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         const prev = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
                         const next = prev.filter((item) => item !== id);
                         onWrite(prop.key, next.length > 0 ? next : undefined);
@@ -389,56 +420,104 @@ function InlinePropRow({
             })}
             {!readOnly ? (
               <input
+                ref={inputRef}
                 className="prop-chip-input"
                 value={newOpt}
                 placeholder="+"
                 onFocus={() => setPickerOpen(true)}
-                onBlur={() => window.setTimeout(() => setPickerOpen(false), 160)}
-                onChange={(e) => setNewOpt(e.target.value)}
+                onChange={(e) => {
+                  setNewOpt(e.target.value);
+                  setPickerOpen(true);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && newOpt.trim() !== '') {
                     e.preventDefault();
-                    void onCreateOption(newOpt).then((id) => {
-                      const prev = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
-                      if (!prev.includes(id)) onWrite(prop.key, [...prev, id]);
+                    const q = newOpt.trim().toLowerCase();
+                    const match = (prop.options ?? []).find(
+                      (o) =>
+                        o.id.toLowerCase() === q ||
+                        (o.labels[lang] ?? '').toLowerCase() === q ||
+                        (o.labels['en'] ?? '').toLowerCase() === q,
+                    );
+                    const prev = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
+                    if (match) {
+                      if (!prev.includes(match.id)) onWrite(prop.key, [...prev, match.id]);
                       setNewOpt('');
-                    });
+                    } else {
+                      void onCreateOption(newOpt).then((id) => {
+                        if (!prev.includes(id)) onWrite(prop.key, [...prev, id]);
+                        setNewOpt('');
+                      });
+                    }
                   }
                 }}
               />
             ) : null}
-            {pickerOpen && (prop.options ?? []).length > 0 ? (
-              <div className="prop-inline-menu">
-                {(prop.options ?? []).map((opt) => {
-                  const prev = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
-                  const active = prev.includes(opt.id);
-                  const c = paletteName(opt.color);
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className="menu-item"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        const next = active ? prev.filter((x) => x !== opt.id) : [...prev, opt.id];
-                        onWrite(prop.key, next.length > 0 ? next : undefined);
-                      }}
-                    >
-                      <span
-                        className="insp-chip"
-                        style={{ background: `var(--pal-${c})`, color: `var(--pal-${c}-ink)` }}
-                      >
-                        {opt.labels[lang] ?? opt.labels['en'] ?? opt.id}
-                      </span>
-                      {active ? <Icon name="check" size={12} /> : null}
-                    </button>
+            {pickerOpen
+              ? (() => {
+                  const q = newOpt.trim().toLowerCase();
+                  const opts = (prop.options ?? []).filter((opt) => {
+                    if (q === '') return true;
+                    const lbl = (opt.labels[lang] ?? opt.labels['en'] ?? opt.id).toLowerCase();
+                    return lbl.includes(q) || opt.id.toLowerCase().includes(q);
+                  });
+                  const exact = opts.some(
+                    (o) =>
+                      o.id.toLowerCase() === q ||
+                      (o.labels[lang] ?? '').toLowerCase() === q ||
+                      (o.labels['en'] ?? '').toLowerCase() === q,
                   );
-                })}
-              </div>
-            ) : null}
+                  if (opts.length === 0 && q === '') return null;
+                  const prev = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
+                  return (
+                    <div className="prop-inline-menu">
+                      {opts.map((opt) => {
+                        const active = prev.includes(opt.id);
+                        const c = paletteName(opt.color);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className="menu-item"
+                            onClick={() => {
+                              const next = active ? prev.filter((x) => x !== opt.id) : [...prev, opt.id];
+                              onWrite(prop.key, next.length > 0 ? next : undefined);
+                              inputRef.current?.focus();
+                            }}
+                          >
+                            <span
+                              className="insp-chip"
+                              style={{ background: `var(--pal-${c})`, color: `var(--pal-${c}-ink)` }}
+                            >
+                              {opt.labels[lang] ?? opt.labels['en'] ?? opt.id}
+                            </span>
+                            {active ? <Icon name="check" size={12} /> : null}
+                          </button>
+                        );
+                      })}
+                      {q !== '' && !exact ? (
+                        <button
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            void onCreateOption(newOpt).then((id) => {
+                              if (!prev.includes(id)) onWrite(prop.key, [...prev, id]);
+                              setNewOpt('');
+                              inputRef.current?.focus();
+                            });
+                          }}
+                        >
+                          <Icon name="plus" size={13} />
+                          <span>{newOpt.trim()}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })()
+              : null}
           </div>
         ) : prop.kind === 'object' ? (
-          <div className="prop-obj-wrap">
+          <div className="prop-obj-wrap" ref={wrapRef}>
             {(() => {
               const target = strVal !== '' ? ws.get(strVal) : undefined;
               if (target) {
