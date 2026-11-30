@@ -10,8 +10,10 @@
 // - a block's children are the following blocks with a deeper level, so indenting moves the whole
 //   subtree and the list numbering is rebuilt after every structural change;
 // - a split keeps the type of heading, list, todo, toggle, quote and callout blocks, and drops to
-//   paragraph for everything else;
-// - an empty list item that is split leaves the list (becomes a paragraph).
+//   paragraph for everything else; Enter at the end of a heading, quote or callout starts a
+//   paragraph, and in an open toggle it starts its first child;
+// - an empty list item, todo, toggle, quote or callout that is split leaves it: it moves out a
+//   level, or becomes a paragraph at the margin.
 
 import { blockTextFromRuns, emptyBlock, normalizeBlocks, type Block } from '../core/model/doc';
 import { MATH_GLYPH, type Run } from '../core/model/spans';
@@ -56,6 +58,12 @@ export const ORDERED_TYPES = new Set(['numbered_list', 'alphabetic_list', 'roman
 
 /** Types a split keeps; everything else becomes a paragraph. */
 const SPLIT_KEEP = new Set([...TEXT_TYPES]);
+
+/** Types that Enter on an empty block leaves (it becomes a paragraph or moves out a level). */
+const EXIT_TYPES = new Set([...LIST_TYPES, 'todo', 'toggle', 'quote', 'callout']);
+
+/** Types whose next line, after Enter at the end, is a paragraph. */
+const END_TO_PARAGRAPH = new Set(['heading', 'quote', 'callout']);
 
 /** Block types of a callout (`spec/text.md`). */
 export const CALLOUT_TYPES = ['NOTE', 'INFO', 'IDEA', 'WARNING'] as const;
@@ -234,9 +242,26 @@ export function splitBlockWith(
   const block = blocks[index];
   if (!block) return { blocks: [...blocks] };
   const type = typeOf(block);
-  const keep = SPLIT_KEEP.has(type) ? type : 'paragraph';
   const level = levelOf(block);
-  const head = canonical(withRuns(block, keep, leftRuns), blocks);
+  const leftEmpty = displayTextOf(leftRuns) === '';
+  const rightEmpty = displayTextOf(rightRuns) === '';
+  // Enter on an empty list item, todo, toggle, quote or callout leaves it: an indented one moves
+  // out a level, one at the margin becomes a paragraph (pkmcore `splitOnEnterAtOffset`).
+  if (leftEmpty && rightEmpty && EXIT_TYPES.has(type)) {
+    if (level > 0) {
+      const out = indentBlock(blocks, index, -1);
+      return { ...out, focus: { id: idOf(block), start: 0 } };
+    }
+    const out = convertBlock(blocks, index, 'paragraph');
+    return { ...out, focus: { id: idOf(block), start: 0 } };
+  }
+  // At the end of a heading, quote or callout the next line is body text; an open toggle gets
+  // its first child.
+  const endsBlock = rightEmpty && !leftEmpty && END_TO_PARAGRAPH.has(type);
+  const toggleChild = type === 'toggle' && !leftEmpty && block['expanded'] !== false;
+  const headType = SPLIT_KEEP.has(type) ? type : 'paragraph';
+  const keep = endsBlock || toggleChild ? 'paragraph' : headType;
+  const head = canonical(withRuns(block, headType, leftRuns), blocks);
   const tailRaw: JsonObject = withRuns({ id: freshId(), type: keep }, keep, rightRuns);
   if (keep === 'heading') tailRaw['level'] = asNumber(block['level']) ?? 1;
   if (ORDERED_TYPES.has(keep)) tailRaw['number'] = asNumber(block['number']) ?? 1;
@@ -248,7 +273,8 @@ export function splitBlockWith(
   }
   if (asString(block['block_color']) !== '') tailRaw['block_color'] = block['block_color'] as Json;
   if (asString(block['group_id']) !== '') tailRaw['group_id'] = block['group_id'] as Json;
-  const tail = canonical(withLevel(tailRaw, level), blocks);
+  const tailLevel = toggleChild ? Math.min(level + 1, MAX_LEVEL) : level;
+  const tail = canonical(withLevel(tailRaw, tailLevel), blocks);
   const next = [...blocks.slice(0, index), head, tail, ...blocks.slice(index + 1)];
   return { blocks: renumber(next), focus: { id: idOf(tail), start: 0 } };
 }

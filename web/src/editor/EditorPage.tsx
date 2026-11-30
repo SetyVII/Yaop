@@ -537,6 +537,13 @@ export function EditorPage({ objectId }: { objectId: string }) {
           return applyMarkdownWith(current, index, point, runs);
         });
       },
+      rewriteRuns(blockId, runs, caret) {
+        structural((current) => {
+          const index = indexOf(current, blockId);
+          if (index < 0) return null;
+          return { ...editFields(current, index, { runs }), focus: { id: blockId, start: caret } };
+        });
+      },
       toggleField(blockId, key, value) {
         void commit((current) => {
           const index = indexOf(current, blockId);

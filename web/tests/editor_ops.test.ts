@@ -136,6 +136,32 @@ describe('split', () => {
     expect(result.focus?.id).toBe(result.blocks[1]?.['id']);
   });
 
+  it('Enter at the end of a heading starts a paragraph', () => {
+    const blocks = [block('heading', { text: 'Título', level: 2 })];
+    const result = splitBlock(blocks, 0, 6);
+    expect(result.blocks.map((b) => b['type'])).toEqual(['heading', 'paragraph']);
+  });
+
+  it('an empty list item leaves the list, an indented one moves out first', () => {
+    const flat = [block('bullet_list', { text: 'uno' }), block('bullet_list', { text: '' })];
+    const out = splitBlock(flat, 1, 0);
+    expect(out.blocks.map((b) => b['type'])).toEqual(['bullet_list', 'paragraph']);
+    expect(out.focus?.id).toBe(flat[1]?.['id']);
+
+    const nested = [block('todo', { text: 'uno' }), block('todo', { text: '', indent: 1 })];
+    const up = splitBlock(nested, 1, 0);
+    expect(up.blocks).toHaveLength(2);
+    expect(up.blocks.map((b) => b['type'])).toEqual(['todo', 'todo']);
+    expect(up.blocks[1]?.['indent']).toBeUndefined();
+  });
+
+  it('Enter in an open toggle starts its first child', () => {
+    const blocks = [block('toggle', { text: 'Más', expanded: true })];
+    const result = splitBlock(blocks, 0, 3);
+    expect(result.blocks.map((b) => b['type'])).toEqual(['toggle', 'paragraph']);
+    expect(result.blocks[1]?.['indent']).toBe(2); // wire indent = level + 1
+  });
+
   it('uses the halves read from the DOM when they are given', () => {
     const blocks = [block('paragraph', { text: 'viejo' })];
     const result = splitBlockWith(blocks, 0, [{ text: 'nue' }], [{ text: 'vo' }]);
