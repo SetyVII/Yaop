@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { Icon } from './Icon';
 
@@ -262,6 +262,8 @@ export function Popover({
   width?: number;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; flipped: boolean } | null>(null);
+
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) onClose();
@@ -276,11 +278,58 @@ export function Popover({
       document.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
+
+  useLayoutEffect(() => {
+    if (!anchor) {
+      setPos(null);
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const margin = 12;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const desiredLeft = align === 'end' ? anchor.x - w : anchor.x;
+      const left = Math.max(margin, Math.min(desiredLeft, vw - w - margin));
+      let top = anchor.y;
+      let flipped = false;
+      if (anchor.y + h + margin > vh) {
+        const above = anchor.y - h - 8;
+        if (above >= margin) {
+          top = above;
+          flipped = true;
+        } else {
+          top = Math.max(margin, vh - h - margin);
+        }
+      } else {
+        top = Math.max(margin, anchor.y);
+      }
+      setPos((prev) =>
+        prev && prev.left === left && prev.top === top && prev.flipped === flipped
+          ? prev
+          : { left, top, flipped },
+      );
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [anchor, align]);
+
   const style: React.CSSProperties = anchor
-    ? { position: 'fixed', left: anchor.x, top: anchor.y }
+    ? {
+        position: 'fixed',
+        left: pos ? pos.left : anchor.x,
+        top: pos ? pos.top : anchor.y,
+        transformOrigin: pos?.flipped ? 'bottom left' : 'top left',
+      }
     : { position: 'absolute' };
   if (width) style.width = width;
-  if (align === 'end') style.right = 0;
+  if (!anchor && align === 'end') style.right = 0;
   return (
     <div ref={ref} className="popover anim-pop" style={style} role="menu">
       {children}
