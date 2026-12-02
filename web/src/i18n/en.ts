@@ -762,6 +762,12 @@ export const en: Shape<typeof es> = {
     set: 'Query',
     canvas: 'Whiteboard',
   },
+  crash: {
+    title: 'This view crashed',
+    body: 'Something went wrong. Your data is safe.',
+    retry: 'Try again',
+    reload: 'Reload the app',
+  },
   toast: {
     saved: 'Saved',
     deleted: 'Moved to the trash',

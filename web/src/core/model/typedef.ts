@@ -52,8 +52,8 @@ export const STANDARD_TYPES: TypeDef[] = STANDARD.types;
 export const STANDARD_PALETTE: string[] = STANDARD.palette;
 
 /** Palette name (spec/types.md) → CSS custom property suffix in tokens.css. */
-export function paletteName(color: string): string {
-  const name = color.trim().toLowerCase();
+export function paletteName(color: string | undefined): string {
+  const name = (color ?? '').trim().toLowerCase();
   if (name === 'ice') return 'cyan';
   return STANDARD_PALETTE.includes(name) ? name : 'gray';
 }
@@ -113,11 +113,37 @@ export function readTypeDef(value: unknown): TypeDef | null {
   if (id === '') return null;
   const labels = (raw['labels'] as Record<string, string> | undefined) ?? { en: id };
   const properties = Array.isArray(raw['properties'])
-    ? (raw['properties'] as PropertyDef[]).filter(
-        (p) => typeof p?.key === 'string' && typeof p?.kind === 'string',
-      )
+    ? (raw['properties'] as PropertyDef[])
+        .filter((p) => typeof p?.key === 'string' && typeof p?.kind === 'string')
+        .map((p) => (p.options === undefined ? p : { ...p, options: readOptions(p.options) }))
     : [];
   return { id, labels, properties };
+}
+
+/**
+ * Options arrive in several shapes: `{id, labels, color}` (spec), `{id, label, color}` (type op,
+ * mobile) or a plain string (server defaults). Normalise to the spec shape; drop what has no id.
+ */
+export function readOptions(value: unknown): PropertyOption[] {
+  if (!Array.isArray(value)) return [];
+  const out: PropertyOption[] = [];
+  for (const el of value as unknown[]) {
+    if (typeof el === 'string') {
+      if (el !== '') out.push({ id: el, labels: { en: el, es: el }, color: 'gray' });
+      continue;
+    }
+    if (typeof el !== 'object' || el === null) continue;
+    const o = el as Record<string, unknown>;
+    const label = typeof o['label'] === 'string' ? o['label'] : '';
+    const id = typeof o['id'] === 'string' && o['id'] !== '' ? o['id'] : label;
+    if (id === '') continue;
+    const rawLabels = typeof o['labels'] === 'object' && o['labels'] !== null ? (o['labels'] as Record<string, unknown>) : {};
+    const labels: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawLabels)) if (typeof v === 'string') labels[k] = v;
+    if (Object.keys(labels).length === 0) labels['en'] = label || id;
+    out.push({ id, labels, color: typeof o['color'] === 'string' ? o['color'] : 'gray' });
+  }
+  return out;
 }
 
 export function emptyTypeDef(id: string, name: string): TypeDef {

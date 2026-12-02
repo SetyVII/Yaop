@@ -1,4 +1,5 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { useApp } from './state/app';
 import { Shell } from './views/Shell';
 import { Onboarding } from './views/Onboarding';
@@ -16,14 +17,30 @@ const SettingsModal = lazy(() =>
 );
 
 export function App() {
-  const { status } = useApp();
+  const { status, lang, t, toast } = useApp();
+
+  // Errors outside rendering (handlers, promises) never blank the page; say so instead of failing silently.
+  useEffect(() => {
+    const report = (reason: unknown) => {
+      const detail = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
+      toast(detail !== '' ? `${t.toast.error}: ${detail}` : t.toast.error);
+    };
+    const onError = (event: ErrorEvent) => report(event.error ?? event.message);
+    const onRejection = (event: PromiseRejectionEvent) => report(event.reason);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, [toast, t]);
 
   if (status === 'loading') return <div className="loading">…</div>;
   if (status === 'onboarding') return <Onboarding />;
   if (status === 'locked') return <LockScreen />;
 
   return (
-    <>
+    <ErrorBoundary lang={lang}>
       <Shell />
       <CommandPalette />
       <CreateObjectModal />
@@ -34,6 +51,6 @@ export function App() {
       </Suspense>
       <LoginApprovals />
       <Toast />
-    </>
+    </ErrorBoundary>
   );
 }

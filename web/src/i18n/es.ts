@@ -759,6 +759,12 @@ export const es = {
     set: 'Consulta',
     canvas: 'Pizarra',
   },
+  crash: {
+    title: 'Esta vista ha fallado',
+    body: 'Ha ocurrido un error. Tus datos no se han perdido.',
+    retry: 'Reintentar',
+    reload: 'Recargar la app',
+  },
   toast: {
     saved: 'Guardado',
     deleted: 'Movido a la papelera',

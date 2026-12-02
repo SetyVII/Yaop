@@ -23,6 +23,7 @@ const TrashView = lazy(() => import('./Trash').then((m) => ({ default: m.TrashVi
 const TypesView = lazy(() => import('./Types').then((m) => ({ default: m.TypesView })));
 const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 import { Popover } from '../components/Primitives';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { objectTitle } from '../i18n';
 
 const NAV = [
@@ -391,7 +392,9 @@ export function Shell() {
         >
           <div className="pane">
             <div className="pane-view" key={active.id}>
-              <Suspense fallback={<PaneLoading />}>{renderTab(active)}</Suspense>
+              <ErrorBoundary lang={app.lang}>
+                <Suspense fallback={<PaneLoading />}>{renderTab(active)}</Suspense>
+              </ErrorBoundary>
             </div>
           </div>
           {split ? (
@@ -403,7 +406,9 @@ export function Shell() {
                 </IconButton>
               </div>
               <div className="pane-view" key={split.id}>
-                <Suspense fallback={<PaneLoading />}>{renderTab(split)}</Suspense>
+                <ErrorBoundary lang={app.lang}>
+                  <Suspense fallback={<PaneLoading />}>{renderTab(split)}</Suspense>
+                </ErrorBoundary>
               </div>
             </div>
           ) : null}
@@ -412,9 +417,11 @@ export function Shell() {
           ) : null}
           {app.inspectorOpen ? (
             <div className="inspector">
-              <Suspense fallback={null}>
-                <Inspector tab={active} />
-              </Suspense>
+              <ErrorBoundary lang={app.lang} key={active.id}>
+                <Suspense fallback={null}>
+                  <Inspector tab={active} />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           ) : null}
         </div>

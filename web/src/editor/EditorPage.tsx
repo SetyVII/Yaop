@@ -93,6 +93,7 @@ import { useBlockMode } from './useBlockMode';
 import { groupRun, moveRun } from './blockselect';
 import { BlockSelectionBar } from './BlockSelectionBar';
 import { AppearanceButton, PropertyHeader } from './PropertyHeader';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { OutlineFloat } from './OutlineFloat';
 import { ImageViewer } from './ImageViewer';
 import { AudioHero } from './AudioHero';
@@ -1542,7 +1543,11 @@ export function EditorPage({ objectId }: { objectId: string }) {
                 <AudioHero object={object} assetId={audioAsset} />
               ) : null}
 
-              {!journalDay ? <PropertyHeader object={object} readOnly={readOnly} /> : null}
+              {!journalDay ? (
+                <ErrorBoundary lang={lang} key={object.id}>
+                  <PropertyHeader object={object} readOnly={readOnly} />
+                </ErrorBoundary>
+              ) : null}
             </header>
 
             {object.type_id === 'collection' ? <CollectionView object={object} readOnly={readOnly} /> : null}

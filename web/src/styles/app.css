@@ -1093,3 +1093,29 @@
     display: none;
   }
 }
+
+/* ErrorBoundary fallback: a contained message instead of a blank page. */
+.crash {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px;
+  padding: 16px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+}
+.crash p {
+  margin: 0;
+}
+.crash-detail {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--danger);
+}
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
