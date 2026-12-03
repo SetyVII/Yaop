@@ -395,13 +395,19 @@ object TagPalette {
  * Whiteboard domain accessors on [PkmObject].
  */
 fun PkmObject.getWhiteboardData(): org.yaop.core.model.whiteboard.WhiteboardData {
+    // spec/whiteboard.md: the board's elements are `wb:` properties; an older board still has
+    // its whole canvas in a `canvas` block until it is saved once.
+    val props = wireProps?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+    if (props != null && props.keys().asSequence().any { it.startsWith(org.yaop.core.model.whiteboard.Board.PREFIX) }) {
+        return org.yaop.core.model.whiteboard.BoardModel.toData(props, id)
+    }
     val canvasBlock = blocks.filterIsInstance<Block.Canvas>().firstOrNull()
     return canvasBlock?.data ?: org.yaop.core.model.whiteboard.WhiteboardData(id = id)
 }
 
+/** Saves the board as one `wb:` property per element and retires the old `canvas` block. */
 fun PkmObject.withWhiteboardData(data: org.yaop.core.model.whiteboard.WhiteboardData): PkmObject {
-    val existing = blocks.filterIsInstance<Block.Canvas>().firstOrNull()
-    val updated = (existing ?: Block.Canvas(id = java.util.UUID.randomUUID().toString())).copy(data = data)
-    val remaining = blocks.filterNot { it is Block.Canvas }
-    return copy(blocks = listOf(updated) + remaining)
+    val props = wireProps?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: org.json.JSONObject()
+    val next = org.yaop.core.model.whiteboard.BoardModel.applyData(props, data)
+    return copy(wireProps = next.toString(), blocks = blocks.filterNot { it is Block.Canvas })
 }

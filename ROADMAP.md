@@ -95,7 +95,8 @@ mobile and desktop, then a test that both pass.
 - [ ] Editable whiteboard (§10, `docs/whiteboard.md`): knowledge canvas + ink (S Pen), placed
       objects count as references. Phase 1 done: contract `spec/whiteboard.md` (one `wb:<id>`
       property per element, per-key merge), legacy `canvas_data` migration and links in Go, web,
-      C++ and Kotlin. Next: Android canvas on the new data, Jetpack Ink, web and desktop.
+      C++ and Kotlin. Phase 2 done: the Android board reads and writes `wb:` keys (BoardModel),
+      migrates old boards on first save, pan/zoom kept per device. Next: Jetpack Ink, web and desktop.
 - [x] Document-level undo/redo (desktop: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Android still to do).
 - [ ] Translation catalogs (`.ts`, es/en).
 - [ ] Trusted node (§23): thumbnails, video posters, PDF text, compaction, integrity checks;

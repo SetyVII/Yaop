@@ -140,6 +140,9 @@ class WhiteboardSerializationTest {
 
         assertEquals(1, retrievedData.nodes.size)
         assertEquals("n1", retrievedData.nodes.first().id)
-        assertEquals(1.5f, retrievedData.viewport.zoom, 0.001f)
+        // spec/whiteboard.md: pan and zoom are local to each device, never stored in the board.
+        assertEquals(1.0f, retrievedData.viewport.zoom, 0.001f)
+        assertEquals(true, updatedObj.wireProps.orEmpty().contains("\"wb:n1\""))
+        assertEquals(true, updatedObj.blocks.none { it is org.yaop.core.model.Block.Canvas })
     }
 }

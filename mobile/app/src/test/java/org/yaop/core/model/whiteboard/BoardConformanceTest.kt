@@ -35,3 +35,36 @@ class BoardConformanceTest {
         assertEquals(want, MergeContract.deriveLinks(fx.getJSONObject("object")))
     }
 }
+
+/** The Android screen model reads a board and writes it back without changing a byte. */
+class BoardModelRoundTripTest {
+    private fun fixture() = JSONObject(
+        sequenceOf("../../spec/fixtures", "../spec/fixtures", "spec/fixtures").map { File(it, "whiteboard/board.json") }.first { it.isFile }.readText(),
+    )
+
+    @Test
+    fun openAndSaveChangesNothing() {
+        val fx = fixture()
+        val boards = (0 until fx.getJSONArray("legacy").length()).map { fx.getJSONArray("legacy").getJSONObject(it).getJSONObject("expect") } +
+            fx.getJSONObject("elements").getJSONObject("properties")
+        for (props in boards) {
+            val data = BoardModel.toData(props, "b")
+            assertEquals(MergeContract.canon(props), MergeContract.canon(BoardModel.applyData(props, data)))
+        }
+    }
+
+    @Test
+    fun editsTouchOnlyTheirElement() {
+        val props = fixture().getJSONObject("elements").getJSONObject("properties")
+        val data = BoardModel.toData(props, "b")
+        val moved = data.copy(nodes = data.nodes.map { if (it.id == "b1") it.copy(x = 333f) else it }.filterNot { it.id == "z2" })
+        val out = BoardModel.applyData(props, moved)
+        assertEquals(333.0, out.getJSONObject("wb:b1").getDouble("x"), 0.0)
+        assertEquals("compact", out.getJSONObject("wb:b1").getString("view"))
+        assertEquals(false, out.has("wb:z2"))
+        // Untouched: the note keeps its mention run, the unknown kind and the non-element stay.
+        assertEquals(MergeContract.canon(props.get("wb:a1")), MergeContract.canon(out.get("wb:a1")))
+        assertEquals(MergeContract.canon(props.get("wb:x7")), MergeContract.canon(out.get("wb:x7")))
+        assertEquals("not an element", out.getString("wb:bad"))
+    }
+}

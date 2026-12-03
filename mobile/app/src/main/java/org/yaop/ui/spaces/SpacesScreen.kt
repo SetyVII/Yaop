@@ -1025,11 +1025,8 @@ fun SpacesScreen(
                 } else {
                     coroutineScope.launch {
                         val newId = UUID.randomUUID().toString()
-                        val initialBlocks = if (canonical == DefaultTypes.WHITEBOARD.id) {
-                            listOf(org.yaop.core.model.Block.Canvas(id = UUID.randomUUID().toString(), data = org.yaop.core.model.whiteboard.WhiteboardData(id = newId)))
-                        } else {
-                            emptyList()
-                        }
+                        // A whiteboard keeps its elements as `wb:` properties (spec/whiteboard.md), no canvas block.
+                        val initialBlocks = emptyList<org.yaop.core.model.Block>()
                         val newObj = PkmObject(
                             id = newId,
                             typeId = typeId,

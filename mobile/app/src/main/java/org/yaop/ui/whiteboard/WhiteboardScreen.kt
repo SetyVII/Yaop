@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -171,13 +172,30 @@ fun WhiteboardScreen(
         }
     }
 
+    // Pan and zoom belong to this device (spec/whiteboard.md): kept in local preferences.
+    val boardContext = androidx.compose.ui.platform.LocalContext.current
+    val viewportPrefs = remember {
+        boardContext.getSharedPreferences("whiteboard_viewports", android.content.Context.MODE_PRIVATE)
+    }
     val state = remember(obj.id) {
+        val saved = viewportPrefs.getString(obj.id, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }
+        val loaded = obj.getWhiteboardData()
         WhiteboardState(
-            initialData = obj.getWhiteboardData(),
+            initialData = if (saved?.size == 3) {
+                loaded.copy(viewport = org.yaop.core.model.whiteboard.CanvasViewport(saved[0], saved[1], saved[2]))
+            } else {
+                loaded
+            },
             onCommit = { updatedData ->
                 scheduleDebouncedSave(updatedData)
             },
         )
+    }
+    DisposableEffect(obj.id) {
+        onDispose {
+            val v = state.viewport
+            viewportPrefs.edit().putString(obj.id, "${v.panX},${v.panY},${v.zoom}").apply()
+        }
     }
 
     BoxWithConstraints(

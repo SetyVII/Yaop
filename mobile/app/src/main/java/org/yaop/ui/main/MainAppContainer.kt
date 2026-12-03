@@ -356,11 +356,8 @@ fun MainAppContainer(
             val newId = UUID.randomUUID().toString()
             val type = allTypes.find { it.id == typeId }
             val finalEmoji = emoji ?: type?.icon?.emoji ?: "📝"
-            val initialBlocks = if (canonicalType == DefaultTypes.WHITEBOARD.id) {
-                listOf(org.yaop.core.model.Block.Canvas(id = UUID.randomUUID().toString(), data = org.yaop.core.model.whiteboard.WhiteboardData(id = newId)))
-            } else {
-                emptyList()
-            }
+            // A whiteboard keeps its elements as `wb:` properties (spec/whiteboard.md), no canvas block.
+            val initialBlocks = emptyList<org.yaop.core.model.Block>()
             val newObj = PkmObject(
                 id = newId,
                 typeId = typeId,
