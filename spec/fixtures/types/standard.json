@@ -87,7 +87,7 @@
         "en": "To do",
         "es": "Sin empezar"
        },
-       "color": "blue"
+       "color": "orange"
       },
       {
        "id": "in_progress",
@@ -95,7 +95,7 @@
         "en": "In progress",
         "es": "En curso"
        },
-       "color": "purple"
+       "color": "yellow"
       },
       {
        "id": "done",
@@ -103,7 +103,7 @@
         "en": "Done",
         "es": "Hecha"
        },
-       "color": "red"
+       "color": "green"
       }
      ]
     },
@@ -129,7 +129,7 @@
         "en": "Low",
         "es": "Baja"
        },
-       "color": "blue"
+       "color": "gray"
       },
       {
        "id": "medium",
@@ -137,7 +137,7 @@
         "en": "Medium",
         "es": "Media"
        },
-       "color": "purple"
+       "color": "yellow"
       },
       {
        "id": "high",
@@ -181,7 +181,7 @@
         "en": "Active",
         "es": "Activo"
        },
-       "color": "blue"
+       "color": "green"
       },
       {
        "id": "on_hold",
@@ -189,7 +189,7 @@
         "en": "On hold",
         "es": "En pausa"
        },
-       "color": "purple"
+       "color": "yellow"
       },
       {
        "id": "completed",
@@ -197,7 +197,7 @@
         "en": "Completed",
         "es": "Completado"
        },
-       "color": "red"
+       "color": "gray"
       }
      ]
     },
@@ -373,7 +373,7 @@
         "en": "To read",
         "es": "Pendiente"
        },
-       "color": "blue"
+       "color": "orange"
       },
       {
        "id": "reading",
@@ -381,7 +381,7 @@
         "en": "Reading",
         "es": "Leyendo"
        },
-       "color": "purple"
+       "color": "yellow"
       },
       {
        "id": "finished",
@@ -389,7 +389,7 @@
         "en": "Finished",
         "es": "Leído"
        },
-       "color": "red"
+       "color": "green"
       },
       {
        "id": "abandoned",
@@ -397,7 +397,7 @@
         "en": "Abandoned",
         "es": "Abandonado"
        },
-       "color": "green"
+       "color": "gray"
       }
      ]
     },
@@ -2120,7 +2120,7 @@
         "en": "Active",
         "es": "Activo"
        },
-       "color": "blue"
+       "color": "green"
       },
       {
        "id": "paused",
@@ -2128,7 +2128,7 @@
         "en": "Paused",
         "es": "En pausa"
        },
-       "color": "purple"
+       "color": "yellow"
       },
       {
        "id": "archived",
@@ -2136,7 +2136,7 @@
         "en": "Archived",
         "es": "Archivado"
        },
-       "color": "red"
+       "color": "gray"
       }
      ]
     },

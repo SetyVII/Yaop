@@ -61,8 +61,8 @@ mobile and desktop, then a test that both pass.
 
 ## Object model
 
-- [ ] Mobile reads the standard types from `spec/fixtures/types/standard.json` (`spec/types.md`)
-      instead of `DefaultTypes`, with a test on the same fixture. C++, desktop and Go already do.
+- [x] Mobile reads the standard types' properties from `spec/fixtures/types/standard.json`
+      (copied into the APK by Gradle), checked by `StandardTypesConformanceTest`.
 - [ ] Type templates (§4.3): desktop marks an object as a template (menu), lists them in a
       "Templates" tab of the type, offers "Start from" on empty objects and "Apply a template…"
       (`pkmcore` `applyTemplate`). Missing: mobile, the daily template. Editable icon per object.

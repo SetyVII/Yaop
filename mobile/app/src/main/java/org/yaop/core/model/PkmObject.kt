@@ -245,9 +245,7 @@ object DefaultTypes {
         name = "Note",
         icon = ObjectIcon(emoji = "📝", iconName = "text-x-generic"),
         colorHex = "#2AA7EE", // --color-ice
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.NOTE),
     )
 
     val DAILY = ObjectType(
@@ -255,10 +253,7 @@ object DefaultTypes {
         name = "Daily Note",
         icon = ObjectIcon(emoji = "📅", iconName = "view-calendar-day"),
         colorHex = "#5DD400", // --color-lime
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.DATE, "Date", PropertyKind.DATE_RANGE, isSystem = true),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.JOURNAL),
     )
 
     val BOOK = ObjectType(
@@ -266,33 +261,7 @@ object DefaultTypes {
         name = "Book",
         icon = ObjectIcon(emoji = "📚", iconName = "accessories-dictionary"),
         colorHex = "#FFB522", // --color-orange
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.AUTHOR, "Author", PropertyKind.RICH_TEXT),
-            PropertyDefinition(
-                PropertyKeys.STATUS,
-                "Status",
-                PropertyKind.SELECT,
-                options = listOf(
-                    SelectOption("to_read", "To Read", "#F55522"),
-                    SelectOption("reading", "Reading", "#FFB522"),
-                    SelectOption("finished", "Finished", "#5DD400"),
-                ),
-            ),
-            PropertyDefinition(
-                PropertyKeys.MEDIUM,
-                "Format",
-                PropertyKind.SELECT,
-                options = listOf(
-                    SelectOption("paperback", "Paperback", "#2AA7EE"),
-                    SelectOption("hardcover", "Hardcover", "#3E58EB"),
-                    SelectOption("ebook", "E-Book", "#0FC8BA"),
-                    SelectOption("audiobook", "Audiobook", "#AB50CC"),
-                ),
-            ),
-            PropertyDefinition(PropertyKeys.RATING, "Rating", PropertyKind.NUMBER),
-            PropertyDefinition(PropertyKeys.RECOMMENDED_BY, "Recommended By", PropertyKind.RICH_TEXT),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.BOOK),
     )
 
     val TASK = ObjectType(
@@ -300,30 +269,7 @@ object DefaultTypes {
         name = "Task",
         icon = ObjectIcon(emoji = "✅", iconName = "circle-check"),
         colorHex = "#F55522", // --color-red
-        defaultProperties = listOf(
-            PropertyDefinition(
-                PropertyKeys.STATUS,
-                "Status",
-                PropertyKind.SELECT,
-                options = listOf(
-                    SelectOption(TaskStatus.TODO.id, "To Do", "#F55522"),
-                    SelectOption(TaskStatus.IN_PROGRESS.id, "In Progress", "#FFB522"),
-                    SelectOption(TaskStatus.DONE.id, "Done", "#5DD400"),
-                ),
-            ),
-            PropertyDefinition(PropertyKeys.DUE_DATE, "Due Date", PropertyKind.DATE_RANGE),
-            PropertyDefinition(
-                PropertyKeys.PRIORITY,
-                "Priority",
-                PropertyKind.SELECT,
-                options = listOf(
-                    SelectOption(TaskPriority.LOW.id, "Low", "#8E8E93"),
-                    SelectOption(TaskPriority.MEDIUM.id, "Medium", "#FFB522"),
-                    SelectOption(TaskPriority.HIGH.id, "High", "#F55522"),
-                ),
-            ),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.TASK),
     )
 
     val PERSON = ObjectType(
@@ -331,11 +277,7 @@ object DefaultTypes {
         name = "Person",
         icon = ObjectIcon(emoji = "👤", iconName = "avatar-default"),
         colorHex = "#E51CA0", // --color-pink
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.EMAIL, "Email", PropertyKind.RICH_TEXT),
-            PropertyDefinition(PropertyKeys.ORGANIZATION, "Organization", PropertyKind.RICH_TEXT),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.PERSON),
     )
 
     val PROJECT = ObjectType(
@@ -343,19 +285,7 @@ object DefaultTypes {
         name = "Project",
         icon = ObjectIcon(emoji = "📁", iconName = "folder"),
         colorHex = "#3E58EB", // --color-cobalt
-        defaultProperties = listOf(
-            PropertyDefinition(
-                PropertyKeys.STATUS,
-                "Status",
-                PropertyKind.SELECT,
-                options = listOf(
-                    SelectOption("active", "Active", "#5DD400"),
-                    SelectOption("on_hold", "On Hold", "#FFB522"),
-                    SelectOption("completed", "Completed", "#8E8E93"),
-                ),
-            ),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.PROJECT),
     )
 
     val HABIT = ObjectType(
@@ -363,21 +293,7 @@ object DefaultTypes {
         name = "Habit",
         icon = ObjectIcon(emoji = "🌱", iconName = "habit"),
         colorHex = "#86E8A8",
-        defaultProperties = listOf(
-            PropertyDefinition(HabitKeys.KIND, "Kind", PropertyKind.SELECT, options = listOf(
-                SelectOption("check", "Yes/No"), SelectOption("count", "Count"), SelectOption("time", "Minutes"))),
-            PropertyDefinition(HabitKeys.GOAL, "Goal", PropertyKind.NUMBER),
-            PropertyDefinition(HabitKeys.UNIT, "Unit", PropertyKind.RICH_TEXT),
-            PropertyDefinition(HabitKeys.FREQ, "Frequency", PropertyKind.SELECT, options = listOf(
-                SelectOption("daily", "Daily"), SelectOption("weekdays", "Specific days"),
-                SelectOption("per_week", "Per week"), SelectOption("per_month", "Per month"))),
-            PropertyDefinition(HabitKeys.SLOT, "Time of day", PropertyKind.SELECT, options = listOf(
-                SelectOption("morning", "Morning"), SelectOption("afternoon", "Afternoon"),
-                SelectOption("evening", "Evening"), SelectOption("any", "Any"))),
-            PropertyDefinition(HabitKeys.STATE, "State", PropertyKind.SELECT, options = listOf(
-                SelectOption("active", "Active"), SelectOption("paused", "Paused"), SelectOption("archived", "Archived"))),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.HABIT),
     )
 
     val WEBLINK = ObjectType(
@@ -385,13 +301,7 @@ object DefaultTypes {
         name = "Web Link",
         icon = ObjectIcon(emoji = "🌐", iconName = "web-browser"),
         colorHex = "#0FC8BA", // --color-teal
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.URL, "URL", PropertyKind.URL, isSystem = true),
-            PropertyDefinition(PropertyKeys.SITE_NAME, "Site Name", PropertyKind.RICH_TEXT),
-            PropertyDefinition(PropertyKeys.REVIEWED, "Reviewed", PropertyKind.CHECKBOX),
-            PropertyDefinition(PropertyKeys.IS_BOOKMARK, "Bookmark", PropertyKind.CHECKBOX),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.WEB),
     )
 
     val IMAGE = ObjectType(
@@ -399,13 +309,7 @@ object DefaultTypes {
         name = "Image",
         icon = ObjectIcon(emoji = "🖼️", iconName = "image-x-generic"),
         colorHex = "#AB50CC", // --color-purple
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.ASSET_ID, "Asset ID", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.FILE_NAME, "File Name", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.MIME, "MIME Type", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.SIZE, "Size", PropertyKind.NUMBER, isSystem = true),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.IMAGE),
     )
 
     val PDF = ObjectType(
@@ -413,13 +317,7 @@ object DefaultTypes {
         name = "PDF",
         icon = ObjectIcon(emoji = "📄", iconName = "application-pdf"),
         colorHex = "#ECD91B", // --color-yellow
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.ASSET_ID, "Asset ID", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.FILE_NAME, "File Name", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.MIME, "MIME Type", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.SIZE, "Size", PropertyKind.NUMBER, isSystem = true),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.PDF),
     )
 
     val AUDIO = ObjectType(
@@ -427,14 +325,7 @@ object DefaultTypes {
         name = "Audio",
         icon = ObjectIcon(emoji = "🎙️", iconName = "music"),
         colorHex = "#E51CA0", // --color-pink
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.ASSET_ID, "Asset ID", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.FILE_NAME, "File Name", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.MIME, "MIME Type", PropertyKind.RICH_TEXT, isSystem = true),
-            PropertyDefinition(PropertyKeys.DURATION, "Duration", PropertyKind.NUMBER, isSystem = true),
-            PropertyDefinition(PropertyKeys.SIZE, "Size", PropertyKind.NUMBER, isSystem = true),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.AUDIO),
     )
 
     val COLLECTION = ObjectType(
@@ -442,11 +333,7 @@ object DefaultTypes {
         name = "Collection",
         icon = ObjectIcon(emoji = "📑", iconName = "view-list-details"),
         colorHex = "#3E58EB", // --color-cobalt
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.ITEM_TYPE_ID, "Item Type", PropertyKind.SELECT),
-            PropertyDefinition(PropertyKeys.ITEMS, "Items", PropertyKind.OBJECT_SELECT),
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.COLLECTION),
     )
 
     val TAG = ObjectType(
@@ -454,9 +341,7 @@ object DefaultTypes {
         name = "Tag",
         icon = ObjectIcon(emoji = "🏷️", iconName = "tag"),
         colorHex = "#0FC8BA", // --color-teal
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.TAG),
     )
 
     val WHITEBOARD = ObjectType(
@@ -464,9 +349,7 @@ object DefaultTypes {
         name = "Whiteboard",
         icon = ObjectIcon(emoji = "🎨", iconName = "canvas"),
         colorHex = "#3E58EB", // --color-cobalt
-        defaultProperties = listOf(
-            PropertyDefinition(PropertyKeys.TAGS, "Tags", PropertyKind.MULTI_SELECT, isSystem = true),
-        ),
+        defaultProperties = StandardTypes.properties(CanonicalTypeIds.WHITEBOARD),
     )
 
     /** Saved set (spec/query.md): its query and views live in properties query/views/active_view. */

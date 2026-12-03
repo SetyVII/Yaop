@@ -57,11 +57,19 @@ ksp {
 }
 
 // androidTest reads the exported schemas (MigrationTestHelper fixture assets).
+// The standard types come from the shared contract (spec/types.md): copied into the APK as a
+// resource on every build, so Android cannot drift from desktop, web and Go.
+val syncStandardTypes by tasks.registering(Sync::class) {
+    from("$rootDir/../spec/fixtures/types/standard.json")
+    into(layout.buildDirectory.dir("generated/standardTypes/org/yaop/types"))
+}
 android {
     sourceSets {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        getByName("main").resources.srcDir(layout.buildDirectory.dir("generated/standardTypes").get().asFile)
     }
 }
+tasks.named("preBuild") { dependsOn(syncStandardTypes) }
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
