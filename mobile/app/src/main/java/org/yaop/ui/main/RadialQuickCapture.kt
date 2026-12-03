@@ -1,5 +1,8 @@
 package org.yaop.ui.main
 
+import org.yaop.ui.common.TypeChip
+import org.yaop.ui.common.typeLineIcon
+import org.yaop.ui.theme.LineIcons
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -366,7 +369,12 @@ private fun RadialBubble(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = item.emoji, fontSize = 22.sp)
+            TypeChip(
+                typeId = item.typeId,
+                size = 34.dp,
+                emoji = item.emoji,
+                icon = typeLineIcon(item.typeId) ?: if (item.typeId == null) LineIcons.More else null,
+            )
         }
         if (showLabel) {
             Spacer(Modifier.size(4.dp))
@@ -394,7 +402,7 @@ private fun RadialLabelPill(text: String, item: RadialItem?) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         if (item != null) {
-            Text(text = item.emoji, fontSize = 16.sp)
+            TypeChip(typeId = item.typeId, size = 22.dp, emoji = item.emoji)
             Spacer(Modifier.width(8.dp))
         }
         Text(

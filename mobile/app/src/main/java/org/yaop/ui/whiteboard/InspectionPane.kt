@@ -1,5 +1,6 @@
 package org.yaop.ui.whiteboard
 
+import org.yaop.ui.common.displayTitle
 import org.yaop.ui.common.DesignModalBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -157,7 +158,7 @@ private fun InspectionHeader(
                 TypeBadge(type = type)
             }
             Text(
-                text = obj.plainTitle,
+                text = obj.displayTitle(),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = TypePalette.ColorTextPrimary,

@@ -66,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,6 +104,8 @@ import org.yaop.ui.daily.DailyScreen
 import org.yaop.ui.editor.CreateAudioObjectSheet
 import org.yaop.ui.editor.CreateWebLinkSheet
 import org.yaop.ui.editor.ObjectDetailScreen
+import androidx.compose.foundation.layout.PaddingValues
+import org.yaop.ui.editor.rememberImeTargetVisible
 import org.yaop.ui.home.HomeScreen
 import org.yaop.ui.spaces.CreateObjectDialog
 import org.yaop.ui.spaces.SpacesScreen
@@ -112,6 +115,7 @@ import org.yaop.ui.tasks.TasksScreen
 import org.yaop.ui.theme.TypePalette
 import org.yaop.ui.theme.AppColors
 import org.yaop.ui.theme.AppMotion
+import org.yaop.ui.theme.LineIcons
 import org.yaop.ui.theme.LocalNavAnimatedScope
 import org.yaop.ui.theme.LocalSharedOrigin
 import org.yaop.ui.theme.LocalSharedTransitionScope
@@ -181,13 +185,21 @@ fun MainAppContainer(
         }
     }
     val sharedOrigin = remember { SharedOriginRegistry() }
+    val focusManager = LocalFocusManager.current
+    // Asked for by choosing the Search tab and used up by its field: coming back to Search from an
+    // object must not open the keyboard again.
+    var focusSearchRequested by remember { mutableStateOf(false) }
 
+    // Leaving a screen ends its text editing at once. The outgoing screen stays composed during
+    // the transition, and its focused field would keep the keyboard open over the next one.
     fun push(objectId: String) {
+        focusManager.clearFocus(force = true)
         navigationKeys = navigationKeys + sharedOrigin.consume()
         navigationStack = navigationStack + objectId
     }
 
     fun pop() {
+        focusManager.clearFocus(force = true)
         navigationStack = navigationStack.dropLast(1)
         navigationKeys = navigationKeys.dropLast(1)
     }
@@ -221,6 +233,7 @@ fun MainAppContainer(
             } else if (navigationStack.isNotEmpty()) {
                 pop()
             } else if (currentTab != NavigationTab.HOME) {
+                focusManager.clearFocus(force = true)
                 currentTab = NavigationTab.HOME
             }
         }
@@ -470,8 +483,11 @@ fun MainAppContainer(
                                     currentTab = currentTab,
                                     onTabSelected = {
                                         radialState.close()
+                                        focusSearchRequested = it == NavigationTab.SEARCH
                                         currentTab = it
                                     },
+                                    focusSearchRequested = focusSearchRequested,
+                                    onSearchFocused = { focusSearchRequested = false },
                                     radialState = radialState,
                                     quickItems = quickItems,
                                     wheelItems = wheelItems,
@@ -531,6 +547,8 @@ private fun TabsHost(
     repository: PkmRepository,
     currentTab: NavigationTab,
     onTabSelected: (NavigationTab) -> Unit,
+    focusSearchRequested: Boolean,
+    onSearchFocused: () -> Unit,
     radialState: RadialMenuState,
     quickItems: List<RadialItem>,
     wheelItems: List<RadialItem>,
@@ -538,7 +556,8 @@ private fun TabsHost(
     onNavigateToObject: (String) -> Unit,
 ) {
     val tabStateHolder: SaveableStateHolder = rememberSaveableStateHolder()
-    var searchInitialTypeId by remember { mutableStateOf<String?>(null) }
+    // Saveable: the Images filter survives opening one of them and coming back.
+    var searchInitialTypeId by rememberSaveable { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
 
     // Keep visited primary tabs' animation wrappers warm so switching (e.g. Home <-> Daily)
@@ -552,7 +571,8 @@ private fun TabsHost(
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
-                FloatingPillDock(
+                // The dock steps aside while typing: the keyboard and the editing bar own the bottom.
+                if (!rememberImeTargetVisible()) FloatingPillDock(
                     currentTab = currentTab,
                     onTabSelected = { tab ->
                         if (tab != currentTab) {
@@ -574,7 +594,9 @@ private fun TabsHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding()) // content runs under the floating pill
-                    .consumeWindowInsets(innerPadding),
+                    // Only the top: consuming the dock's height would shrink the keyboard inset by
+                    // it and leave the editing bar behind the keyboard.
+                    .consumeWindowInsets(PaddingValues(top = innerPadding.calculateTopPadding())),
             ) {
                 for (tab in NavigationTab.entries) {
                     if (tab in warmTabs) {
@@ -642,9 +664,12 @@ private fun TabsHost(
                                                 initialFocusSearch = searchInitialTypeId == null,
                                                 initialSelectedTypeId = searchInitialTypeId,
                                                 isActiveTab = isSelected,
+                                                autoFocusSearch = focusSearchRequested,
+                                                onSearchFocused = onSearchFocused,
                                             )
                                             NavigationTab.DAILY -> DailyScreen(
                                                 repository = repository,
+                                                dockPadding = innerPadding.calculateBottomPadding(),
                                                 onNavigateToObject = onNavigateToObject,
                                                 onBack = { onTabSelected(NavigationTab.HOME) },
                                             )
@@ -796,7 +821,7 @@ fun FloatingPillDock(
                 val litSlot = if (isScrubbing) hoveredSlot else selectedIndex
 
                 DockTouchSlot(
-                    icon = Icons.Default.Home,
+                    icon = LineIcons.Home,
                     contentDescription = stringResource(R.string.dock_tab_home),
                     label = stringResource(R.string.dock_tab_home),
                     isSelected = litSlot == NavigationTab.HOME.index,
@@ -808,7 +833,7 @@ fun FloatingPillDock(
                 )
 
                 DockTouchSlot(
-                    icon = Icons.Default.CalendarToday,
+                    icon = LineIcons.Journal,
                     contentDescription = stringResource(R.string.dock_tab_daily),
                     label = stringResource(R.string.dock_tab_daily),
                     isSelected = litSlot == NavigationTab.DAILY.index,
@@ -833,7 +858,7 @@ fun FloatingPillDock(
                 }
 
                 DockTouchSlot(
-                    icon = Icons.Default.CheckCircle,
+                    icon = LineIcons.Task,
                     contentDescription = stringResource(R.string.dock_tab_tasks),
                     label = stringResource(R.string.dock_tab_tasks),
                     isSelected = litSlot == NavigationTab.TASKS.index,
@@ -845,7 +870,7 @@ fun FloatingPillDock(
                 )
 
                 DockTouchSlot(
-                    icon = Icons.Default.Search,
+                    icon = LineIcons.Search,
                     contentDescription = stringResource(R.string.dock_tab_search),
                     label = stringResource(R.string.dock_tab_search),
                     isSelected = litSlot == NavigationTab.SEARCH.index,
@@ -937,7 +962,7 @@ private fun DockPlusButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Default.Add,
+            imageVector = LineIcons.Plus,
             contentDescription = stringResource(R.string.dock_quick_capture),
             tint = AppColors.AccentInk,
             modifier = Modifier

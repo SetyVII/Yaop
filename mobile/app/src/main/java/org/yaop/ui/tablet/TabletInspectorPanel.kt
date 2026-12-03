@@ -1,5 +1,6 @@
 package org.yaop.ui.tablet
 
+import org.yaop.ui.common.displayTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -289,7 +290,7 @@ fun TabletInspectorPanel(
                         ) {
                             Text(text = linkObj.icon?.emoji ?: "📄", fontSize = 14.sp)
                             Text(
-                                text = linkObj.plainTitle,
+                                text = linkObj.displayTitle(),
                                 fontSize = 12.sp,
                                 color = AppColors.TextPrimary,
                                 maxLines = 1,

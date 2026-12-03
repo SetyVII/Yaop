@@ -108,12 +108,12 @@ fun ObjectCard(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (thumbnail == null && !obj.icon?.emoji.isNullOrBlank()) {
-                            Text(text = obj.icon.emoji, fontSize = 16.sp)
+                        if (thumbnail == null) {
+                            ObjectGlyph(obj, size = 22.dp)
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Text(
-                            text = obj.plainTitle,
+                            text = obj.displayTitle(),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = AppColors.TextPrimary,

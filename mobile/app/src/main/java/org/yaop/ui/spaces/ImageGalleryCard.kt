@@ -1,5 +1,6 @@
 package org.yaop.ui.spaces
 
+import org.yaop.ui.common.displayTitle
 import org.yaop.ui.common.privacyImage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -161,7 +162,7 @@ fun ImageGalleryCard(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(
-                    text = obj.plainTitle,
+                    text = obj.displayTitle(),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = AppColors.TextPrimary,
@@ -277,7 +278,7 @@ fun ImageListItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = obj.plainTitle,
+                    text = obj.displayTitle(),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = AppColors.TextPrimary,

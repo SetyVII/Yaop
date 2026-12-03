@@ -1,5 +1,6 @@
 package org.yaop.ui.spaces
 
+import org.yaop.ui.common.displayTitle
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -166,7 +167,7 @@ private fun TrashRow(obj: PkmObject, type: ObjectType?, daysLeft: Int?, onRestor
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = obj.plainTitle,
+                text = obj.displayTitle(),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = AppColors.TextSecondary,

@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -110,7 +111,9 @@ import org.yaop.core.repository.PkmRepository
 import org.yaop.ui.common.ObjectCard
 import org.yaop.ui.common.createNewAudioObjectFromBytes
 import org.yaop.ui.common.createNewImageObjectFromUri
+import org.yaop.ui.common.TypeChip
 import org.yaop.ui.common.localizedName
+import org.yaop.ui.common.typeTone
 import org.yaop.ui.editor.CreateAudioObjectSheet
 import org.yaop.ui.editor.CreateWebLinkSheet
 import org.yaop.ui.theme.TypePalette
@@ -138,6 +141,8 @@ fun SpacesScreen(
     repository: PkmRepository,
     onNavigateToObject: (String) -> Unit,
     initialFocusSearch: Boolean = false,
+    autoFocusSearch: Boolean = false,
+    onSearchFocused: () -> Unit = {},
     initialSelectedTypeId: String? = null,
     isActiveTab: Boolean = true,
 ) {
@@ -231,6 +236,12 @@ fun SpacesScreen(
         )
     }
     val searchFocusRequester = remember { FocusRequester() }
+    // Closing the keyboard (back gesture) ends the search edit: no focused field left behind.
+    val searchFocusManager = LocalFocusManager.current
+    val imeOpen = org.yaop.ui.editor.rememberImeTargetVisible()
+    LaunchedEffect(imeOpen) {
+        if (!imeOpen) searchFocusManager.clearFocus()
+    }
 
     LaunchedEffect(initialFocusSearch, initialSelectedTypeId, isActiveTab) {
         if (!isActiveTab) return@LaunchedEffect
@@ -240,9 +251,12 @@ fun SpacesScreen(
             searchQuery = ""
         } else if (initialFocusSearch) {
             sectionMode = HomeSectionMode.SPACE
-            // Allow the horizontal tab transition to settle before triggering IME keyboard insets
-            delay(AppMotion.FADE_MS.toLong())
-            runCatching { searchFocusRequester.requestFocus() }
+            if (autoFocusSearch) {
+                // Allow the horizontal tab transition to settle before triggering IME keyboard insets
+                delay(AppMotion.FADE_MS.toLong())
+                runCatching { searchFocusRequester.requestFocus() }
+                onSearchFocused()
+            }
         } else {
             searchQuery = ""
         }
@@ -583,144 +597,151 @@ fun SpacesScreen(
                                 )
                             } else {
 
-                            // Pinned Strip (Only when viewing All in Space mode with no search query)
-                            if (selectedTypeId == null && searchQuery.isBlank() && pinnedObjects.isNotEmpty()) {
-                                PinnedObjectsStrip(
-                                    pinnedObjects = pinnedObjects,
-                                    allTypes = allTypes,
-                                    onNavigateToObject = onNavigateToObject,
-                                )
-                                Spacer(modifier = Modifier.height(14.dp))
-                            }
-
-                            // Contextual Header for Special Media Views (Audio / Image) or General Feed
-                            if (isAudioFiltered && objects.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.home_objects_count, objects.size),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AppColors.TextSecondary,
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(AppColors.AccentSubtle, RoundedCornerShape(8.dp))
-                                            .border(1.dp, AppColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                pendingAudioTitle = ""
-                                                showCreateAudioSheet = true
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = stringResource(R.string.audio_add_first),
-                                                tint = AppColors.Accent,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.audio_add_first),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = AppColors.Accent,
-                                            )
-                                        }
+                            // Header of the results: part of the scrolling list, never a fixed band above it.
+                            val spaceListHeader: @Composable () -> Unit = {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    // Pinned Strip (Only when viewing All in Space mode with no search query)
+                                    if (selectedTypeId == null && searchQuery.isBlank() && pinnedObjects.isNotEmpty()) {
+                                        PinnedObjectsStrip(
+                                            pinnedObjects = pinnedObjects,
+                                            allTypes = allTypes,
+                                            onNavigateToObject = onNavigateToObject,
+                                        )
+                                        Spacer(modifier = Modifier.height(14.dp))
                                     }
-                                }
-                            } else if (isImageFiltered && objects.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            if (imageViewMode == ImageViewMode.GALLERY) R.string.view_mode_gallery else R.string.view_mode_list
-                                        ) + " • " + stringResource(R.string.home_objects_count, objects.size),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AppColors.TextSecondary,
-                                    )
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(AppColors.AccentSubtle, RoundedCornerShape(8.dp))
-                                            .border(1.dp, AppColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                imagePickerForCreation.launch(
-                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    // Contextual Header for Special Media Views (Audio / Image) or General Feed
+                                    if (isAudioFiltered && objects.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.home_objects_count, objects.size),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AppColors.TextSecondary,
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(AppColors.AccentSubtle, RoundedCornerShape(8.dp))
+                                                    .border(1.dp, AppColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        pendingAudioTitle = ""
+                                                        showCreateAudioSheet = true
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = stringResource(R.string.audio_add_first),
+                                                        tint = AppColors.Accent,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.audio_add_first),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = AppColors.Accent,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else if (isImageFiltered && objects.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    if (imageViewMode == ImageViewMode.GALLERY) R.string.view_mode_gallery else R.string.view_mode_list
+                                                ) + " • " + stringResource(R.string.home_objects_count, objects.size),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AppColors.TextSecondary,
+                                            )
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(AppColors.AccentSubtle, RoundedCornerShape(8.dp))
+                                                    .border(1.dp, AppColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        imagePickerForCreation.launch(
+                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                        )
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = stringResource(R.string.image_add_first),
+                                                        tint = AppColors.Accent,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.image_add_first),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = AppColors.Accent,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else if (objects.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val selectedTypeObj = allTypes.find { it.id == selectedTypeId }
+                                            Text(
+                                                text = selectedTypeObj?.localizedName() ?: stringResource(R.string.home_section_recent),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AppColors.TextSecondary,
+                                            )
+                                            if (selectedTypeObj != null) {
+                                                AccentAddPill(
+                                                    label = stringResource(R.string.create_object_action, selectedTypeObj.localizedName()),
+                                                    onClick = { triggerQuickCreateForType(selectedTypeObj.id) },
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (imageViewMode == ImageViewMode.GALLERY) R.string.home_view_mosaic else R.string.home_view_list
+                                                    ),
+                                                    fontSize = 11.sp,
+                                                    color = AppColors.TextTertiary,
                                                 )
                                             }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = stringResource(R.string.image_add_first),
-                                                tint = AppColors.Accent,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.image_add_first),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = AppColors.Accent,
-                                            )
                                         }
                                     }
-                                }
-                            } else if (objects.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    val selectedTypeObj = allTypes.find { it.id == selectedTypeId }
-                                    Text(
-                                        text = selectedTypeObj?.localizedName() ?: stringResource(R.string.home_section_recent),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AppColors.TextSecondary,
-                                    )
-                                    if (selectedTypeObj != null) {
-                                        AccentAddPill(
-                                            label = stringResource(R.string.create_object_action, selectedTypeObj.localizedName()),
-                                            onClick = { triggerQuickCreateForType(selectedTypeObj.id) },
-                                        )
-                                    } else {
-                                        Text(
-                                            text = stringResource(
-                                                if (imageViewMode == ImageViewMode.GALLERY) R.string.home_view_mosaic else R.string.home_view_list
-                                            ),
-                                            fontSize = 11.sp,
-                                            color = AppColors.TextTertiary,
-                                        )
-                                    }
+
                                 }
                             }
 
                             if (objects.isEmpty()) {
+                                spaceListHeader()
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -811,6 +832,8 @@ fun SpacesScreen(
                                     contentPadding = PaddingValues(bottom = 120.dp),
                                     modifier = Modifier.fillMaxSize(),
                                 ) {
+                                    // Pinned objects and the section title scroll with the results, as in Tipos.
+                                    item(span = StaggeredGridItemSpan.FullLine) { spaceListHeader() }
                                     items(objects, key = { it.id }) { obj ->
                                         val objType = allTypes.find { type -> type.id == obj.typeId }
                                         ImageGalleryCard(
@@ -832,6 +855,8 @@ fun SpacesScreen(
                                         contentPadding = PaddingValues(bottom = 120.dp),
                                         modifier = Modifier.fillMaxSize(),
                                     ) {
+                                        // Pinned objects and the section title scroll with the results, as in Tipos.
+                                        item(span = { GridItemSpan(maxLineSpan) }) { spaceListHeader() }
                                         items(objects, key = { it.id }) { obj ->
                                             val objType = allTypes.find { type -> type.id == obj.typeId }
                                             ImageListItem(
@@ -850,6 +875,8 @@ fun SpacesScreen(
                                         contentPadding = PaddingValues(bottom = 120.dp),
                                         modifier = Modifier.fillMaxSize(),
                                     ) {
+                                        // Pinned objects and the section title scroll with the results, as in Tipos.
+                                        item { spaceListHeader() }
                                         items(objects, key = { it.id }) { obj ->
                                             val objType = allTypes.find { type -> type.id == obj.typeId }
                                             ImageListItem(
@@ -873,6 +900,8 @@ fun SpacesScreen(
                                     contentPadding = PaddingValues(bottom = 120.dp),
                                     modifier = Modifier.fillMaxSize(),
                                 ) {
+                                    // Pinned objects and the section title scroll with the results, as in Tipos.
+                                    item(span = StaggeredGridItemSpan.FullLine) { spaceListHeader() }
                                     items(
                                         items = objects,
                                         key = { it.id },
@@ -918,6 +947,8 @@ fun SpacesScreen(
                                         contentPadding = PaddingValues(bottom = 120.dp),
                                         modifier = Modifier.fillMaxSize(),
                                     ) {
+                                        // Pinned objects and the section title scroll with the results, as in Tipos.
+                                        item(span = { GridItemSpan(maxLineSpan) }) { spaceListHeader() }
                                         items(objects, key = { it.id }) { obj ->
                                             val objType = allTypes.find { type -> type.id == obj.typeId }
                                             ObjectCard(
@@ -936,6 +967,8 @@ fun SpacesScreen(
                                         contentPadding = PaddingValues(bottom = 120.dp),
                                         modifier = Modifier.fillMaxSize(),
                                     ) {
+                                        // Pinned objects and the section title scroll with the results, as in Tipos.
+                                        item { spaceListHeader() }
                                         items(objects, key = { it.id }) { obj ->
                                             val objType = allTypes.find { type -> type.id == obj.typeId }
                                             ObjectCard(
@@ -1180,20 +1213,12 @@ private fun PinnedObjectsStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(typeColor.copy(alpha = 0.20f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = obj.icon?.emoji?.takeIf { it.isNotBlank() }
-                                ?: objType?.icon?.emoji
-                                ?: "📌",
-                            fontSize = 14.sp,
-                        )
-                    }
+                    TypeChip(
+                        typeId = obj.typeId,
+                        size = 28.dp,
+                        emoji = obj.icon?.emoji?.takeIf { it.isNotBlank() } ?: objType?.icon?.emoji,
+                        tone = typeTone(obj.typeId, typeColor),
+                    )
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1339,18 +1364,12 @@ private fun TypeDirectoryRow(
             horizontalArrangement = Arrangement.spacedBy(11.dp),
             modifier = Modifier.weight(1f),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(typeColor.copy(alpha = 0.22f), RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = type.icon.emoji?.takeIf { it.isNotBlank() } ?: "📝",
-                    fontSize = 14.sp,
-                )
-            }
+            TypeChip(
+                typeId = type.id,
+                size = 30.dp,
+                emoji = type.icon.emoji,
+                tone = typeTone(type.id, typeColor),
+            )
 
             Text(
                 text = type.localizedName(),

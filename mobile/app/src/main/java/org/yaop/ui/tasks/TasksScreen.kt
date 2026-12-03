@@ -1,5 +1,6 @@
 package org.yaop.ui.tasks
 
+import org.yaop.ui.common.displayTitle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -591,7 +592,7 @@ private fun TaskRow(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = task.plainTitle,
+                    text = task.displayTitle(),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (isDone) AppColors.TextTertiary else AppColors.TextPrimary,
@@ -777,7 +778,7 @@ private fun TasksEmptyState(isFiltered: Boolean) {
                 text = if (isFiltered) {
                     stringResource(R.string.no_matches_found)
                 } else {
-                    stringResource(R.string.no_objects_yet)
+                    stringResource(R.string.tasks_empty)
                 },
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,

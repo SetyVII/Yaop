@@ -1,5 +1,8 @@
 package org.yaop.ui.main
 
+import org.yaop.ui.common.TypeChip
+import org.yaop.ui.common.typeLineIcon
+import org.yaop.ui.theme.LineIcons
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -164,7 +167,12 @@ private fun CaptureCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(text = item.emoji, fontSize = 26.sp)
+        TypeChip(
+            typeId = item.typeId,
+            size = 40.dp,
+            emoji = item.emoji,
+            icon = typeLineIcon(item.typeId) ?: if (item.typeId == null) LineIcons.More else null,
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             text = item.label.uppercase(),

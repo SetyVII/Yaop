@@ -1,5 +1,6 @@
 package org.yaop.ui.common
 
+import org.yaop.core.model.toPlainText
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +52,7 @@ fun ObjectType.localizedName(): String {
         DefaultTypes.COLLECTION.id -> stringResource(R.string.object_type_collection)
         DefaultTypes.TAG.id -> stringResource(R.string.object_type_tag)
         DefaultTypes.WHITEBOARD.id -> stringResource(R.string.object_type_whiteboard)
+        DefaultTypes.HABIT.id -> stringResource(R.string.object_type_habit)
         else -> name
     }
 }
@@ -151,3 +153,8 @@ fun TagChip(
         )
     }
 }
+
+/** Title for display: the localized "Untitled" when the object has none (`plainTitle` is English). */
+@Composable
+fun org.yaop.core.model.PkmObject.displayTitle(): String =
+    title.toPlainText().ifBlank { stringResource(R.string.untitled_object) }

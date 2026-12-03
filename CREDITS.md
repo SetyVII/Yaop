@@ -28,6 +28,7 @@ and BIP39 for the recovery phrase.
 |---|---|---|
 | QR Code generator (Project Nayuki) | `desktop/third_party/qrcodegen` | MIT |
 | Tabler Icons | `desktop/assets/icons` | MIT |
+| Lucide icons | `web` (npm), `mobile/.../ui/theme/LineIcons.kt` (generated) | ISC |
 | Inter, Inter Tight | `desktop/assets/fonts`, `mobile/.../res/font` | SIL OFL 1.1 |
 | IBM Plex Mono | same | SIL OFL 1.1 |
 | Doto | same | SIL OFL 1.1 |

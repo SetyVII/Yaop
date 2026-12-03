@@ -80,9 +80,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -98,6 +96,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import org.yaop.R
@@ -353,6 +355,8 @@ fun DailyScreen(
     onNavigateToObject: (String) -> Unit,
     initialDate: LocalDate? = null,
     onBack: (() -> Unit)? = null,
+    // Height of the app's dock when the journal is shown as a tab: the editing bar sits above it.
+    dockPadding: Dp = 0.dp,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -620,9 +624,11 @@ fun DailyScreen(
         onCreateObject = onCreateObject,
         onBack = onBack,
         repository = repository,
+        dockPadding = dockPadding,
     )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DailyContent(
     selectedDate: LocalDate,
@@ -642,6 +648,7 @@ fun DailyContent(
     onCreateObject: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
     repository: PkmRepository? = null,
+    dockPadding: Dp = 0.dp,
 ) {
     var activeTab by remember { mutableStateOf(JournalViewTab.JOURNAL) }
     var isCalendarExpanded by remember { mutableStateOf(value = false) }
@@ -665,6 +672,9 @@ fun DailyContent(
 
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val imeTargetVisible = WindowInsets.imeAnimationTarget.getBottom(density) > 0
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(imeVisible) {
         if (imeVisible && isCalendarExpanded) {
             isCalendarExpanded = false
@@ -762,20 +772,46 @@ fun DailyContent(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(AppColors.Surface, CircleShape)
-                        .clickable { if (currentDailyObject != null) showEditorBottomSheet = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.MoreHoriz,
-                        contentDescription = stringResource(R.string.options),
-                        tint = AppColors.TextPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                // While writing, "Done" replaces the options button (as in an object): it is the
+                // visible way to close the keyboard and the editing bar.
+                val isEditing = activeTab == JournalViewTab.JOURNAL &&
+                    (imeTargetVisible || toolbarController.visible)
+                if (isEditing) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(AppColors.Ice, CircleShape)
+                            .clickable {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                toolbarController.endEditing()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = stringResource(R.string.action_done),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(AppColors.Surface, CircleShape)
+                            .clickable { if (currentDailyObject != null) showEditorBottomSheet = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.MoreHoriz,
+                            contentDescription = stringResource(R.string.options),
+                            tint = AppColors.TextPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
 
@@ -1095,7 +1131,9 @@ fun DailyContent(
     if (activeTab == JournalViewTab.JOURNAL) {
         EditorToolbarRail(
             controller = toolbarController,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (imeTargetVisible) 0.dp else dockPadding),
         )
     }
     }
@@ -1413,25 +1451,16 @@ private fun UnifiedJournalCalendar(
                                                                 .clip(CircleShape)
                                                                 .border(1.5.dp, AppColors.Accent, CircleShape)
                                                                 .background(AppColors.AccentSubtle, CircleShape)
+                                                            // A day with content is a soft disc, not a dot squeezed under the number.
+                                                            hasActivity -> Modifier
+                                                                .clip(CircleShape)
+                                                                .background(AppColors.TextPrimary.copy(alpha = 0.08f), CircleShape)
                                                             else -> Modifier
                                                         },
                                                     )
                                                     .clickable {
                                                         onDateChange(cellDate)
                                                         onToggleExpanded()
-                                                    }
-                                                    .drawBehind {
-                                                        if (hasActivity) {
-                                                            drawCircle(
-                                                                color = if (isSelected) {
-                                                                    AppColors.Background
-                                                                } else {
-                                                                    AppColors.Accent
-                                                                },
-                                                                radius = 2.dp.toPx(),
-                                                                center = Offset(size.width / 2f, size.height - 3.dp.toPx()),
-                                                            )
-                                                        }
                                                     },
                                                 contentAlignment = Alignment.Center,
                                             ) {
@@ -1496,22 +1525,13 @@ private fun UnifiedJournalCalendar(
                                                     .clip(CircleShape)
                                                     .border(1.5.dp, AppColors.Accent, CircleShape)
                                                     .background(AppColors.AccentSubtle, CircleShape)
+                                                // A day with content is a soft disc, not a dot squeezed under the number.
+                                                hasActivity -> Modifier
+                                                    .clip(CircleShape)
+                                                    .background(AppColors.TextPrimary.copy(alpha = 0.08f), CircleShape)
                                                 else -> Modifier
                                             },
-                                        )
-                                        .drawBehind {
-                                            if (hasActivity) {
-                                                drawCircle(
-                                                    color = if (isSelected) {
-                                                        AppColors.Background
-                                                    } else {
-                                                        AppColors.Accent
-                                                    },
-                                                    radius = 2.dp.toPx(),
-                                                    center = Offset(size.width / 2f, size.height - 3.dp.toPx()),
-                                                )
-                                            }
-                                        },
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(

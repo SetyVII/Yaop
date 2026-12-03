@@ -2152,13 +2152,12 @@ object TagPalette {
     }
 
     /**
-     * Formal, high-legibility foreground text tint for dark editorial surfaces.
-     * Blends the base tag color with soft white so darker palette tones (like crimson or forest green)
-     * remain crisp, balanced, and readable inside blocks.
+     * Tag text on the light theme: the tag colour darkened toward the text colour, so pale tones
+     * (lime, amber, sky) stay readable on a white page and on their own tinted pill.
      */
     fun getTextColor(name: String, customHex: String? = null): Color {
         val base = getColor(name, customHex)
-        return lerp(base, Color(0xFFF8FAFC), 0.42f)
+        return lerp(base, AppColors.TextPrimary, 0.45f)
     }
 
     /**
@@ -2174,7 +2173,7 @@ object TagPalette {
      */
     fun getPillBackground(name: String, customHex: String? = null): Color {
         val base = getColor(name, customHex)
-        return lerp(base, Color(0xFF1E1E24), 0.22f).copy(alpha = 0.20f)
+        return base.copy(alpha = 0.14f)
     }
 
     /**
@@ -2182,7 +2181,7 @@ object TagPalette {
      */
     fun getPillBorder(name: String, customHex: String? = null): Color {
         val base = getColor(name, customHex)
-        return lerp(base, Color.White, 0.20f).copy(alpha = 0.44f)
+        return base.copy(alpha = 0.40f)
     }
 
     /**

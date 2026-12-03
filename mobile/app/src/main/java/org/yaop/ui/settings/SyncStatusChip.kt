@@ -175,6 +175,14 @@ private fun SyncSettingsDialog(sync: SyncManager, onDismiss: () -> Unit) {
                     Text(stringResource(R.string.sync_settings_last_error, it), fontSize = 12.sp, color = AppColors.TextSecondary)
                 }
                 Spacer(Modifier.height(2.dp))
+                // Secondary actions live in the body: four buttons in the dialog's button row
+                // squeezed "Close" into one letter per line on a phone.
+                Row {
+                    TextButton(enabled = !busy && !state.isSyncing, onClick = { scope.launch { sync.syncNow() } }) {
+                        Text(stringResource(R.string.sync_settings_sync_now))
+                    }
+                    TextButton(onClick = { vaultOpen = true }) { Text(stringResource(R.string.vault_title)) }
+                }
             }
         },
         confirmButton = {
@@ -189,13 +197,7 @@ private fun SyncSettingsDialog(sync: SyncManager, onDismiss: () -> Unit) {
             }) { Text(stringResource(R.string.sync_settings_save)) }
         },
         dismissButton = {
-            Row {
-                TextButton(enabled = !busy && !state.isSyncing, onClick = { scope.launch { sync.syncNow() } }) {
-                    Text(stringResource(R.string.sync_settings_sync_now))
-                }
-                TextButton(onClick = { vaultOpen = true }) { Text(stringResource(R.string.vault_title)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.sync_settings_close)) }
-            }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.sync_settings_close)) }
         },
     )
 }
