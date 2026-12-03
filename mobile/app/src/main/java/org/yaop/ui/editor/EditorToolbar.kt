@@ -1443,7 +1443,7 @@ internal fun DateCalendarKeyboardPanel(
         configuration.locales[0] ?: Locale.getDefault()
     }
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
-    val today = remember { LocalDate.now() }
+    val today = remember { org.yaop.core.model.JournalDay.today() }
 
     Column(
         modifier = Modifier

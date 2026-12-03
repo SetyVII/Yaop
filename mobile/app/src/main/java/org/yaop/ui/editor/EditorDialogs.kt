@@ -1777,7 +1777,7 @@ fun InlineElementPreviewPopup(
                         val relativeLabel = remember(parsedDate) {
                             if (parsedDate == null) null
                             else {
-                                val today = LocalDate.now()
+                                val today = org.yaop.core.model.JournalDay.today()
                                 val diff = ChronoUnit.DAYS.between(today, parsedDate)
                                 when (diff) {
                                     0L -> R.string.today

@@ -233,7 +233,7 @@ private fun CaptureTextField(onDone: () -> Unit) {
 private suspend fun captureText(repo: org.yaop.core.repository.PkmRepository, text: String, toDaily: Boolean) {
     val now = java.time.Instant.now().toString()
     if (toDaily) {
-        val key = java.time.LocalDate.now().toString()
+        val key = org.yaop.core.model.JournalDay.today().toString()
         val id = "daily-$key"
         val para = org.yaop.core.model.Block.Paragraph(
             id = java.util.UUID.randomUUID().toString(),

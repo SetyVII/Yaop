@@ -148,7 +148,7 @@ fun HomeScreen(
     val allTypes by repository.getAllTypes()
         .collectAsState(initial = repository.getCachedTypes().ifEmpty { DefaultTypes.ALL })
 
-    val today = remember { LocalDate.now() }
+    val today = remember { org.yaop.core.model.JournalDay.today() }
     val todayKey = remember(today) { today.format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val dailyId = "daily-$todayKey"
 

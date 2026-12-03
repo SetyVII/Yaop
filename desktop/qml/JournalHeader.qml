@@ -27,7 +27,7 @@ ColumnLayout {
     readonly property date day: iso.length === 10
         ? new Date(Number(iso.substr(0, 4)), Number(iso.substr(5, 2)) - 1, Number(iso.substr(8, 2)))
         : new Date()
-    readonly property string todayIso: Qt.formatDate(new Date(), "yyyy-MM-dd")
+    readonly property string todayIso: (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
     readonly property bool isToday: iso === todayIso
 
     // One colour per weekday, Sunday first (Date.getDay order).

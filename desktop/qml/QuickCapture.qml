@@ -294,7 +294,7 @@ Popup {
         if (title.length === 0 || !ws) return
         let id = ""
         if (selectedTypeId === "journal") {
-            const iso = Qt.formatDate(new Date(), "yyyy-MM-dd")
+            const iso = (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
             id = ws.journalFor(iso)
             if (!id || id.length === 0) id = ws.createObject("journal", title)
         } else if (selectedTypeId === "tag") {

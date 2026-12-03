@@ -142,7 +142,7 @@ fun TasksScreen(
     val allTasks by repository.getObjectsByType(DefaultTypes.TASK.id)
         .collectAsState(initial = repository.getCachedObjectsByType(DefaultTypes.TASK.id))
 
-    val today = remember { LocalDate.now() }
+    val today = remember { org.yaop.core.model.JournalDay.today() }
     val groups = remember(allTasks, statusFilter, today) {
         buildTaskGroups(allTasks, statusFilter, today)
     }
@@ -717,7 +717,7 @@ private fun DueDateChip(
     isOverdue: Boolean,
     dateFormatter: DateTimeFormatter,
 ) {
-    val isToday = remember(dueDate) { dueDate == LocalDate.now() }
+    val isToday = remember(dueDate) { dueDate == org.yaop.core.model.JournalDay.today() }
     val color = when {
         isOverdue -> AppColors.Danger
         isToday -> AppColors.Warning

@@ -13,6 +13,7 @@
 #include "optionview.h"
 #include "textstats.h"
 #include "tagcolor.h"
+#include "journalday.h"
 #include "collection.h"
 #include "history.h"
 #include <QImage>
@@ -782,6 +783,27 @@ static void testConformanceCustomTypeOps()
     }
 }
 
+// spec/fixtures/journal/day_start.json: the same journal day on every client.
+static void testConformanceDayStart()
+{
+    QFile f(specDir() + QStringLiteral("/journal/day_start.json"));
+    CHECK(f.open(QIODevice::ReadOnly), "day_start fixture present");
+    const QJsonObject fx = QJsonDocument::fromJson(f.readAll()).object();
+    CHECK(fx.value(QLatin1String("settings_object")).toObject().value(QLatin1String("id")).toString()
+              == QLatin1String(journalday::kVaultSettingsId), "vault settings id");
+    for (const QJsonValue &v : fx.value(QLatin1String("read")).toArray()) {
+        const QJsonObject c = v.toObject();
+        CHECK(journalday::dayStartsAtOf(c.value(QLatin1String("value"))) == c.value(QLatin1String("hour")).toInt(),
+              "day_starts_at read");
+    }
+    for (const QJsonValue &v : fx.value(QLatin1String("journal_date")).toArray()) {
+        const QJsonObject c = v.toObject();
+        const QDateTime local = QDateTime::fromString(c.value(QLatin1String("local_time")).toString(), QStringLiteral("yyyy-MM-ddTHH:mm"));
+        CHECK(journalday::dateOf(local, c.value(QLatin1String("day_starts_at")).toInt()) == c.value(QLatin1String("date")).toString(),
+              qPrintable(QStringLiteral("journal date ") + c.value(QLatin1String("local_time")).toString()));
+    }
+}
+
 static void testConformanceLinks()
 {
     for (const auto &fx : loadFixtures(QStringLiteral("links"))) {
@@ -1504,6 +1526,7 @@ int runEditorTests()
     testConformanceDocRoundTrip();
     testConformanceLinks();
     testConformanceTagColors();
+    testConformanceDayStart();
     testConformanceCustomTypeOps();
     testConformanceObjectRoundTrip();
     testConformanceStamp();

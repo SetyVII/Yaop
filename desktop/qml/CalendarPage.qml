@@ -46,7 +46,7 @@ Item {
     }
 
     readonly property string iso: Qt.formatDate(day, "yyyy-MM-dd")
-    readonly property bool isToday: iso === Qt.formatDate(new Date(), "yyyy-MM-dd")
+    readonly property bool isToday: iso === (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
     readonly property string placeTitle: view !== "day" ? qsTr("Calendar")
                                        : isToday ? qsTr("Today") : day.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
     function isoWeek(d) {
@@ -633,7 +633,7 @@ Item {
                     x: 24; y: 28; width: parent.width - 48; spacing: 0
 
                     Text {
-                        text: Theme.caps(page.isToday ? qsTr("TODAY") : (page.iso < Qt.formatDate(new Date(), "yyyy-MM-dd") ? qsTr("PAST") : qsTr("UPCOMING")))
+                        text: Theme.caps(page.isToday ? qsTr("TODAY") : (page.iso < (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd")) ? qsTr("PAST") : qsTr("UPCOMING")))
                         color: Theme.accent; font.family: Theme.mono; font.pixelSize: 11
                     }
                     Text {

@@ -61,14 +61,14 @@ export const DAY_START_KEY = 'yaop.dayStartsAt';
 export function readDayStartsAtHour(): number {
   try {
     const raw = Number(globalThis.localStorage?.getItem(DAY_START_KEY) ?? '0');
-    return Number.isFinite(raw) ? Math.max(0, Math.min(12, Math.trunc(raw))) : 0;
+    return Number.isFinite(raw) ? Math.max(0, Math.min(6, Math.trunc(raw))) : 0;
   } catch {
     return 0;
   }
 }
 
 export function writeDayStartsAtHour(hour: number): void {
-  const clamped = Math.max(0, Math.min(12, Math.trunc(hour)));
+  const clamped = Math.max(0, Math.min(6, Math.trunc(hour)));
   try {
     globalThis.localStorage?.setItem(DAY_START_KEY, String(clamped));
   } catch {
@@ -77,6 +77,11 @@ export function writeDayStartsAtHour(hour: number): void {
 }
 
 /** Logical journal date (`docs/product.md` §20): times before `startHour` count for the previous day. */
+/** spec/object.md §Vault settings: a number truncated and clamped to 0–6, anything else 0. */
+export function dayStartsAtOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(6, Math.trunc(value))) : 0;
+}
+
 export function localDate(now: Date, startHour: number = readDayStartsAtHour()): string {
   const shifted = startHour > 0 ? new Date(now.getTime() - startHour * 3_600_000) : now;
   const year = shifted.getFullYear();
@@ -199,11 +204,9 @@ export class Workspace {
 
   /** Synced E2EE vault preference: hour (0-6) when a new journal day starts. */
   getDayStartsAt(): number {
-    const raw = this.objects.get(VAULT_SETTINGS_ID)?.properties['day_starts_at'];
-    if (typeof raw === 'number' && Number.isFinite(raw)) {
-      return Math.max(0, Math.min(6, Math.trunc(raw)));
-    }
-    return readDayStartsAtHour();
+    const settings = this.objects.get(VAULT_SETTINGS_ID);
+    // Until the settings object has synced, the last value this device saw.
+    return settings ? dayStartsAtOf(settings.properties['day_starts_at']) : readDayStartsAtHour();
   }
 
   /** Saves `day_starts_at` inside a hidden E2EE synced object so all devices share it automatically. */

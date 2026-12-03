@@ -237,6 +237,8 @@ public:
     Q_INVOKABLE QVariantList backlinksFor(const QString &id);
     Q_INVOKABLE QVariantList objectsCreatedOn(const QString &isoDate) const;
     Q_INVOKABLE QString journalFor(const QString &isoDate);
+    /// "Today" for the journal: the shared day start of the vault settings (spec/object.md).
+    Q_INVOKABLE QString journalToday() const;
     Q_INVOKABLE QString journalLocalFor(const QString &isoDate);
     // Calendar marks for [fromIso, toIso]: {"yyyy-MM-dd": {note, tasks, created, refs}} for the days
     // that hold anything. note = the daily note has text; tasks = open tasks due; created = objects
@@ -390,7 +392,7 @@ private:
     ObjectView viewFor(const Object &o) const;
     static bool taskDoneFor(const Object &o);
     static QString dueDateFor(const Object &o);
-    static QString todayIso() { return QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")); }
+    QString todayIso() const { return journalToday(); }
     Object *objectPtr(const QString &id);
     QString newSyncOpId() const;     // 32 hex chars of CSPRNG (spec/sync.md op_id)
     QString blindId(const QString &realId) const;

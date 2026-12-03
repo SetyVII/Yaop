@@ -1179,7 +1179,7 @@ Item {
                         // (its "+ Daily note" creates it), so browsing never fills the vault
                         onDayRequested: (iso) => {
                             if (!editPage.appWindow) return
-                            const today = Qt.formatDate(new Date(), "yyyy-MM-dd")
+                            const today = (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
                             const id = iso === today ? ws.journalFor(iso) : ws.journalLocalFor(iso)
                             if (id) editPage.appWindow.showObject(id)
                             else editPage.appWindow.openCalendarDay(iso)

@@ -72,6 +72,22 @@ the same tag looks the same family of colour everywhere:
 
 Fixture: `fixtures/tags/colors.json`.
 
+## Vault settings and the journal day (product §20)
+
+Preferences shared by every device of a vault live in one hidden object, synced and encrypted like
+any other: `id` `yaop-vault-settings`, `type_id` `settings`, `properties.is_template: true`.
+Clients never list, search, count or link it, and never trash it.
+
+| Key | Wire value |
+|---|---|
+| `day_starts_at` | hour 0–6 when a new journal day starts. A number is truncated and clamped to 0–6; anything else (absent, text) is 0 |
+
+**Journal date** of an instant: the local calendar date of `local time − day_starts_at hours`. So
+with `4`, 01:30 on the 3rd belongs to the 2nd and 04:00 to the 3rd. Every place that means "today"
+for the journal (the daily note, quick capture, habits, "today" in calendars) uses it.
+
+Fixture: `fixtures/journal/day_start.json`.
+
 ## Habits (`type_id: "habit"`, product §24)
 
 Plain properties; **there are no computed fields** (streak, rate and calendar are computed when

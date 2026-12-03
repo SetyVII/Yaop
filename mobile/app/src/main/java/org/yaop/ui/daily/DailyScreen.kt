@@ -363,7 +363,7 @@ fun DailyScreen(
     val currentLocale = remember(configuration) {
         configuration.locales[0] ?: Locale.getDefault()
     }
-    var selectedDate by remember { mutableStateOf(initialDate ?: LocalDate.now()) }
+    var selectedDate by remember { mutableStateOf(initialDate ?: org.yaop.core.model.JournalDay.today()) }
     LaunchedEffect(initialDate) {
         if (initialDate != null) {
             selectedDate = initialDate
@@ -477,7 +477,7 @@ fun DailyScreen(
     val onQuickCreate: (String, Boolean) -> Unit = { titleText, isTask ->
         coroutineScope.launch {
             val newId = UUID.randomUUID().toString()
-            val targetInstant = if (selectedDate == LocalDate.now()) {
+            val targetInstant = if (selectedDate == org.yaop.core.model.JournalDay.today()) {
                 Instant.now()
             } else {
                 selectedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant()
@@ -509,7 +509,7 @@ fun DailyScreen(
     val onCreateObject: (String) -> Unit = { typeId ->
         coroutineScope.launch {
             val newId = UUID.randomUUID().toString()
-            val targetInstant = if (selectedDate == LocalDate.now()) {
+            val targetInstant = if (selectedDate == org.yaop.core.model.JournalDay.today()) {
                 Instant.now()
             } else {
                 selectedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant()
@@ -858,7 +858,7 @@ fun DailyContent(
                 color = AppColors.Accent,
             )
 
-            if (selectedDate == LocalDate.now()) {
+            if (selectedDate == org.yaop.core.model.JournalDay.today()) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -1210,7 +1210,7 @@ private fun UnifiedJournalCalendar(
     datesWithActivity: Set<LocalDate> = emptySet(),
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val today = remember { LocalDate.now() }
+    val today = remember { org.yaop.core.model.JournalDay.today() }
 
     // Week pager constants & state (2000-01-03 is a Monday)
     val baseWeekDate = remember { LocalDate.of(2000, 1, 3) }
@@ -1714,7 +1714,7 @@ private fun DailyReferenceColumn(
 fun DailyScreenPreview() {
     YaopTheme {
         DailyContent(
-            selectedDate = LocalDate.now(),
+            selectedDate = org.yaop.core.model.JournalDay.today(),
             onDateChange = {},
             currentDailyObject = null,
             onCreateDailyObject = {},

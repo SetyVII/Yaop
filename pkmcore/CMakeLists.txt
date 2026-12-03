@@ -29,6 +29,7 @@ add_library(pkmcore STATIC
     editor/imagecolors.h editor/imagecolors.cpp
     editor/objectops.h editor/objectops.cpp
     editor/tagcolor.h editor/tagcolor.cpp
+    editor/journalday.h editor/journalday.cpp
     editor/graph.h editor/graph.cpp
     editor/unlinked.h editor/unlinked.cpp
     editor/optionview.h editor/optionview.cpp

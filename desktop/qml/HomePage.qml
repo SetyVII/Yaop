@@ -24,7 +24,7 @@ Item {
 
     readonly property int dataRev: (visible && ws) ? ws.listRevision : 0
     readonly property bool wide: width > 900
-    readonly property string todayIso: Qt.formatDate(new Date(), "yyyy-MM-dd")
+    readonly property string todayIso: (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
 
     readonly property var todayTasks: { dataRev; return ws ? ws.tasksFor("today") : [] }
     readonly property var recent: { dataRev; return ws ? ws.recentObjects(8) : [] }

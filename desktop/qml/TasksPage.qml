@@ -213,7 +213,7 @@ Item {
                                     visible: taskRow.modelData.dueDate !== undefined
                                              && String(taskRow.modelData.dueDate).length > 0
                                     text: taskRow.modelData.dueDate !== undefined ? taskRow.modelData.dueDate : ""
-                                    color: String(taskRow.modelData.dueDate) < Qt.formatDate(new Date(), "yyyy-MM-dd")
+                                    color: String(taskRow.modelData.dueDate) < (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
                                            && !taskRow.visualDone ? Theme.late : Theme.label
                                     font.family: Theme.mono
                                     font.pixelSize: 11

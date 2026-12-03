@@ -141,7 +141,7 @@ fun HabitsListScreen(
     onOpen: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val today = LocalDate.now()
+    val today = org.yaop.core.model.JournalDay.today()
     val scope = rememberCoroutineScope()
     val habits = all.filter { with(HabitMath) { it.isHabit } && !it.isTemplate && HabitMath.state(it) != "archived" }
     val groups = listOf("morning" to R.string.habit_slot_morning, "afternoon" to R.string.habit_slot_afternoon,
@@ -200,7 +200,7 @@ private fun dayColor(h: PkmObject, d: LocalDate): Color {
 /** Habit object header: today's ring, streak / best / rate and a 26-week heat calendar (tap a day to log it). */
 @Composable
 fun HabitDetailPanel(habit: PkmObject, repository: PkmRepository, modifier: Modifier = Modifier) {
-    val today = LocalDate.now()
+    val today = org.yaop.core.model.JournalDay.today()
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(16.dp)
     val unit = HabitMath.unit(habit)

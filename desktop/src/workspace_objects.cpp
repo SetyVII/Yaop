@@ -1,5 +1,6 @@
 // Workspace: objects, types, properties, sets, tasks, habits and the journal.
 #include "workspace.h"
+#include "journalday.h"
 #include "objectops.h"
 #include "graph.h"
 #include "unlinked.h"
@@ -438,7 +439,7 @@ QVariantMap Workspace::runQuery(const QVariantMap &query, const QString &today) 
     for (const Object &o : m_objects)
         if (o.trashedAt.isEmpty() && (types.isEmpty() || types.contains(normalizeTypeId(o.typeId))))
             objects << queryWireOf(o);
-    const QString day = today.isEmpty() ? QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")) : today;
+    const QString day = today.isEmpty() ? journalToday() : today;
     const query::Result r = query::evaluate(QJsonObject::fromVariantMap(query), objects, day);
     QVariantMap out;
     if (!r.error.isEmpty()) {
@@ -1799,4 +1800,14 @@ void Workspace::completeTask(const QString &id)
     emit objectListChanged();
 }
 
+QString Workspace::journalToday() const
+{
+    int start = 0;
+    auto it = m_objects.find(QString::fromLatin1(journalday::kVaultSettingsId));
+    if (it != m_objects.end())
+        start = journalday::dayStartsAtOf(it.value().properties.value(QLatin1String("day_starts_at")));
+    return journalday::dateOf(QDateTime::currentDateTime(), start);
+}
+
 } // namespace pkm
+

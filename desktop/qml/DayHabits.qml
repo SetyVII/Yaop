@@ -15,7 +15,7 @@ ColumnLayout {
 
     readonly property var due: { rev; return ws ? ws.habits().filter(h => HabitMath.isDue(h, dh.day)) : [] }
     readonly property int doneCount: { rev; return due.filter(h => HabitMath.met(h, dh.day)).length }
-    readonly property bool future: Qt.formatDate(day, "yyyy-MM-dd") > Qt.formatDate(new Date(), "yyyy-MM-dd")
+    readonly property bool future: Qt.formatDate(day, "yyyy-MM-dd") > (ws ? ws.journalToday() : Qt.formatDate(new Date(), "yyyy-MM-dd"))
 
     spacing: 4
 

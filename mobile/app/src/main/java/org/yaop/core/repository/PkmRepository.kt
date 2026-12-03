@@ -1,5 +1,6 @@
 package org.yaop.core.repository
 
+import org.yaop.core.model.JournalDay
 import org.yaop.core.crypto.AndroidKeyStoreVault
 import org.yaop.core.crypto.vault.VaultCryptoSession
 import org.yaop.core.crypto.vault.VaultKeyStore
@@ -119,17 +120,29 @@ class PkmRepository(
         return listOf(canonical, typeId).distinct()
     }
 
+    /**
+     * The vault settings object (spec/object.md §Vault settings) is never shown: it only updates
+     * the shared journal day start.
+     */
+    private fun withoutSettings(objects: List<PkmObject>): List<PkmObject> {
+        val settings = objects.firstOrNull { it.id == JournalDay.VAULT_SETTINGS_ID } ?: return objects
+        JournalDay.dayStartsAt = JournalDay.dayStartsAtOf(
+            (settings.properties["day_starts_at"] as? PropertyValue.Number)?.value,
+        )
+        return objects.filter { it.id != JournalDay.VAULT_SETTINGS_ID }
+    }
+
     override fun getAllActiveObjects(): Flow<List<PkmObject>> =
         cachedFlow("all_active") {
             dao.getAllActiveObjects().map { list ->
-                val objects = list.mapNotNull(::decodeOrGetCached)
+                val objects = withoutSettings(list.mapNotNull(::decodeOrGetCached))
                 deduplicateMediaObjects(objects).also { cachedActiveObjectsList = it }
             }.distinctUntilChanged(::isUiEquivalentList).flowOn(Dispatchers.Default)
         }
 
     override suspend fun getAllActiveObjectsSnapshot(): List<PkmObject> = withContext(Dispatchers.IO) {
         val list = dao.getAllActiveObjectsSnapshot()
-        val objects = list.mapNotNull(::decodeOrGetCached)
+        val objects = withoutSettings(list.mapNotNull(::decodeOrGetCached))
         deduplicateMediaObjects(objects).also { cachedActiveObjectsList = it }
     }
 
@@ -425,7 +438,7 @@ class PkmRepository(
      */
     suspend fun runQuery(
         query: org.json.JSONObject,
-        today: java.time.LocalDate = java.time.LocalDate.now(),
+        today: java.time.LocalDate = org.yaop.core.model.JournalDay.today(),
     ): org.yaop.core.query.QueryEngine.Result = withContext(Dispatchers.Default) {
         val objects = getAllActiveObjectsSnapshot().map { obj ->
             SyncContractCodec.toServerJson(obj).apply {
@@ -512,7 +525,7 @@ class PkmRepository(
             .joinToString(" ") { "$it*" }
         if (ftsQuery.isBlank()) return getAllActiveObjects()
         return dao.search(ftsQuery).map { list ->
-            deduplicateMediaObjects(list.mapNotNull(::decodeOrGetCached))
+            deduplicateMediaObjects(withoutSettings(list.mapNotNull(::decodeOrGetCached)))
         }.distinctUntilChanged(::isUiEquivalentList).flowOn(Dispatchers.Default)
     }
 

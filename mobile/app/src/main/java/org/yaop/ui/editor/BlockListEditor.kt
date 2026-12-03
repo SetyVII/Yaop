@@ -3201,7 +3201,7 @@ fun BlockListEditor(
             EditorToolbarMode.RESULTS_MENTION -> {
                 {
                     val q = liveMentionQuery.orEmpty().trim()
-                    val today = LocalDate.now()
+                    val today = org.yaop.core.model.JournalDay.today()
                     val todayLabel = stringResource(R.string.date_today)
                     val tomorrowLabel = stringResource(R.string.date_tomorrow)
                     val yesterdayLabel = stringResource(R.string.date_yesterday)
