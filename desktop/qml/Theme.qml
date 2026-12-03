@@ -235,7 +235,7 @@ QtObject {
     function typeIcon(t) {
         switch (t) {
         case "tag": return "tag"
-        case "set": return "filter"
+        case "set": return "layout-grid"
         case "web": case "weblink": case "web_link": return "web"
         case "video": return "video"
         case "file": return "file"
@@ -246,7 +246,8 @@ QtObject {
         case "project": return "project"
         case "person": return "person"
         case "whiteboard": return "whiteboard"
-        case "collection": case "book": return "book"
+        case "collection": return "layout-grid"
+        case "book": return "book"
         case "pdf": return "pdf"
         case "audio": return "audio"
         case "image": return "image"

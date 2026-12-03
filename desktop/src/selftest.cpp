@@ -481,8 +481,10 @@ static void testOnboarding()
     unknown[5] = QStringLiteral("notaword");
     CHECK(VaultOnboarding::classify(unknown.join(QLatin1Char(' ')), *codec, nullptr) == VaultOnboarding::UnknownWord,
           "onboarding: restore classifies an unknown word");
-    QStringList bad = words;
-    bad[23] = (bad[23] == QLatin1String("abandon")) ? QStringLiteral("ability") : QStringLiteral("abandon");
+    // Fixed entropy: with a random phrase the swapped last word still had a valid checksum about
+    // once in 256 runs. All-zero entropy ends in "art", so "abandon" there is always wrong.
+    QStringList bad = codec->entropyToMnemonic(QByteArray(32, '\0')).split(QLatin1Char(' '));
+    bad[23] = QStringLiteral("abandon");
     CHECK(VaultOnboarding::classify(bad.join(QLatin1Char(' ')), *codec, nullptr) == VaultOnboarding::Checksum,
           "onboarding: restore classifies a checksum mismatch");
 

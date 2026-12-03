@@ -145,6 +145,15 @@ QImage PdfPageProvider::requestImage(const QString &id, QSize *size, const QSize
 // ---------------------------------------------------------------------------
 namespace {
 
+// Type and navigation icons shared with web and Android (Lucide, round caps).
+QByteArray lucidePathFor(const QString &name)
+{
+    static const QHash<QString, QByteArray> kLucide = {
+#include "lineicons.inc"
+    };
+    return kLucide.value(name);
+}
+
 QByteArray svgPathFor(const QString &name)
 {
     static const QHash<QString, QByteArray> kPaths = {
@@ -268,8 +277,13 @@ QImage IconProvider::requestImage(const QString &id, QSize *size, const QSize &r
     }
 
     QByteArray svg;
-    const QByteArray d = svgPathFor(name);
-    if (!d.isEmpty()) {
+    const QByteArray lucide = lucidePathFor(name);
+    const QByteArray d = lucide.isEmpty() ? svgPathFor(name) : QByteArray();
+    if (!lucide.isEmpty()) {
+        svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" "
+              "fill=\"none\" stroke=\"" + hex.toLatin1() + "\" stroke-width=\"1.75\" "
+              "stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"" + lucide + "\"/></svg>";
+    } else if (!d.isEmpty()) {
         svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" "
               "fill=\"none\" stroke=\"" + hex.toLatin1() + "\" stroke-width=\"1.5\" "
               "stroke-linecap=\"square\" stroke-linejoin=\"miter\"><path d=\"" + d + "\"/></svg>";
