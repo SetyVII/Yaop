@@ -1,0 +1,174 @@
+{
+ "name": "tag_colors",
+ "palette": {
+  "blue": "#1D4ED8",
+  "purple": "#6D28D9",
+  "red": "#B91C1C",
+  "green": "#15803D",
+  "yellow": "#A16207",
+  "orange": "#C2410C",
+  "teal": "#0F766E",
+  "pink": "#BE185D",
+  "ice": "#0E7490",
+  "gray": "#57534E"
+ },
+ "read": [
+  {
+   "value": "#1D4ED8",
+   "name": "blue"
+  },
+  {
+   "value": "#1d4ed8",
+   "name": "blue"
+  },
+  {
+   "value": "#6EAAFF",
+   "name": "blue"
+  },
+  {
+   "value": "#3E58EB",
+   "name": "blue"
+  },
+  {
+   "value": "#FFFFFF",
+   "name": "gray"
+  },
+  {
+   "value": "#ffffff",
+   "name": "gray"
+  },
+  {
+   "value": "#000000",
+   "name": "gray"
+  },
+  {
+   "value": "#FFD666",
+   "name": "yellow"
+  },
+  {
+   "value": "#FFB07A",
+   "name": "orange"
+  },
+  {
+   "value": "#FF786E",
+   "name": "red"
+  },
+  {
+   "value": "#FF8FB3",
+   "name": "pink"
+  },
+  {
+   "value": "#C2B2FF",
+   "name": "purple"
+  },
+  {
+   "value": "#BFE3FF",
+   "name": "ice"
+  },
+  {
+   "value": "#7AF0D0",
+   "name": "teal"
+  },
+  {
+   "value": "#7FE0A6",
+   "name": "green"
+  },
+  {
+   "value": "#FFB522",
+   "name": "yellow"
+  },
+  {
+   "value": "#F55522",
+   "name": "orange"
+  },
+  {
+   "value": "#E51CA0",
+   "name": "pink"
+  },
+  {
+   "value": "#AB50CC",
+   "name": "purple"
+  },
+  {
+   "value": "#2AA7EE",
+   "name": "ice"
+  },
+  {
+   "value": "#0FC8BA",
+   "name": "teal"
+  },
+  {
+   "value": "#5DD400",
+   "name": "green"
+  },
+  {
+   "value": "#8E8E93",
+   "name": "gray"
+  },
+  {
+   "value": "#10B981",
+   "name": "teal"
+  },
+  {
+   "value": "blue",
+   "name": "blue"
+  },
+  {
+   "value": "ICE",
+   "name": "ice"
+  },
+  {
+   "value": "gray",
+   "name": "gray"
+  },
+  {
+   "value": "#12345",
+   "name": null
+  },
+  {
+   "value": "red-ish",
+   "name": null
+  },
+  {
+   "value": "",
+   "name": null
+  }
+ ],
+ "default": [
+  {
+   "tag": "casa",
+   "key": "tag_casa",
+   "name": "blue"
+  },
+  {
+   "tag": "Trabajo",
+   "key": "tag_trabajo",
+   "name": "pink"
+  },
+  {
+   "tag": "ideas",
+   "key": "tag_ideas",
+   "name": "red"
+  },
+  {
+   "tag": "My Topic",
+   "key": "tag_my_topic",
+   "name": "purple"
+  },
+  {
+   "tag": "C++ / Rust!",
+   "key": "tag_c__rust",
+   "name": "purple"
+  },
+  {
+   "tag": "Ñandú",
+   "key": "tag_ñandú",
+   "name": "yellow"
+  },
+  {
+   "tag": "ai",
+   "key": "tag_ai",
+   "name": "purple"
+  }
+ ]
+}

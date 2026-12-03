@@ -245,10 +245,26 @@ ObjectType ObjectType::fromJson(const QJsonObject &o)
 {
     ObjectType t;
     t.id = normalizeTypeId(o.value(QLatin1String("id")).toString());
+    // spec/types.md rule 7: `name`, else the web's `labels`; a property's kind is `kind`, older
+    // Android ops wrote `type`.
+    const QJsonObject labels = o.value(QLatin1String("labels")).toObject();
     t.name = o.value(QLatin1String("name")).toString();
+    if (t.name.isEmpty())
+        t.name = labels.value(QLatin1String("es")).toString(labels.value(QLatin1String("en")).toString());
     t.icon = o.value(QLatin1String("icon")).toString();
     t.color = o.value(QLatin1String("color")).toString();
-    t.propertyDefs = o.value(QLatin1String("properties")).toArray();
+    for (const QJsonValue &v : o.value(QLatin1String("properties")).toArray()) {
+        QJsonObject p = v.toObject();
+        if (!p.contains(QLatin1String("kind")) && p.contains(QLatin1String("type")))
+            p.insert(QStringLiteral("kind"), p.value(QLatin1String("type")));
+        if (p.value(QLatin1String("name")).toString().isEmpty()) {
+            const QJsonObject pl = p.value(QLatin1String("labels")).toObject();
+            const QString n = pl.value(QLatin1String("es")).toString(pl.value(QLatin1String("en")).toString());
+            if (!n.isEmpty())
+                p.insert(QStringLiteral("name"), n);
+        }
+        t.propertyDefs.append(p);
+    }
     t.defaultTemplateId = o.value(QLatin1String("default_template_id")).toString();
     return t;
 }

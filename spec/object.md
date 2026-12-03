@@ -47,6 +47,31 @@ the blocks. If it arrives, it is kept as passthrough and nothing else.
   is never lost.
 - **Object tags**: `properties.tags` = `[name]`. The tag object's key is `tagKey(name)`.
 
+## Tag colours
+
+A tag object's colour travels as `icon.color_hex` (`#RRGGBB`), one of the canonical values of the
+10 palette names (`spec/fixtures/types/standard.json` `palette`):
+
+| name | hex | | name | hex |
+|---|---|---|---|---|
+| blue | `#1D4ED8` | | orange | `#C2410C` |
+| purple | `#6D28D9` | | teal | `#0F766E` |
+| red | `#B91C1C` | | pink | `#BE185D` |
+| green | `#15803D` | | ice | `#0E7490` |
+| yellow | `#A16207` | | gray | `#57534E` |
+
+Writing: a client picks a palette **name** and stores its canonical hex. Reading: every client
+turns the stored value into a name and draws it with its own theme (light and dark differ), so
+the same tag looks the same family of colour everywhere:
+
+1. a palette name (any case) is that name (older web objects kept it in `properties.color`);
+2. anything that is not `#RRGGBB` has no colour (step 4);
+3. a hex is converted to HSL: saturation < 0.18, lightness > 0.97 or < 0.05 is `gray`; otherwise
+   the name whose canonical hue is nearest on the circle (ties: palette order), gray excluded;
+4. no colour: `palette[(sum of the UTF-8 bytes of tagKey(name)) mod 9]` (gray never by default).
+
+Fixture: `fixtures/tags/colors.json`.
+
 ## Habits (`type_id: "habit"`, product §24)
 
 Plain properties; **there are no computed fields** (streak, rate and calendar are computed when

@@ -1576,7 +1576,7 @@ fun BlockListEditor(
             },
             onRemoveDirectTag = { tagName ->
                 val tagObj = allTags.find { it.plainTitle.equals(tagName, ignoreCase = true) }
-                val hex = tagObj?.icon?.colorHex ?: TagPalette.getColorHex(tagName.hashCode())
+                val hex = org.yaop.core.model.TagColors.displayHex(tagName, tagObj?.icon?.colorHex)
                 toggleObjectDirectTag(tagName, hex)
             },
         )

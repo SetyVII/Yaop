@@ -37,6 +37,11 @@ export interface TypeDef {
   id: string;
   labels: Record<string, string>;
   properties: PropertyDef[];
+  /** Custom types (spec/types.md rule 7): icon name or emoji, and a palette name or hex. */
+  icon?: string;
+  color?: string;
+  /** Keys of the type op this client does not model, sent back as they arrived. */
+  extra?: Record<string, unknown>;
 }
 
 export interface StandardTypes {
@@ -111,13 +116,58 @@ export function readTypeDef(value: unknown): TypeDef | null {
   const raw = value as Record<string, unknown>;
   const id = typeof raw['id'] === 'string' ? raw['id'] : '';
   if (id === '') return null;
-  const labels = (raw['labels'] as Record<string, string> | undefined) ?? { en: id };
+  // spec/types.md rule 7: desktop and Android write `name`, the web may have `labels` too.
+  const labels = readLabels(raw['labels'], raw['name'], id);
   const properties = Array.isArray(raw['properties'])
-    ? (raw['properties'] as PropertyDef[])
-        .filter((p) => typeof p?.key === 'string' && typeof p?.kind === 'string')
-        .map((p) => (p.options === undefined ? p : { ...p, options: readOptions(p.options) }))
+    ? (raw['properties'] as Record<string, unknown>[])
+        .map((p): PropertyDef | null => {
+          if (typeof p !== 'object' || p === null || typeof p['key'] !== 'string') return null;
+          const kind = typeof p['kind'] === 'string' ? p['kind'] : typeof p['type'] === 'string' ? p['type'] : '';
+          if (kind === '') return null;
+          const def = { ...p, kind, labels: readLabels(p['labels'], p['name'], p['key'] as string) } as unknown as PropertyDef;
+          delete (def as unknown as Record<string, unknown>)['type'];
+          delete (def as unknown as Record<string, unknown>)['name'];
+          return p['options'] === undefined ? def : { ...def, options: readOptions(p['options']) };
+        })
+        .filter((p): p is PropertyDef => p !== null)
     : [];
-  return { id, labels, properties };
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!['id', 'name', 'labels', 'icon', 'color', 'properties'].includes(k)) extra[k] = v;
+  }
+  const def: TypeDef = { id, labels, properties };
+  if (typeof raw['icon'] === 'string' && raw['icon'] !== '') def.icon = raw['icon'];
+  if (typeof raw['color'] === 'string' && raw['color'] !== '') def.color = raw['color'];
+  if (Object.keys(extra).length > 0) def.extra = extra;
+  return def;
+}
+
+/** The type op as every client reads it (spec/types.md rule 7): `name` always, `kind` per property. */
+export function typeDefWire(def: TypeDef): Record<string, unknown> {
+  const nameOf = (labels: Record<string, string>, fallback: string) => labels['es'] ?? labels['en'] ?? fallback;
+  const out: Record<string, unknown> = {
+    ...(def.extra ?? {}),
+    id: def.id,
+    name: nameOf(def.labels, def.id),
+    labels: def.labels,
+    properties: def.properties.map((p) => ({ ...p, name: nameOf(p.labels, p.key) })),
+  };
+  if (def.icon) out['icon'] = def.icon;
+  if (def.color) out['color'] = def.color;
+  return out;
+}
+
+function readLabels(labels: unknown, name: unknown, fallback: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof labels === 'object' && labels !== null) {
+    for (const [k, v] of Object.entries(labels as Record<string, unknown>)) if (typeof v === 'string' && v !== '') out[k] = v;
+  }
+  if (Object.keys(out).length === 0) {
+    const n = typeof name === 'string' && name !== '' ? name : fallback;
+    out['en'] = n;
+    out['es'] = n;
+  }
+  return out;
 }
 
 /**

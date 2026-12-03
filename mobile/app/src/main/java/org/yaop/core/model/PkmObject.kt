@@ -499,19 +499,8 @@ object DefaultTypes {
 }
 
 object TagPalette {
-    // 10 semantic content colors (--color-*)
-    val PALETTE = listOf(
-        "#FFB522", // --color-orange
-        "#ECD91B", // --color-yellow
-        "#F55522", // --color-red
-        "#E51CA0", // --color-pink
-        "#AB50CC", // --color-purple
-        "#3E58EB", // --color-cobalt
-        "#2AA7EE", // --color-ice
-        "#0FC8BA", // --color-teal
-        "#5DD400", // --color-lime
-        "#8E8E93", // --color-grey
-    )
+    /** Canonical tag colours (spec/object.md §Tag colours), gray left out of the rotation. */
+    val PALETTE: List<String> = TagColors.PALETTE.dropLast(1).map { it.second }
 
     fun getColorHex(index: Int): String {
         val positiveIndex = kotlin.math.abs(index)

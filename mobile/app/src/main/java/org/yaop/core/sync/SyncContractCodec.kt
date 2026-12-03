@@ -1187,6 +1187,8 @@ object SyncContractCodec {
     fun propertyDefToWire(def: PropertyDefinition): JSONObject = JSONObject().apply {
         put("key", def.id)
         put("name", def.name)
+        // spec/types.md rule 7: the kind is `kind`; `type` stays for Android builds that only read it.
+        put("kind", propertyKindToWire(def.kind))
         put("type", propertyKindToWire(def.kind))
         if (def.isSystem) put("is_system", true)
         if (def.kind == org.yaop.core.model.PropertyKind.OBJECT_SELECT) {
@@ -1207,8 +1209,8 @@ object SyncContractCodec {
     /** Wire property def → model. Options may be plain strings (server defaults) or objects. */
     fun propertyDefFromWire(raw: JSONObject): PropertyDefinition? {
         val key = raw.optString("key").takeIf { it.isNotBlank() } ?: return null
-        val name = raw.optString("name").takeIf { it.isNotBlank() } ?: key
-        val kind = propertyKindFromWire(raw.optString("type"))
+        val name = labelOf(raw) ?: key
+        val kind = propertyKindFromWire(raw.optString("kind").ifBlank { raw.optString("type") })
         val options = raw.optJSONArray("options")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
                 when (val el = arr.opt(i)) {
@@ -1255,23 +1257,40 @@ object SyncContractCodec {
         return JSONObject().apply {
             put("id", type.id)
             put("name", type.name)
-            put("icon", type.icon.iconName ?: "")
+            put("icon", type.icon.iconName ?: type.icon.emoji.orEmpty())
             put("color", type.colorHex)
             put("properties", customPropertyDefsToWire(type.defaultProperties))
             type.defaultTemplateId?.takeIf { it.isNotBlank() }?.let { put("default_template_id", it) }
         }
     }
 
+    /** Display name of a type or property op: `labels` of the device language, else `name`. */
+    private fun labelOf(raw: JSONObject): String? {
+        val labels = raw.optJSONObject("labels")
+        val lang = java.util.Locale.getDefault().language
+        return labels?.optString(lang)?.takeIf { it.isNotBlank() }
+            ?: raw.optString("name").takeIf { it.isNotBlank() }
+            ?: labels?.optString("es")?.takeIf { it.isNotBlank() }
+            ?: labels?.optString("en")?.takeIf { it.isNotBlank() }
+    }
+
     /** Wire JSON of a type definition → model (with the raw wire kept for passthrough). */
     fun typeFromWireJson(raw: JSONObject): ObjectType {
         val props = raw.optJSONArray("properties") ?: JSONArray()
         val defs = (0 until props.length()).mapNotNull { props.optJSONObject(it)?.let { p -> propertyDefFromWire(p) } }
-        val iconStr = raw.optString("icon")
+        val iconStr = raw.optString("icon").trim()
+        // spec/types.md rule 7: an icon is a name (ASCII) or an emoji; a colour reads like a tag colour.
+        val icon = when {
+            iconStr.isBlank() -> ObjectIcon(emoji = "🏷️")
+            iconStr.any { it.code > 127 } -> ObjectIcon(emoji = iconStr)
+            else -> ObjectIcon(iconName = iconStr)
+        }
+        val colorName = org.yaop.core.model.TagColors.nameOf(raw.optString("color"))
         return ObjectType(
             id = raw.optString("id"),
-            name = raw.optString("name"),
-            icon = if (iconStr.isBlank()) ObjectIcon(emoji = "🏷️") else ObjectIcon(iconName = iconStr),
-            colorHex = raw.optString("color").ifBlank { "#7B91AE" },
+            name = labelOf(raw) ?: raw.optString("id"),
+            icon = icon,
+            colorHex = org.yaop.core.model.TagColors.hexOf(colorName).ifBlank { "#7B91AE" },
             defaultProperties = defs,
             defaultTemplateId = raw.optString("default_template_id").takeIf { it.isNotBlank() },
             wireRaw = raw.toString(),

@@ -1,0 +1,136 @@
+{
+ "name": "custom_type_ops",
+ "cases": [
+  {
+   "from": "desktop",
+   "wire": {
+    "id": "custom_recipe",
+    "name": "Receta",
+    "icon": "recipe",
+    "color": "#FFB07A",
+    "properties": [
+     {
+      "key": "time",
+      "name": "Tiempo",
+      "kind": "number"
+     },
+     {
+      "key": "diet",
+      "name": "Dieta",
+      "kind": "select",
+      "options": [
+       {
+        "id": "veg",
+        "label": "Vegetariana",
+        "color": "green"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "name": "Receta",
+    "icon": "recipe",
+    "color": "orange",
+    "properties": [
+     {
+      "key": "time",
+      "name": "Tiempo",
+      "kind": "number"
+     },
+     {
+      "key": "diet",
+      "name": "Dieta",
+      "kind": "select"
+     }
+    ]
+   }
+  },
+  {
+   "from": "android (before kind)",
+   "wire": {
+    "id": "custom_ab12cd34",
+    "name": "Viaje",
+    "icon": "",
+    "color": "#3E58EB",
+    "properties": [
+     {
+      "key": "pais",
+      "name": "País",
+      "type": "text"
+     },
+     {
+      "key": "fecha",
+      "name": "Fecha",
+      "type": "date"
+     }
+    ]
+   },
+   "expect": {
+    "name": "Viaje",
+    "icon": "",
+    "color": "blue",
+    "properties": [
+     {
+      "key": "pais",
+      "name": "País",
+      "kind": "text"
+     },
+     {
+      "key": "fecha",
+      "name": "Fecha",
+      "kind": "date"
+     }
+    ]
+   }
+  },
+  {
+   "from": "android emoji",
+   "wire": {
+    "id": "custom_plant",
+    "name": "Planta",
+    "icon": "🌿",
+    "color": "green",
+    "properties": []
+   },
+   "expect": {
+    "name": "Planta",
+    "icon": "🌿",
+    "color": "green",
+    "properties": []
+   }
+  },
+  {
+   "from": "web",
+   "wire": {
+    "id": "custom_film",
+    "labels": {
+     "en": "Film",
+     "es": "Película"
+    },
+    "properties": [
+     {
+      "key": "year",
+      "labels": {
+       "en": "Year",
+       "es": "Año"
+      },
+      "kind": "number"
+     }
+    ]
+   },
+   "expect": {
+    "name": "Película",
+    "icon": "",
+    "color": "",
+    "properties": [
+     {
+      "key": "year",
+      "name": "Año",
+      "kind": "number"
+     }
+    ]
+   }
+  }
+ ]
+}

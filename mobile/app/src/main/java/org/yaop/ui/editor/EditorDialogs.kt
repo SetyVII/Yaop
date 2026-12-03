@@ -2141,14 +2141,9 @@ object TagPalette {
     }
 
     fun getColor(name: String, customHex: String? = null): Color {
-        parseHexColor(customHex)?.let { return it }
-        if (!customHex.isNullOrBlank()) {
-            val parsed = runCatching { Color(customHex.toColorInt()) }.getOrNull()
-            if (parsed != null) return parsed
-        }
-        val hex = org.yaop.core.model.TagPalette.getColorHex(name.trim().lowercase().hashCode())
-        return parseHexColor(hex)
-            ?: runCatching { Color(hex.toColorInt()) }.getOrDefault(Color(0xFF10B981))
+        // Read as a palette name (the same on every client), drawn with its canonical shade.
+        val hex = org.yaop.core.model.TagColors.displayHex(name, customHex)
+        return parseHexColor(hex) ?: Color(0xFF57534E)
     }
 
     /**
@@ -2157,7 +2152,7 @@ object TagPalette {
      */
     fun getTextColor(name: String, customHex: String? = null): Color {
         val base = getColor(name, customHex)
-        return lerp(base, AppColors.TextPrimary, 0.45f)
+        return lerp(base, AppColors.TextPrimary, 0.15f)
     }
 
     /**
@@ -2218,7 +2213,7 @@ fun TagSelectionBottomSheet(
             TagItemUi(
                 id = tag.id,
                 name = tag.plainTitle,
-                colorHex = tag.icon?.colorHex ?: TagPalette.getColorHex(abs(tag.plainTitle.hashCode())),
+                colorHex = org.yaop.core.model.TagColors.displayHex(tag.plainTitle, tag.icon?.colorHex),
             )
         }
     }

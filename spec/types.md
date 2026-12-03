@@ -56,6 +56,16 @@ with the rules below (`tools/check.sh`).
    Standard options cannot be removed.
 6. Custom types carry their property definitions in the type op (`{id, key, name, kind,
    options?: [{id, label, color}]}`), with the same value rules.
+7. The type op (kind `type`) is `{id, name, labels?, icon?, color?, properties, default_template_id?}`:
+   - `name` is the display name every client reads; `labels` (`{en, es}`) is optional and, when a
+     client has it, wins for that language. Writers always write `name` (the label of the user's
+     language) and keep `labels` if they have it.
+   - `icon` is an icon name (ASCII, e.g. `recipe`) or one emoji; empty or absent = the default.
+   - `color` is read like a tag colour (`spec/object.md` §Tag colours): a palette name or a hex.
+   - A property's kind is `kind`. Older Android ops wrote `type`: readers take `kind`, else `type`;
+     writers write `kind`.
+   - Keys a client does not model are sent back as they arrived.
+   Fixture: `fixtures/types/custom_type_ops.json` (the shapes desktop, Android and web wrote).
 
 ## Changing the contract
 

@@ -1,5 +1,6 @@
 // Workspace: local search, @-mentions, tag suggestions and backlinks.
 #include "workspace.h"
+#include "tagcolor.h"
 #include "backup.h"
 #include "syncpolicy.h"
 #include "query.h"
@@ -297,26 +298,21 @@ QString Workspace::tagColor(const QString &tagName) const
 {
     const QString clean = QString(tagName).remove(QLatin1Char('#')).trimmed();
     if (clean.isEmpty())
-        return QStringLiteral("#C9F2A6");
-    const QString id = tagKey(clean);
-    auto it = m_objects.find(id);
-    if (it != m_objects.end()) {
-        const QString explicitHex = it.value().icon().colorHex;
-        if (!explicitHex.isEmpty())
-            return explicitHex;
-    }
-    // Curated readable tag accents matching Theme palette
-    static const char *const kPalette[] = {
-        "#A387FF", // violet (e.g. AI)
-        "#7EA6FF", // ice blue
-        "#7AF0D0", // teal
-        "#C9F2A6", // tagGreen
-        "#FFB38A", // peach
-        "#FF8FB3", // pink
-        "#FFD166", // warm gold
+        return QStringLiteral("#7FE0A6");
+    // spec/object.md §Tag colours: the stored hex is read as a palette name (the same on every
+    // client) and drawn with this theme's shade (Theme.qml paletteHex).
+    QString name;
+    auto it = m_objects.find(tagKey(clean));
+    if (it != m_objects.end())
+        name = tagcolor::nameOf(it.value().icon().colorHex);
+    if (name.isEmpty())
+        name = tagcolor::defaultFor(clean);
+    static const QHash<QString, QString> kShade = {
+        { "yellow", "#FFD666" }, { "orange", "#FFB07A" }, { "red", "#FF786E" }, { "pink", "#FF8FB3" },
+        { "purple", "#C2B2FF" }, { "blue", "#6EAAFF" }, { "ice", "#BFE3FF" }, { "teal", "#7AF0D0" },
+        { "green", "#7FE0A6" }, { "gray", "#FFFFFF" },
     };
-    const uint h = qHash(id);
-    return QString::fromLatin1(kPalette[h % (sizeof(kPalette) / sizeof(kPalette[0]))]);
+    return kShade.value(name, QStringLiteral("#FFFFFF"));
 }
 
 void Workspace::setTagColor(const QString &tagName, const QString &colorHex)
@@ -329,10 +325,12 @@ void Workspace::setTagColor(const QString &tagName, const QString &colorHex)
         return;
     Object next = it.value();
     QJsonObject iconObj = next.properties.value(QLatin1String("icon")).toObject();
-    if (colorHex.trimmed().isEmpty()) {
+    // Stored as the canonical hex of the picked palette name (the shade shown here is local).
+    const QString canonical = tagcolor::hexOf(tagcolor::nameOf(colorHex));
+    if (canonical.isEmpty()) {
         iconObj.remove(QStringLiteral("color_hex"));
     } else {
-        iconObj.insert(QStringLiteral("color_hex"), colorHex.trimmed());
+        iconObj.insert(QStringLiteral("color_hex"), canonical);
         if (iconObj.value(QLatin1String("emoji")).toString().isEmpty()
             && iconObj.value(QLatin1String("icon_name")).toString().isEmpty())
             iconObj.insert(QStringLiteral("icon_name"), QStringLiteral("tag"));

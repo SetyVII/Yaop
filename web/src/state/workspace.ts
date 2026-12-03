@@ -7,11 +7,12 @@ import { HybridLogicalClock, compareHlc, hlcNodeFor } from '../core/merge/hlc';
 import { stamp } from '../core/merge/stamp';
 import { merge } from '../core/merge/merge';
 import { deriveLinks, tagKey } from '../core/merge/blocks';
+import { tagColorHex, tagColorName, tagDefaultColor } from '../core/model/tagcolor';
 import { changeType, isFixedType } from '../core/merge/merge';
 import { metaOf, readWireObject, wireObjectJson, type WireObject } from '../core/model/wireobject';
 import { normalizeBlocks } from '../core/model/doc';
-import { STANDARD_TYPES, mergeTypeDef, propertyKeys, readTypeDef, standardType, type TypeDef } from '../core/model/typedef';
-import { Json, JsonObject, canonicalJson } from '../core/model/wire';
+import { STANDARD_TYPES, mergeTypeDef, propertyKeys, readTypeDef, standardType, typeDefWire, type TypeDef } from '../core/model/typedef';
+import { Json, JsonObject, canonicalJson, isJsonObject } from '../core/model/wire';
 import { SearchIndex, type IndexedDoc } from '../core/search/fts';
 import { VaultDb, type OutboxEntry, type StoredRecord } from '../core/storage/vaultdb';
 import {
@@ -355,7 +356,12 @@ export class Workspace {
       const clean = object.title.replace(/^#/, '').trim();
       if (clean === '') continue;
       const k = tagKey(clean);
-      const color = typeof object.properties['color'] === 'string' ? object.properties['color'] : 'gray';
+      // spec/object.md §Tag colours: icon.color_hex, then the old web key, then the shared default.
+      const icon = object.properties['icon'];
+      const color =
+        tagColorName(icon && typeof icon === 'object' && !Array.isArray(icon) ? (icon as JsonObject)['color_hex'] : undefined) ||
+        tagColorName(object.properties['color']) ||
+        tagDefaultColor(clean);
       const parent = typeof object.properties['parent'] === 'string' ? object.properties['parent'] : '';
       byKey.set(k, { name: clean, color, parent, objects: new Set(), blocks: [] });
     }
@@ -605,7 +611,18 @@ export class Workspace {
     const id = tagKey(name);
     if (!this.objects.has(id)) await this.create({ id, typeId: 'tag', title: name });
     await this.patch(id, (object) => {
-      if (patch.color !== undefined) object.properties = { ...object.properties, color: patch.color };
+      if (patch.color !== undefined) {
+        // Stored where desktop and Android read it: the canonical hex in icon.color_hex.
+        const properties = { ...object.properties };
+        const icon = isJsonObject(properties['icon']) ? { ...(properties['icon'] as JsonObject) } : {};
+        const hex = tagColorHex(patch.color === 'cyan' ? 'ice' : patch.color);
+        if (hex === '') delete icon['color_hex'];
+        else icon['color_hex'] = hex;
+        if (Object.keys(icon).length === 0) delete properties['icon'];
+        else properties['icon'] = icon;
+        delete properties['color'];
+        object.properties = properties;
+      }
       if (patch.parent !== undefined) object.properties = { ...object.properties, parent: patch.parent };
     });
   }
@@ -659,7 +676,7 @@ export class Workspace {
 
   async saveType(def: TypeDef): Promise<void> {
     this.types.set(def.id, def);
-    const record = await sealRecord(this.session, 'type', def.id, def as unknown as Json);
+    const record = await sealRecord(this.session, 'type', def.id, typeDefWire(def) as unknown as Json);
     await this.db.putRecord(toStored(record));
     await this.enqueue('type', def.id, record.wireId, record.blob);
     this.emit();
@@ -740,7 +757,7 @@ export class Workspace {
       const def = readTypeDef(payload);
       if (!def) return 'skipped';
       this.types.set(def.id, def);
-      const record = await sealRecord(this.session, 'type', def.id, def as unknown as Json);
+      const record = await sealRecord(this.session, 'type', def.id, typeDefWire(def) as unknown as Json);
       await this.db.putRecord(toStored(record));
       this.emit();
       return 'applied';

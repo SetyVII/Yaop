@@ -368,3 +368,17 @@ describe('workspace: duplicate and pin', () => {
     ws.lock();
   });
 });
+
+describe('workspace: tag colours travel as icon.color_hex', () => {
+  it('stores the canonical hex and reads it back as the palette name', async () => {
+    const { ws } = await workspace();
+    const note = await ws.create({ typeId: 'note', title: 'Nota' });
+    await ws.addTag(note.id, 'casa');
+    await ws.setTagMeta('casa', { color: 'teal' });
+    const tag = ws.all().find((item) => item.type_id === 'tag')!;
+    expect(tag.properties['icon']).toEqual({ color_hex: '#0F766E' });
+    expect(tag.properties['color']).toBeUndefined();
+    expect(ws.tagIndex().get('casa')?.color).toBe('teal');
+    ws.lock();
+  });
+});

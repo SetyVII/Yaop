@@ -12,6 +12,7 @@
 #include "unlinked.h"
 #include "optionview.h"
 #include "textstats.h"
+#include "tagcolor.h"
 #include "collection.h"
 #include "history.h"
 #include <QImage>
@@ -732,6 +733,55 @@ static void testConformanceDocRoundTrip()
     }
 }
 
+// spec/fixtures/tags/colors.json: the same tag colour on every client.
+static void testConformanceTagColors()
+{
+    bool found = false;
+    for (const auto &fx : loadFixtures(QStringLiteral("tags"))) {
+        found = true;
+        const QJsonObject pal = fx.second.value(QLatin1String("palette")).toObject();
+        for (auto it = pal.begin(); it != pal.end(); ++it)
+            CHECK(tagcolor::hexOf(it.key()) == it.value().toString(), qPrintable(QStringLiteral("tag hex ") + it.key()));
+        for (const QJsonValue &v : fx.second.value(QLatin1String("read")).toArray()) {
+            const QJsonObject c = v.toObject();
+            const QString want = c.value(QLatin1String("name")).isNull() ? QString() : c.value(QLatin1String("name")).toString();
+            CHECK(tagcolor::nameOf(c.value(QLatin1String("value")).toString()) == want,
+                  qPrintable(QStringLiteral("tag colour ") + c.value(QLatin1String("value")).toString()));
+        }
+        for (const QJsonValue &v : fx.second.value(QLatin1String("default")).toArray()) {
+            const QJsonObject c = v.toObject();
+            CHECK(tagcolor::defaultFor(c.value(QLatin1String("tag")).toString()) == c.value(QLatin1String("name")).toString(),
+                  qPrintable(QStringLiteral("tag default ") + c.value(QLatin1String("tag")).toString()));
+        }
+    }
+    CHECK(found, "tag_colors fixture present");
+}
+
+// spec/fixtures/types/custom_type_ops.json: a custom type reads the same whichever client wrote it.
+static void testConformanceCustomTypeOps()
+{
+    QFile f(specDir() + QStringLiteral("/types/custom_type_ops.json"));
+    CHECK(f.open(QIODevice::ReadOnly), "custom_type_ops fixture present");
+    for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String("cases")).toArray()) {
+        const QJsonObject c = v.toObject();
+        const QJsonObject want = c.value(QLatin1String("expect")).toObject();
+        const ObjectType t = ObjectType::fromJson(c.value(QLatin1String("wire")).toObject());
+        const QString from = c.value(QLatin1String("from")).toString();
+        CHECK(t.name == want.value(QLatin1String("name")).toString(), qPrintable(QStringLiteral("type name ") + from));
+        CHECK(t.icon == want.value(QLatin1String("icon")).toString(), qPrintable(QStringLiteral("type icon ") + from));
+        CHECK(tagcolor::nameOf(t.color) == want.value(QLatin1String("color")).toString(), qPrintable(QStringLiteral("type colour ") + from));
+        const QJsonArray props = want.value(QLatin1String("properties")).toArray();
+        CHECK(t.propertyDefs.size() == props.size(), qPrintable(QStringLiteral("type properties ") + from));
+        for (int i = 0; i < qMin(props.size(), t.propertyDefs.size()); ++i) {
+            const QJsonObject p = t.propertyDefs[i].toObject(), w = props[i].toObject();
+            CHECK(p.value(QLatin1String("key")) == w.value(QLatin1String("key"))
+                      && p.value(QLatin1String("name")) == w.value(QLatin1String("name"))
+                      && p.value(QLatin1String("kind")) == w.value(QLatin1String("kind")),
+                  qPrintable(QStringLiteral("type property ") + from));
+        }
+    }
+}
+
 static void testConformanceLinks()
 {
     for (const auto &fx : loadFixtures(QStringLiteral("links"))) {
@@ -869,11 +919,13 @@ static QByteArray mergCanon(const QJsonObject &o)
 // spec/types.md: the baked-in standard types are the fixture, valid, and resolve labels per language.
 static void testStandardTypes()
 {
-    const auto fx = loadFixtures(QStringLiteral("types"));
-    CHECK(fx.size() == 1, "types fixture present");
-    if (fx.isEmpty())
+    QJsonObject file;
+    for (const auto &f : loadFixtures(QStringLiteral("types")))
+        if (f.first == QLatin1String("standard.json"))
+            file = f.second;
+    CHECK(!file.isEmpty(), "types fixture present");
+    if (file.isEmpty())
         return;
-    const QJsonObject file = fx.first().second;
     CHECK(pkm::standardTypesDoc() == file, "baked-in :/types/standard.json equals spec/fixtures/types/standard.json");
     const QStringList problems = pkm::validateStandardTypes(file);
     CHECK(problems.isEmpty(), qPrintable(QStringLiteral("standard types valid: ") + problems.join(QStringLiteral("; "))));
@@ -1451,6 +1503,8 @@ int runEditorTests()
     testConformanceHlc();
     testConformanceDocRoundTrip();
     testConformanceLinks();
+    testConformanceTagColors();
+    testConformanceCustomTypeOps();
     testConformanceObjectRoundTrip();
     testConformanceStamp();
     testConformanceMerge();
