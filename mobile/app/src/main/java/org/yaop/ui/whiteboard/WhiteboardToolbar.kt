@@ -187,6 +187,7 @@ fun WhiteboardToolbar(
                 onClick = {
                     dismissKeyboard()
                     state.isFingerBrushMode = !state.isFingerBrushMode
+                    state.fingerBrushChosen = true
                 },
             )
             ToolbarToolItem(

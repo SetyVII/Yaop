@@ -57,9 +57,14 @@ class WhiteboardState(
 
     // Tablet & Touch mode: when true, finger draws as a brush; when false, stylus draws and finger pans with palm rejection
     var isFingerBrushMode by mutableStateOf(true)
+    /** Last time a pen touched or hovered: touches right after it are a resting palm (ms). */
+    var penSeenAt = 0L
+    /** The user picked finger drawing themselves; a pen showing up no longer switches it off. */
+    var fingerBrushChosen = false
 
     // Drawing & Styling preferences
-    var activeInkColor by mutableStateOf(WhiteboardPalette.INK_WHITE)
+    // Readable on the light canvas; stored as the palette's gray (spec/whiteboard.md).
+    var activeInkColor by mutableStateOf("#57534E")
     var activeStrokeWidth by mutableStateOf(3.5f)
     var activeStickyColor by mutableStateOf(WhiteboardPalette.STICKY_YELLOW)
 

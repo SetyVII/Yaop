@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
@@ -85,13 +86,23 @@ fun WhiteboardCanvas(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val isStylus = down.type == PointerType.Stylus
+                    // The pen's eraser end, or the S Pen side button held while writing, erases.
+                    val isPenEraser = down.type == PointerType.Eraser ||
+                        (isStylus && currentEvent.buttons.isPressed(STYLUS_PRIMARY_BUTTON))
+                    if (isStylus || isPenEraser) {
+                        state.penSeenAt = down.uptimeMillis
+                        // A pen is here: the pen draws and the finger moves, unless the user chose otherwise.
+                        if (!state.fingerBrushChosen) state.isFingerBrushMode = false
+                    } else if (down.type == PointerType.Touch && down.uptimeMillis - state.penSeenAt < PALM_WINDOW_MS) {
+                        return@awaitEachGesture // a palm resting while writing
+                    }
                     val isDrawingTool = state.activeTool == WhiteboardTool.PEN || state.activeTool == WhiteboardTool.HIGHLIGHTER
-                    val shouldDraw = if (state.isFingerBrushMode) {
+                    val shouldDraw = !isPenEraser && if (state.isFingerBrushMode) {
                         isStylus || isDrawingTool
                     } else {
                         isStylus || (down.type != PointerType.Touch && isDrawingTool)
                     }
-                    val isEraser = state.activeTool == WhiteboardTool.ERASER
+                    val isEraser = isPenEraser || state.activeTool == WhiteboardTool.ERASER
                     val isPanTool = state.activeTool == WhiteboardTool.PAN
 
                     val canvasDownPos = WhiteboardMath.screenToCanvas(down.position, state.viewport)
@@ -113,7 +124,10 @@ fun WhiteboardCanvas(
                                 state.endStroke()
                                 break
                             }
+                            // Points the system batched between frames keep the line smooth.
+                            change.historical.forEach { state.addStrokePoint(it.position, pressure = change.pressure) }
                             state.addStrokePoint(change.position, pressure = change.pressure)
+                            if (isStylus) state.penSeenAt = change.uptimeMillis
                             change.consume()
                         }
                     } else if (isEraser) {
@@ -206,15 +220,15 @@ fun WhiteboardCanvas(
                     state.activeStrokeWidth * viewport.zoom
                 }
 
-                drawPath(
-                    path = strokePath,
-                    color = strokeColor,
-                    style = Stroke(
-                        width = strokeWidth,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
+                if (state.isDrawingHighlighter) {
+                    drawPath(
+                        path = strokePath,
+                        color = strokeColor,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                } else {
+                    drawPressureInk(screenPoints, state.activeStrokePoints.map { it.pressure }, strokeColor, strokeWidth)
+                }
             }
         }
 
@@ -388,14 +402,37 @@ private fun DrawScope.drawStrokes(
 
         val strokeWidth = stroke.strokeWidth * viewport.zoom
 
-        drawPath(
-            path = strokePath,
-            color = strokeColor,
-            style = Stroke(
-                width = strokeWidth,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            ),
+        if (stroke.isHighlighter) {
+            drawPath(
+                path = strokePath,
+                color = strokeColor,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        } else {
+            drawPressureInk(screenPoints, stroke.points.map { it.pressure }, strokeColor, strokeWidth)
+        }
+    }
+}
+
+/** Ink whose width follows the pen pressure of each segment (finger and mouse report 1.0). */
+private fun DrawScope.drawPressureInk(points: List<Offset>, pressures: List<Float>, color: Color, baseWidth: Float) {
+    if (points.size == 1) {
+        drawCircle(color, radius = baseWidth * 0.5f, center = points[0])
+        return
+    }
+    for (i in 1 until points.size) {
+        val p = ((pressures.getOrElse(i - 1) { 1f } + pressures.getOrElse(i) { 1f }) / 2f).coerceIn(0f, 1f)
+        drawLine(
+            color = color,
+            start = points[i - 1],
+            end = points[i],
+            strokeWidth = baseWidth * (0.45f + 0.65f * p),
+            cap = StrokeCap.Round,
         )
     }
 }
+
+/** MotionEvent.BUTTON_STYLUS_PRIMARY (1 shl 5): the S Pen side button. */
+private const val STYLUS_PRIMARY_BUTTON = 5
+/** Touches this soon after the pen are treated as the writing hand's palm. */
+private const val PALM_WINDOW_MS = 600L

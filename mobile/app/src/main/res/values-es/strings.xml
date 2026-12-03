@@ -644,7 +644,7 @@
 
     <!-- Whiteboard & Infinite Canvas -->
     <string name="object_type_whiteboard">Pizarra</string>
-    <string name="block_type_canvas">Lienzo de Pizarra</string>
+    <string name="block_type_canvas">Dibujo</string>
     <string name="whiteboard_tool_select">Seleccionar</string>
     <string name="whiteboard_tool_pan">Mover lienzo</string>
     <string name="whiteboard_tool_card">Añadir objeto</string>

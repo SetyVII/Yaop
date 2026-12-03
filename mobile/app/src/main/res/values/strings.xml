@@ -615,7 +615,7 @@
     <string name="object_type_collection">Collection</string>
     <string name="object_type_tag">Tag</string>
     <string name="object_type_whiteboard">Whiteboard</string>
-    <string name="block_type_canvas">Whiteboard Canvas</string>
+    <string name="block_type_canvas">Drawing</string>
 
     <!-- Whiteboard & Infinite Canvas -->
     <string name="whiteboard_tool_select">Select</string>

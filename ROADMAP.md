@@ -96,7 +96,9 @@ mobile and desktop, then a test that both pass.
       objects count as references. Phase 1 done: contract `spec/whiteboard.md` (one `wb:<id>`
       property per element, per-key merge), legacy `canvas_data` migration and links in Go, web,
       C++ and Kotlin. Phase 2 done: the Android board reads and writes `wb:` keys (BoardModel),
-      migrates old boards on first save, pan/zoom kept per device. Next: Jetpack Ink, web and desktop.
+      migrates old boards on first save, pan/zoom kept per device. Phase 3 done: pen draws / finger
+      moves, palm rejection, S Pen eraser end and side button erase, pressure width, Drawing block.
+      Next: web and desktop; Jetpack Ink front-buffered rendering for lower latency.
 - [x] Document-level undo/redo (desktop: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Android still to do).
 - [ ] Translation catalogs (`.ts`, es/en).
 - [ ] Trusted node (§23): thumbnails, video posters, PDF text, compaction, integrity checks;
