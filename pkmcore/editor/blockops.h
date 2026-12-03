@@ -47,8 +47,11 @@ struct VisibleEntry {
     bool lastInGroup = false;
     bool selected = false;
 };
-QVector<VisibleEntry> visibleEntries(const Blocks &blocks, const QSet<QString> &collapsedIds = {},
-                                      const QSet<QString> &selectedIds = {});
+QVector<VisibleEntry> visibleEntries(const Blocks &blocks, const QSet<QString> &selectedIds = {});
+/// Blocks a closed toggle at `index` hides (0 for anything else).
+int hiddenChildCount(const Blocks &blocks, int index);
+/// Opens the closed toggles of `after` that would hide a block that was on screen in `before`.
+Blocks keepVisible(const Blocks &before, Blocks after);
 
 struct MarkdownResult {
     enum Kind { None, Transform, Divider } kind = None;

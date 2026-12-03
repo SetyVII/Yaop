@@ -26,6 +26,7 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QDir>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QFile>
@@ -509,6 +510,121 @@ static void testReorderSubtree()
     CHECK(r3.size() == blocks.size() && r3[2].id == "c", "drop inside itself is no-op");
     Blocks r4 = blockops::reorderSubtree(blocks, 1, 1);
     CHECK(r4[1].id == "b", "drop on itself is no-op");
+}
+
+// Random documents and long random interaction sequences (seeded, so a failure replays): whatever
+// the user does, no text is lost, ids stay unique and no edit hides a block that was on screen.
+static void testRandomInteractions()
+{
+    const QStringList types = { BlockType::Paragraph, BlockType::Heading, BlockType::BulletList,
+                                       BlockType::NumberedList, BlockType::Todo, BlockType::Toggle,
+                                       BlockType::Quote, BlockType::Callout, BlockType::Divider };
+    auto letters = [](const Blocks &blocks) {
+        QString all;
+        for (const Block &b : blocks)
+            all += runsToPlainText(b.runs);
+        std::sort(all.begin(), all.end());
+        return all;
+    };
+    auto visibleIds = [](const Blocks &blocks) {
+        QSet<QString> ids;
+        for (const auto &e : blockops::visibleEntries(blocks))
+            ids.insert(e.block->id);
+        return ids;
+    };
+    bool ok = true;
+    for (quint32 seed = 1; seed <= 200 && ok; ++seed) {
+        QRandomGenerator rng(seed);
+        Blocks blocks;
+        const int size = 4 + rng.bounded(20);
+        for (int i = 0; i < size; ++i) {
+            Block b;
+            b.id = QStringLiteral("b%1").arg(i);
+            b.type = types[rng.bounded(types.size())];
+            if (b.isTextual()) {
+                b.indentLevel = rng.bounded(4);
+                if (rng.bounded(4) > 0) {
+                    Run r;
+                    r.text = QStringLiteral("w%1 ñé").arg(i);
+                    b.runs = { r };
+                }
+            }
+            b.expanded = b.type == BlockType::Toggle && rng.bounded(2);
+            blocks.append(b);
+        }
+        for (int step = 0; step < 150 && ok; ++step) {
+            const auto entries = blockops::visibleEntries(blocks);
+            const int idx = entries[rng.bounded(entries.size())].index;
+            const Block current = blocks[idx];
+            const Blocks before = blocks;
+            QString focus;
+            const int op = rng.bounded(4);
+            if (op == 0 && current.isTextual()) {
+                const int caret = rng.bounded(int(runsToPlainText(current.runs).size()) + 1);
+                const auto r = blockops::splitOnEnterAtOffset(current, caret);
+                blocks[idx] = r.updatedCurrent;
+                if (r.kind == blockops::SplitResult::Split) {
+                    blocks.insert(idx + 1 + blockops::hiddenChildCount(before, idx), r.newNext);
+                    focus = r.newNext.id;
+                }
+            } else if (op == 1 && current.isTextual()) {
+                const auto r = blockops::handleBackspaceAtStart(blocks, idx);
+                if (r.kind == blockops::BackspaceResult::DeleteEmpty
+                    || r.kind == blockops::BackspaceResult::MergeWithPrevious) {
+                    blocks = r.updatedBlocks;
+                    focus = r.previousBlockId;
+                } else if (r.kind != blockops::BackspaceResult::NoOp) {
+                    blocks[idx] = r.demotedBlock;
+                    blocks = blockops::keepVisible(before, blocks);
+                }
+            } else if (op == 2) {
+                blocks = blockops::indentSelected(blocks, { current.id }, rng.bounded(2) ? 1 : -1);
+            } else if (current.type == BlockType::Toggle) {
+                blocks[idx].expanded = !blocks[idx].expanded;
+                continue;
+            }
+            blocks = blockops::renumberLists(blocks);
+
+            QSet<QString> ids;
+            for (const Block &b : blocks)
+                ids.insert(b.id);
+            const QSet<QString> now = visibleIds(blocks);
+            ok = ids.size() == blocks.size() && letters(blocks) == letters(before)
+                 && (focus.isEmpty() || now.contains(focus));
+            for (const QString &id : visibleIds(before))
+                ok = ok && (!ids.contains(id) || now.contains(id));
+            if (!ok)
+                std::printf("random interactions: seed %u step %d op %d\n", seed, step, op);
+        }
+    }
+    CHECK(ok, "random interactions keep text, ids and visible blocks");
+}
+
+static void testClosedToggles()
+{
+    auto block = [](const char *id, const char *type, int indent) {
+        Block b;
+        b.id = id;
+        b.type = type;
+        b.indentLevel = indent;
+        Run r;
+        r.text = id;
+        b.runs = { r };
+        return b;
+    };
+    Block toggle = block("tog", BlockType::Toggle, 0);
+    toggle.expanded = false;
+    const Blocks blocks = { toggle, block("kid", BlockType::Paragraph, 1), block("next", BlockType::Paragraph, 0),
+                            block("deep", BlockType::Paragraph, 1) };
+    QStringList shown;
+    for (const auto &e : blockops::visibleEntries(blocks))
+        shown << e.block->id;
+    CHECK(shown == QStringList({ "tog", "next", "deep" }), "a closed toggle hides only its own children");
+
+    const auto merge = blockops::handleBackspaceAtStart(blocks, 2);
+    CHECK(merge.previousBlockId == QLatin1String("tog") && runsToPlainText(merge.updatedBlocks[0].runs) == "tognext",
+          "backspace below a closed toggle joins the toggle");
+    CHECK(merge.updatedBlocks[0].expanded, "a toggle that would hide the merged block's children opens");
 }
 
 static void testColorArtifactNormalization()
@@ -1329,6 +1445,8 @@ int runEditorTests()
     testCodecLiveEditRoundTrip();
     testMarkdownImport();
     testReorderSubtree();
+    testClosedToggles();
+    testRandomInteractions();
     testColorArtifactNormalization();
     testConformanceHlc();
     testConformanceDocRoundTrip();

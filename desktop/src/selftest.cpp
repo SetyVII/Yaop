@@ -704,6 +704,25 @@ void testDesktopIncrementalAndSchemas()
 
     ed.removeBlockAt(0);
     CHECK(ed.rowCount() == 1 && resetCount == 0, "removeBlockAt removes block incrementally");
+
+    // Folding a toggle is content (`expanded`, spec/text.md): it is stored, and Enter keeps what it hides.
+    Object folded;
+    folded.id = QStringLiteral("fold-1");
+    folded.typeId = TypeId::Note;
+    Block tog = blockops::convertBlockType(Block::makeParagraph(QStringLiteral("tog"), { Run{ QStringLiteral("toggle") } }), BlockKey::Toggle);
+    Block kid = Block::makeParagraph(QStringLiteral("kid"), { Run{ QStringLiteral("kid") } }, 1);
+    folded.blocks = { tog, kid };
+    EditorModel foldEd(nullptr);
+    foldEd.load(folded);
+    CHECK(foldEd.rowCount() == 2, "an open toggle shows its children");
+    foldEd.toggleExpand(0);
+    CHECK(foldEd.rowCount() == 1 && !foldEd.data(foldEd.index(0), EditorModel::ExpandedRole).toBool(),
+          "toggleExpand stores the fold and hides the children");
+    foldEd.handleEnter(0, 6, nullptr);
+    CHECK(foldEd.rowCount() == 2, "Enter on a closed toggle adds one visible row");
+    foldEd.toggleExpand(0);
+    CHECK(foldEd.rowCount() == 3 && foldEd.data(foldEd.index(1), EditorModel::PlainTextRole).toString() == QLatin1String("kid"),
+          "the toggle keeps its children after Enter");
 }
 
 static void testWebAndTags()

@@ -68,7 +68,6 @@ void EditorModel::load(const Object &object)
         });
     }
     m_title = object.title;
-    m_collapsed.clear();
     m_selected.clear();
     if (m_blocks.isEmpty())
         m_blocks.append(Block::makeParagraph(newUuid()));
@@ -276,7 +275,7 @@ QVariant EditorModel::data(const QModelIndex &index, int role) const
 void EditorModel::rebuildVisible()
 {
     m_visible.clear();
-    const auto entries = blockops::visibleEntries(m_blocks, m_collapsed, m_selected);
+    const auto entries = blockops::visibleEntries(m_blocks, m_selected);
     m_visible.reserve(entries.size());
     for (const auto &e : entries) {
         VisibleRow row;
@@ -298,7 +297,7 @@ void EditorModel::applyCollapseAwareReset()
 
 void EditorModel::applyIncrementalBlocks(const Blocks &nextBlocks, const QVector<int> &hintRoles)
 {
-    const auto nextEntries = blockops::visibleEntries(nextBlocks, m_collapsed, m_selected);
+    const auto nextEntries = blockops::visibleEntries(nextBlocks, m_selected);
     const int oldCount = int(m_visible.size());
     const int newCount = int(nextEntries.size());
     auto visibleId = [&](int row) -> QString {
@@ -754,7 +753,8 @@ int EditorModel::handleEnter(int row, int caretInDoc, QQuickTextDocument *doc)
 
     Blocks nextBlocks = m_blocks;
     nextBlocks[idx] = result.updatedCurrent;
-    nextBlocks.insert(idx + 1, result.newNext);
+    // Below a closed toggle the new block goes after its hidden children.
+    nextBlocks.insert(idx + 1 + blockops::hiddenChildCount(m_blocks, idx), result.newNext);
     nextBlocks = blockops::renumberLists(nextBlocks);
     applyIncrementalBlocks(nextBlocks, { HtmlRole, PlainTextRole, HasMentionRole,
                                          NumberRole, NumberLabelRole, FirstInGroupRole, LastInGroupRole });
@@ -781,7 +781,7 @@ void EditorModel::handleBackspace(int row, int caretInDoc, QQuickTextDocument *d
     case blockops::BackspaceResult::LeftGroup: {
         Blocks nextBlocks = m_blocks;
         nextBlocks[idx] = result.demotedBlock;
-        nextBlocks = blockops::renumberLists(nextBlocks);
+        nextBlocks = blockops::renumberLists(blockops::keepVisible(m_blocks, nextBlocks));
         applyIncrementalBlocks(nextBlocks, { TypeRole, IndentRole, LevelRole, NumberRole, NumberLabelRole,
                                              CalloutTypeRole, EmojiRole, CheckedRole, ExpandedRole,
                                              FirstInGroupRole, LastInGroupRole, IsGroupedRole });
@@ -792,7 +792,7 @@ void EditorModel::handleBackspace(int row, int caretInDoc, QQuickTextDocument *d
     case blockops::BackspaceResult::DeleteEmpty: {
         const QString prevId = result.previousBlockId;
         applyIncrementalBlocks(blockops::renumberLists(result.updatedBlocks),
-                               { NumberRole, NumberLabelRole, FirstInGroupRole, LastInGroupRole });
+                               { NumberRole, NumberLabelRole, FirstInGroupRole, LastInGroupRole, ExpandedRole });
         markDirty();
         setFocus(prevId, result.cursorOffset);
         break;
@@ -800,7 +800,7 @@ void EditorModel::handleBackspace(int row, int caretInDoc, QQuickTextDocument *d
     case blockops::BackspaceResult::MergeWithPrevious: {
         const QString prevId = result.previousBlockId;
         applyIncrementalBlocks(blockops::renumberLists(result.updatedBlocks),
-                               { HtmlRole, PlainTextRole, HasMentionRole,
+                               { HtmlRole, PlainTextRole, HasMentionRole, ExpandedRole,
                                  NumberRole, NumberLabelRole, FirstInGroupRole, LastInGroupRole });
         emit blockHtmlReplaced(prevId);
         markDirty();
@@ -888,13 +888,10 @@ void EditorModel::toggleExpand(int row)
     const int idx = visibleRowToBlockIndex(row);
     if (idx < 0)
         return;
-    const Block &b = m_blocks[idx];
+    Block &b = m_blocks[idx];
     if (b.type != BlockType::Toggle)
         return;
-    if (m_collapsed.contains(b.id))
-        m_collapsed.remove(b.id);
-    else
-        m_collapsed.insert(b.id);
+    b.expanded = !b.expanded;
     applyCollapseAwareReset();
     markDirty();
 }
@@ -911,9 +908,9 @@ void EditorModel::indentBlocks(int row, int delta, int caret)
     else
         ids = m_selected;
     const Blocks nextBlocks = blockops::indentSelected(m_blocks, ids, delta);
-    const bool didReset = (blockops::visibleEntries(nextBlocks, m_collapsed, m_selected).size()
+    const bool didReset = (blockops::visibleEntries(nextBlocks, m_selected).size()
                            != m_visible.size());
-    applyIncrementalBlocks(nextBlocks, { IndentRole, NumberRole, NumberLabelRole,
+    applyIncrementalBlocks(nextBlocks, { IndentRole, ExpandedRole, NumberRole, NumberLabelRole,
                                          FirstInGroupRole, LastInGroupRole });
     markDirty();
     if (didReset || !m_selected.isEmpty()) {

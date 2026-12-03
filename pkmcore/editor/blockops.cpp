@@ -119,7 +119,14 @@ BackspaceResult handleBackspaceAtStart(const Blocks &blocks, int currentIndex)
 
     // 3. Paragraph at indent 0 -> delete if empty, else merge with previous.
     if (currentIndex > 0) {
-        const Block &prev = blocks[currentIndex - 1];
+        // The previous block on screen: a closed toggle, not a child it hides.
+        int prevIndex = currentIndex - 1;
+        for (const VisibleEntry &e : visibleEntries(blocks)) {
+            if (e.index >= currentIndex)
+                break;
+            prevIndex = e.index;
+        }
+        const Block &prev = blocks[prevIndex];
         const QString currentText = runsToPlainText(current.runs);
         const int prevLength = runsToPlainText(prev.runs).length();
         if (currentText.isEmpty()) {
@@ -128,19 +135,19 @@ BackspaceResult handleBackspaceAtStart(const Blocks &blocks, int currentIndex)
             result.kind = BackspaceResult::DeleteEmpty;
             result.previousBlockId = prev.id;
             result.cursorOffset = prevLength;
-            result.updatedBlocks = updated;
+            result.updatedBlocks = keepVisible(blocks, updated);
             return result;
         }
         if (isTextEditable(prev)) {
             Blocks updated = blocks;
             QVector<Run> merged = prev.runs;
             merged += current.runs;
-            updated[currentIndex - 1].runs = normalizeRuns(merged);
+            updated[prevIndex].runs = normalizeRuns(merged);
             updated.removeAt(currentIndex);
             result.kind = BackspaceResult::MergeWithPrevious;
             result.previousBlockId = prev.id;
             result.cursorOffset = prevLength;
-            result.updatedBlocks = updated;
+            result.updatedBlocks = keepVisible(blocks, updated);
             return result;
         }
     }
@@ -212,28 +219,41 @@ int renumberOneAt(Blocks &blocks, int index)
     return index;
 }
 
-QVector<VisibleEntry> visibleEntries(const Blocks &blocks, const QSet<QString> &collapsedIds,
-                                     const QSet<QString> &selectedIds)
+int hiddenChildCount(const Blocks &blocks, int index)
+{
+    if (index < 0 || index >= blocks.size())
+        return 0;
+    const Block &b = blocks[index];
+    if (b.type != BlockType::Toggle || b.expanded)
+        return 0;
+    int count = 0;
+    while (index + 1 + count < blocks.size() && blocks[index + 1 + count].indentLevel > b.indentLevel)
+        ++count;
+    return count;
+}
+
+Blocks keepVisible(const Blocks &before, Blocks after)
+{
+    QSet<QString> seen;
+    for (const VisibleEntry &e : visibleEntries(before))
+        seen.insert(e.block->id);
+    for (int i = 0; i < after.size(); ++i) {
+        for (int k = hiddenChildCount(after, i); k > 0; --k) {
+            if (seen.contains(after[i + k].id)) {
+                after[i].expanded = true;
+                break;
+            }
+        }
+    }
+    return after;
+}
+
+QVector<VisibleEntry> visibleEntries(const Blocks &blocks, const QSet<QString> &selectedIds)
 {
     QVector<VisibleEntry> out;
     out.reserve(blocks.size());
     for (int i = 0; i < blocks.size(); ++i) {
         const Block &b = blocks[i];
-        // Skip blocks hidden under a collapsed toggle.
-        bool hidden = false;
-        for (int j = i - 1; j >= 0; --j) {
-            const Block &p = blocks[j];
-            if (p.type != BlockType::Toggle)
-                continue;
-            if (!collapsedIds.contains(p.id))
-                continue; // open toggle does not hide
-            if (blocks[j].indentLevel < blocks[i].indentLevel)
-                hidden = true;
-            break;
-        }
-        if (hidden)
-            continue;
-
         VisibleEntry e;
         e.index = i;
         e.block = &blocks[i];
@@ -242,16 +262,9 @@ QVector<VisibleEntry> visibleEntries(const Blocks &blocks, const QSet<QString> &
                          && (i == 0 || blocks[i - 1].groupId != b.groupId);
         e.lastInGroup = !b.groupId.isEmpty()
                         && (i + 1 >= blocks.size() || blocks[i + 1].groupId != b.groupId);
-        if (b.type == BlockType::Toggle && !b.expanded) {
-            int hiddenChildren = 0;
-            for (int k = i + 1; k < blocks.size(); ++k) {
-                if (blocks[k].indentLevel <= b.indentLevel)
-                    break;
-                ++hiddenChildren;
-            }
-            e.hiddenChildren = hiddenChildren;
-        }
+        e.hiddenChildren = hiddenChildCount(blocks, i);
         out.append(e);
+        i += e.hiddenChildren; // a closed toggle hides its children
     }
     return out;
 }
@@ -656,7 +669,7 @@ Blocks indentSelected(const Blocks &blocks, const QSet<QString> &ids, int delta)
         if (ids.contains(b.id) && canIndent(b))
             b.indentLevel = qBound(0, b.indentLevel + delta, 6);
     }
-    return renumberLists(out);
+    return renumberLists(keepVisible(blocks, out));
 }
 
 Blocks moveSelected(const Blocks &blocks, const QSet<QString> &ids, int delta)

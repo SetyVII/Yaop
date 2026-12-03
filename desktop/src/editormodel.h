@@ -291,7 +291,6 @@ private:
     QString m_title;
     bool m_dirty = false;
     int m_saveTimerId = 0;
-    QSet<QString> m_collapsed;
     QSet<QString> m_selected;
     QVector<VisibleRow> m_visible;
     QString m_focusBlockId;
