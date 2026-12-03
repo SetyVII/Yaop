@@ -406,6 +406,19 @@ QStringList deriveLinks(const QJsonObject &wire)
     };
     walkRuns(wire.value(QLatin1String("title_runs")).toArray());
     walkBlocks(wire.value(QLatin1String("properties")).toObject().value(QLatin1String("blocks")).toArray());
+    // A whiteboard references its placed objects and what its notes mention (spec/whiteboard.md).
+    const QJsonObject props = wire.value(QLatin1String("properties")).toObject();
+    for (auto it = props.begin(); it != props.end(); ++it) {
+        if (!it.key().startsWith(QLatin1String("wb:")) || !it.value().isObject())
+            continue;
+        const QJsonObject el = it.value().toObject();
+        const QString kind = el.value(QLatin1String("kind")).toString();
+        if (kind == QLatin1String("object")) {
+            add(el.value(QLatin1String("object_id")).toString());
+        } else if (kind == QLatin1String("note") || kind == QLatin1String("text")) {
+            walkRuns(el.value(QLatin1String("runs")).toArray());
+        }
+    }
     QStringList out(set.begin(), set.end());
     out.sort();
     return out;

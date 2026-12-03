@@ -92,8 +92,10 @@ mobile and desktop, then a test that both pass.
 ## Desktop
 
 - [ ] Two-pane split and pop-out windows (§9).
-- [ ] Editable whiteboard that saves `canvas_data`; placed objects count as references (§10).
-      Today the canvas is a visual prototype on both platforms.
+- [ ] Editable whiteboard (§10, `docs/whiteboard.md`): knowledge canvas + ink (S Pen), placed
+      objects count as references. Phase 1 done: contract `spec/whiteboard.md` (one `wb:<id>`
+      property per element, per-key merge), legacy `canvas_data` migration and links in Go, web,
+      C++ and Kotlin. Next: Android canvas on the new data, Jetpack Ink, web and desktop.
 - [x] Document-level undo/redo (desktop: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Android still to do).
 - [ ] Translation catalogs (`.ts`, es/en).
 - [ ] Trusted node (§23): thumbnails, video posters, PDF text, compaction, integrity checks;

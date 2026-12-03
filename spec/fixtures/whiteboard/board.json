@@ -1,0 +1,396 @@
+{
+ "name": "whiteboard",
+ "legacy": [
+  {
+   "from": "android",
+   "canvas_data": {
+    "id": "board-a",
+    "viewport": {
+     "panX": 10,
+     "panY": -4,
+     "zoom": 1.5
+    },
+    "sections": [
+     {
+      "id": "s1",
+      "title": "Electromecánica",
+      "x": 100,
+      "y": 0,
+      "width": 700,
+      "height": 420,
+      "colorHex": "#8E8E93"
+     }
+    ],
+    "nodes": [
+     {
+      "id": "n1",
+      "x": 120.04,
+      "y": 80,
+      "width": 240,
+      "height": 150,
+      "zIndex": 0,
+      "content": {
+       "type": "object_card",
+       "objectId": "obj-mecanica",
+       "viewMode": "DETAILED"
+      }
+     },
+     {
+      "id": "n2",
+      "x": 420,
+      "y": 80.26,
+      "zIndex": 1,
+      "content": {
+       "type": "object_card",
+       "objectId": "obj-electronica",
+       "viewMode": "COMPACT"
+      }
+     },
+     {
+      "id": "n3",
+      "x": 260,
+      "y": 300,
+      "width": 190,
+      "height": 190,
+      "content": {
+       "type": "sticky",
+       "text": "Su fusión es la electromecánica",
+       "colorHex": "#FFD666"
+      }
+     },
+     {
+      "id": "n4",
+      "x": 120,
+      "y": 20,
+      "width": 300,
+      "height": 40,
+      "content": {
+       "type": "text",
+       "text": "Ideas",
+       "fontSize": 24,
+       "colorHex": "#FFFFFF"
+      }
+     }
+    ],
+    "connectors": [
+     {
+      "id": "c1",
+      "fromNodeId": "n1",
+      "toNodeId": "n2",
+      "label": "se fusiona con",
+      "style": "DASHED",
+      "colorHex": "#3E58EB",
+      "directed": true
+     }
+    ],
+    "strokes": [
+     {
+      "id": "k1",
+      "points": [
+       {
+        "x": 500.12,
+        "y": 300,
+        "pressure": 0.42
+       },
+       {
+        "x": 510,
+        "y": 296.55,
+        "pressure": 0.6
+       },
+       {
+        "x": 522.3,
+        "y": 301,
+        "pressure": 1
+       }
+      ],
+      "colorHex": "#2AA7EE",
+      "strokeWidth": 3.5,
+      "isHighlighter": false
+     },
+     {
+      "id": "k2",
+      "points": [],
+      "colorHex": "#FFFFFF"
+     }
+    ]
+   },
+   "expect": {
+    "wb:s1": {
+     "kind": "frame",
+     "x": 100.0,
+     "y": 0.0,
+     "w": 700.0,
+     "h": 420.0,
+     "z": 0,
+     "title": "Electromecánica",
+     "color": "gray"
+    },
+    "wb:n1": {
+     "kind": "object",
+     "x": 120.0,
+     "y": 80.0,
+     "w": 240.0,
+     "h": 150.0,
+     "z": 1,
+     "object_id": "obj-mecanica",
+     "view": "card"
+    },
+    "wb:n2": {
+     "kind": "object",
+     "x": 420.0,
+     "y": 80.3,
+     "w": 240.0,
+     "h": 150.0,
+     "z": 2,
+     "object_id": "obj-electronica",
+     "view": "compact"
+    },
+    "wb:n3": {
+     "kind": "note",
+     "x": 260.0,
+     "y": 300.0,
+     "w": 190.0,
+     "h": 190.0,
+     "z": 3,
+     "runs": [
+      {
+       "text": "Su fusión es la electromecánica"
+      }
+     ],
+     "color": "yellow"
+    },
+    "wb:n4": {
+     "kind": "text",
+     "x": 120.0,
+     "y": 20.0,
+     "w": 300.0,
+     "h": 40.0,
+     "z": 4,
+     "runs": [
+      {
+       "text": "Ideas"
+      }
+     ],
+     "size": 24,
+     "color": "gray"
+    },
+    "wb:k1": {
+     "kind": "ink",
+     "x": 500.1,
+     "y": 296.6,
+     "z": 5,
+     "tool": "pen",
+     "color": "ice",
+     "width": 3.5,
+     "points": [
+      0.0,
+      3.4,
+      0.4,
+      9.9,
+      0.0,
+      0.6,
+      22.2,
+      4.4,
+      1.0
+     ]
+    },
+    "wb:c1": {
+     "kind": "edge",
+     "from": "n1",
+     "to": "n2",
+     "label": "se fusiona con",
+     "style": "dashed",
+     "directed": true,
+     "color": "blue"
+    }
+   }
+  },
+  {
+   "from": "web",
+   "canvas_data": {
+    "id": "board-w",
+    "nodes": [
+     {
+      "id": "w1",
+      "kind": "note",
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 110,
+      "text": "Repasar",
+      "color": "amber"
+     },
+     {
+      "id": "w2",
+      "kind": "object",
+      "x": 300,
+      "y": 60,
+      "w": 220,
+      "h": 120,
+      "objectId": "obj-libro"
+     },
+     {
+      "id": "w3",
+      "kind": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 600,
+      "h": 400,
+      "text": "Lectura",
+      "color": "rose"
+     },
+     {
+      "id": "w4",
+      "kind": "note",
+      "x": 60,
+      "y": 200
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "w1",
+      "to": "w2"
+     }
+    ]
+   },
+   "expect": {
+    "wb:w1": {
+     "kind": "note",
+     "x": 40.0,
+     "y": 40.0,
+     "w": 200.0,
+     "h": 110.0,
+     "z": 0,
+     "runs": [
+      {
+       "text": "Repasar"
+      }
+     ],
+     "color": "yellow"
+    },
+    "wb:w2": {
+     "kind": "object",
+     "x": 300.0,
+     "y": 60.0,
+     "w": 220.0,
+     "h": 120.0,
+     "z": 1,
+     "object_id": "obj-libro",
+     "view": "card"
+    },
+    "wb:w3": {
+     "kind": "frame",
+     "x": 0.0,
+     "y": 0.0,
+     "w": 600.0,
+     "h": 400.0,
+     "z": 2,
+     "title": "Lectura",
+     "color": "pink"
+    },
+    "wb:w4": {
+     "kind": "note",
+     "x": 60.0,
+     "y": 200.0,
+     "w": 200.0,
+     "h": 110.0,
+     "z": 3,
+     "runs": [],
+     "color": "yellow"
+    },
+    "wb:e1": {
+     "kind": "edge",
+     "from": "w1",
+     "to": "w2",
+     "label": "",
+     "style": "solid",
+     "directed": true,
+     "color": "gray"
+    }
+   }
+  }
+ ],
+ "elements": {
+  "properties": {
+   "wb:z2": {
+    "kind": "object",
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 150,
+    "z": 2,
+    "object_id": "obj-b",
+    "view": "card"
+   },
+   "wb:a1": {
+    "kind": "note",
+    "x": 10,
+    "y": 10,
+    "w": 190,
+    "h": 190,
+    "z": 1,
+    "color": "yellow",
+    "runs": [
+     {
+      "text": "ver "
+     },
+     {
+      "text": "Mecánica",
+      "object_id": "obj-mecanica"
+     }
+    ]
+   },
+   "wb:b1": {
+    "kind": "object",
+    "x": 300,
+    "y": 0,
+    "w": 240,
+    "h": 150,
+    "z": 1,
+    "object_id": "obj-a",
+    "view": "compact"
+   },
+   "wb:e9": {
+    "kind": "edge",
+    "from": "a1",
+    "to": "b1",
+    "label": "",
+    "style": "solid",
+    "directed": true,
+    "color": "gray"
+   },
+   "wb:f0": {
+    "kind": "frame",
+    "x": -20,
+    "y": -20,
+    "w": 700,
+    "h": 300,
+    "z": 0,
+    "title": "Grupo",
+    "color": "gray"
+   },
+   "wb:x7": {
+    "kind": "sticker3d",
+    "x": 0,
+    "y": 0,
+    "z": 9,
+    "future": true
+   },
+   "wb:bad": "not an element",
+   "tags": [
+    "ideas"
+   ],
+   "blocks": []
+  },
+  "expect_ids": [
+   "f0",
+   "a1",
+   "b1",
+   "z2",
+   "x7",
+   "e9"
+  ],
+  "note": "Edges after every other element; the rest by z then id. Unknown kinds are kept and listed; values that are not objects with a kind are not elements."
+ }
+}

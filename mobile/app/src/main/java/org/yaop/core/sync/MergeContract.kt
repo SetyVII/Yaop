@@ -760,6 +760,17 @@ object MergeContract {
         }
         walkRuns(wire.optJSONArray("title_runs"))
         walkBlocks(wireBlocks(wire.optJSONObject("properties")))
+        // A whiteboard references its placed objects and what its notes mention (spec/whiteboard.md).
+        wire.optJSONObject("properties")?.let { props ->
+            for (key in props.keys()) {
+                val el = props.optJSONObject(key) ?: continue
+                if (!key.startsWith("wb:")) continue
+                when (el.optString("kind")) {
+                    "object" -> add(el.optString("object_id"))
+                    "note", "text" -> walkRuns(el.optJSONArray("runs"))
+                }
+            }
+        }
         return out.toList()
     }
 

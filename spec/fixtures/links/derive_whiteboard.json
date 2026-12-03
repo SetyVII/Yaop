@@ -1,0 +1,91 @@
+{
+  "name": "links of a whiteboard: placed objects and mentions inside board notes; never edges or ink",
+  "object": {
+    "id": "wb-1",
+    "type_id": "whiteboard",
+    "title": "Pizarra",
+    "hlc": "0000000000001-0000-aaaaaaaa",
+    "properties": {
+      "wb:z2": {
+        "kind": "object",
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 150,
+        "z": 2,
+        "object_id": "obj-b",
+        "view": "card"
+      },
+      "wb:a1": {
+        "kind": "note",
+        "x": 10,
+        "y": 10,
+        "w": 190,
+        "h": 190,
+        "z": 1,
+        "color": "yellow",
+        "runs": [
+          {
+            "text": "ver "
+          },
+          {
+            "text": "Mecánica",
+            "object_id": "obj-mecanica"
+          }
+        ]
+      },
+      "wb:b1": {
+        "kind": "object",
+        "x": 300,
+        "y": 0,
+        "w": 240,
+        "h": 150,
+        "z": 1,
+        "object_id": "obj-a",
+        "view": "compact"
+      },
+      "wb:e9": {
+        "kind": "edge",
+        "from": "a1",
+        "to": "b1",
+        "label": "",
+        "style": "solid",
+        "directed": true,
+        "color": "gray"
+      },
+      "wb:f0": {
+        "kind": "frame",
+        "x": -20,
+        "y": -20,
+        "w": 700,
+        "h": 300,
+        "z": 0,
+        "title": "Grupo",
+        "color": "gray"
+      },
+      "wb:x7": {
+        "kind": "sticker3d",
+        "x": 0,
+        "y": 0,
+        "z": 9,
+        "future": true
+      },
+      "wb:bad": "not an element",
+      "tags": [
+        "ideas"
+      ],
+      "blocks": []
+    },
+    "property_links": [
+      "tag_ideas"
+    ]
+  },
+  "expect_links": [
+    "obj-a",
+    "obj-b",
+    "obj-mecanica"
+  ],
+  "expect_property_links": [
+    "tag_ideas"
+  ]
+}

@@ -389,6 +389,7 @@ func DeriveLinks(o model.Object) []string {
 	}
 	walkRuns(normalizeAny(o.TitleRuns))
 	walkBlocks(wireBlocks(o.Properties))
+	boardLinks(o.Properties, add, walkRuns)
 	if len(set) == 0 {
 		return nil
 	}

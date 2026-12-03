@@ -14,6 +14,7 @@
 #include "textstats.h"
 #include "tagcolor.h"
 #include "journalday.h"
+#include "board.h"
 #include "collection.h"
 #include "history.h"
 #include <QImage>
@@ -809,6 +810,23 @@ static void testConformanceDayStart()
     }
 }
 
+// spec/fixtures/whiteboard/board.json: the same board on every client.
+static void testConformanceWhiteboard()
+{
+    QFile f(specDir() + QStringLiteral("/whiteboard/board.json"));
+    CHECK(f.open(QIODevice::ReadOnly), "whiteboard fixture present");
+    const QJsonObject fx = QJsonDocument::fromJson(f.readAll()).object();
+    for (const QJsonValue &v : fx.value(QLatin1String("legacy")).toArray()) {
+        const QJsonObject c = v.toObject();
+        CHECK(jsonEq(board::fromLegacy(c.value(QLatin1String("canvas_data")).toObject()), c.value(QLatin1String("expect"))),
+              qPrintable(QStringLiteral("whiteboard legacy ") + c.value(QLatin1String("from")).toString()));
+    }
+    const QJsonObject els = fx.value(QLatin1String("elements")).toObject();
+    CHECK(jsonEq(QJsonArray::fromStringList(board::elementIds(els.value(QLatin1String("properties")).toObject())),
+                 els.value(QLatin1String("expect_ids"))),
+          "whiteboard element order");
+}
+
 static void testConformanceLinks()
 {
     for (const auto &fx : loadFixtures(QStringLiteral("links"))) {
@@ -1532,6 +1550,7 @@ int runEditorTests()
     testConformanceLinks();
     testConformanceTagColors();
     testConformanceDayStart();
+    testConformanceWhiteboard();
     testConformanceCustomTypeOps();
     testConformanceObjectRoundTrip();
     testConformanceStamp();

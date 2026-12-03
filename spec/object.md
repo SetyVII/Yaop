@@ -125,6 +125,8 @@ Ordered set without duplicates, without the object's own id, of:
   - a date adds `daily-<yyyy-mm-dd>`;
 - `embed.object_id` and `bookmark.object_id`;
 - `image`, `audio` and `pdf` add `media_<asset_id>`.
+- on a whiteboard, the `object_id` of each `wb:` `object` element and the runs of its `note` and
+  `text` elements (`spec/whiteboard.md`).
 
 ## `property_links`
 

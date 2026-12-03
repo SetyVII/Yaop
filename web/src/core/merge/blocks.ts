@@ -66,6 +66,15 @@ export function deriveLinks(o: WireObject): string[] {
   };
   walkRuns(o.title_runs, add);
   walkBlocks(wireBlocks(o.properties), add);
+  // A whiteboard references its placed objects and what its notes mention (spec/whiteboard.md).
+  for (const [key, value] of Object.entries(o.properties)) {
+    if (!key.startsWith('wb:') || !isJsonObject(value)) continue;
+    if (value['kind'] === 'object') add(asString(value['object_id']));
+    else if (value['kind'] === 'note' || value['kind'] === 'text') {
+      const runs = value['runs'];
+      walkRuns(Array.isArray(runs) ? runs : null, add);
+    }
+  }
   return [...ids].sort(compareCodePoints);
 }
 
