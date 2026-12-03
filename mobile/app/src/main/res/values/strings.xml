@@ -136,14 +136,14 @@
 
     <!-- Tags Bottom Sheet -->
     <string name="search_or_create_placeholder">Search or create</string>
-    <string name="new_tag_action">+ New Tag</string>
+    <string name="new_tag_action">New tag</string>
     <string name="tags_badge">Tags</string>
     <string name="no_tags_found">No tags found</string>
     <string name="action_remove_tag">Remove tag %1$s</string>
 
     <!-- Slash & Mention Bottom Sheets -->
     <string name="search_block_type_placeholder">Search block type…</string>
-    <string name="new_object_action">+ New Object</string>
+    <string name="new_object_action">New object</string>
     <string name="objects_badge">Objects</string>
     <string name="badge_block_types">Blocks</string>
     <string name="action_remove_mention">Remove mention %1$s</string>
@@ -332,7 +332,12 @@
     <string name="paste_url_prompt">URL pasted:</string>
 
     <!-- Multi-Block Selection Mode -->
-    <string name="selection_count_badge">%1$d selected</string>
+    <plurals name="selection_count_badge">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="tasks_empty">No tasks yet</string>
+    <string name="object_type_habit">Habit</string>
     <string name="action_move_up">Move up</string>
     <string name="action_move_down">Move down</string>
     <string name="action_duplicate_block">Duplicate</string>

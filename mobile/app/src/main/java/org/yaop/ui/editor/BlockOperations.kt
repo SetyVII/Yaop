@@ -231,6 +231,44 @@ object BlockOperations : BlockOperationsContract {
         return BlockSplitResult.Split(updatedCurrent, newBlock)
     }
 
+    /** Blocks a closed toggle at [index] hides (0 for anything else). */
+    fun hiddenChildCount(blocks: List<Block>, index: Int): Int {
+        val toggle = blocks.getOrNull(index) as? Block.Toggle ?: return 0
+        if (toggle.isExpanded) return 0
+        var count = 0
+        while (index + 1 + count < blocks.size && blocks[index + 1 + count].indentLevel > toggle.indentLevel) count++
+        return count
+    }
+
+    /** Opens the closed toggles of [after] that would hide a block that was on screen in [before]. */
+    fun keepVisible(before: List<Block>, after: List<Block>): List<Block> {
+        if (after.none { it is Block.Toggle && !it.isExpanded }) return after
+        val seen = computeVisibleBlocks(before).mapTo(HashSet()) { it.block.id }
+        return after.mapIndexed { index, block ->
+            val hides = (1..hiddenChildCount(after, index)).any { after[index + it].id in seen }
+            if (block is Block.Toggle && hides) block.copy(isExpanded = true) else block
+        }
+    }
+
+    /** [ids] plus the children hidden under its closed toggles, so acting on a toggle never strands them. */
+    fun withHiddenChildren(blocks: List<Block>, ids: Set<String>): Set<String> {
+        val all = ids.toMutableSet()
+        blocks.forEachIndexed { index, block ->
+            if (block.id in ids) {
+                for (k in 1..hiddenChildCount(blocks, index)) all += blocks[index + k].id
+            }
+        }
+        return all
+    }
+
+    /** Inserts the block Enter created at [index]; below a closed toggle it goes after its hidden children. */
+    fun insertSplit(blocks: List<Block>, index: Int, split: BlockSplitResult.Split): List<Block> {
+        val updated = blocks.toMutableList()
+        updated[index] = split.updatedCurrent
+        updated.add(index + 1 + hiddenChildCount(blocks, index), split.newNextBlock)
+        return updated
+    }
+
     /**
      * Handles Backspace at cursor index 0 in strict Notion order:
      * 1. Removes one indent level (`indentLevel > 0` -> `indentLevel - 1`).
@@ -272,7 +310,10 @@ object BlockOperations : BlockOperationsContract {
 
         // 3. Paragraph at indent 0 -> delete if empty or merge spans with previous block
         if (currentIndex > 0) {
-            val prevBlock = blocks[currentIndex - 1]
+            // The previous block on screen: a closed toggle, not a child it hides.
+            val prevIndex = computeVisibleBlocks(blocks).lastOrNull { it.originalIndex < currentIndex }
+                ?.originalIndex ?: (currentIndex - 1)
+            val prevBlock = blocks[prevIndex]
             val currentSpans = extractSpans(currentBlock)
             val currentText = currentSpans.toPlainText()
             val prevSpans = extractSpans(prevBlock)
@@ -284,17 +325,17 @@ object BlockOperations : BlockOperationsContract {
                 return BlockBackspaceResult.DeleteEmptyBlock(
                     previousBlockId = prevBlock.id,
                     cursorOffset = prevText.length,
-                    updatedBlocks = mutable,
+                    updatedBlocks = keepVisible(blocks, mutable),
                 )
             } else if (isTextEditableBlock(prevBlock)) {
                 val mergedSpans = RichSpanEngine.normalize(prevSpans + currentSpans)
                 val mergedPrev = withSpans(prevBlock, mergedSpans)
-                mutable[currentIndex - 1] = mergedPrev
+                mutable[prevIndex] = mergedPrev
                 mutable.removeAt(currentIndex)
                 return BlockBackspaceResult.MergeWithPrevious(
                     previousBlockId = prevBlock.id,
                     cursorOffset = prevText.length,
-                    updatedBlocks = mutable,
+                    updatedBlocks = keepVisible(blocks, mutable),
                 )
             }
         }
@@ -435,10 +476,11 @@ object BlockOperations : BlockOperationsContract {
      */
     fun moveBlocks(blocks: List<Block>, selectedIds: Set<String>, delta: Int): List<Block> {
         if (selectedIds.isEmpty() || delta == 0) return blocks
+        val moving = withHiddenChildren(blocks, selectedIds)
         val list = blocks.toMutableList()
         if (delta < 0) {
             for (i in 1 until list.size) {
-                if (list[i].id in selectedIds && list[i - 1].id !in selectedIds) {
+                if (list[i].id in moving && list[i - 1].id !in moving) {
                     val tmp = list[i - 1]
                     list[i - 1] = list[i]
                     list[i] = tmp
@@ -446,14 +488,14 @@ object BlockOperations : BlockOperationsContract {
             }
         } else {
             for (i in (list.size - 2) downTo 0) {
-                if (list[i].id in selectedIds && list[i + 1].id !in selectedIds) {
+                if (list[i].id in moving && list[i + 1].id !in moving) {
                     val tmp = list[i + 1]
                     list[i + 1] = list[i]
                     list[i] = tmp
                 }
             }
         }
-        return renumberLists(list)
+        return renumberLists(keepVisible(blocks, list))
     }
 
     /**
@@ -461,9 +503,10 @@ object BlockOperations : BlockOperationsContract {
      */
     fun duplicateBlocks(blocks: List<Block>, selectedIds: Set<String>): List<Block> {
         if (selectedIds.isEmpty()) return blocks
-        val lastIdx = blocks.indexOfLast { it.id in selectedIds }
+        val copying = withHiddenChildren(blocks, selectedIds)
+        val lastIdx = blocks.indexOfLast { it.id in copying }
         if (lastIdx == -1) return blocks
-        val selected = blocks.filter { it.id in selectedIds }.map { cloneBlockWithNewId(it) }
+        val selected = blocks.filter { it.id in copying }.map { cloneBlockWithNewId(it) }
         val mutable = blocks.toMutableList()
         mutable.addAll(lastIdx + 1, selected)
         return renumberLists(mutable)
@@ -491,16 +534,17 @@ object BlockOperations : BlockOperationsContract {
     /**
      * Adjusts indentation by [delta] (`+1` or `-1`) on all indentable blocks in [selectedIds].
      */
-    fun indentBlocks(blocks: List<Block>, selectedIds: Set<String>, delta: Int): List<Block> =
-        renumberLists(
-            blocks.map { block ->
-                if (block.id in selectedIds && canIndent(block)) {
-                    withIndentLevel(block, block.indentLevel + delta)
-                } else {
-                    block
-                }
-            },
-        )
+    fun indentBlocks(blocks: List<Block>, selectedIds: Set<String>, delta: Int): List<Block> {
+        val indenting = withHiddenChildren(blocks, selectedIds)
+        val updated = blocks.map { block ->
+            if (block.id in indenting && canIndent(block)) {
+                withIndentLevel(block, block.indentLevel + delta)
+            } else {
+                block
+            }
+        }
+        return renumberLists(keepVisible(blocks, updated))
+    }
 
     /**
      * Applies or clears [colorName] on all blocks in [selectedIds].

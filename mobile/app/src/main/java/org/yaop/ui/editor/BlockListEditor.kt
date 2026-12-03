@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -199,6 +200,8 @@ fun BlockListEditor(
     headerContent: (@Composable () -> Unit)? = null,
     lazyListState: LazyListState? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    // Bumped by the owner (Enter in the title) to start writing in the first text block.
+    focusFirstBlockRequests: Int = 0,
 ) {
     var focusedBlockId by remember { mutableStateOf<String?>(null) }
     var targetFocusBlockId by remember { mutableStateOf<String?>(null) }
@@ -2048,9 +2051,7 @@ fun BlockListEditor(
                                     targetFocusBlockId = result.convertedBlock.id
                                 }
                                 is BlockSplitResult.Split -> {
-                                    val updated = currentBlocksSnapshot.toMutableList()
-                                    updated[idx] = result.updatedCurrent
-                                    updated.add(idx + 1, result.newNextBlock)
+                                    val updated = BlockOperations.insertSplit(currentBlocksSnapshot, idx, result)
                                     commitBlocks(updated, isStructural = true)
                                     // The current block keeps focus until the new one is attached;
                                     // force it to accept the truncated text right now.
@@ -2077,9 +2078,7 @@ fun BlockListEditor(
                                     targetFocusBlockId = result.convertedBlock.id
                                 }
                                 is BlockSplitResult.Split -> {
-                                    val updated = currentBlocksSnapshot.toMutableList()
-                                    updated[idx] = result.updatedCurrent
-                                    updated.add(idx + 1, result.newNextBlock)
+                                    val updated = BlockOperations.insertSplit(currentBlocksSnapshot, idx, result)
                                     commitBlocks(updated, isStructural = true)
                                     textSyncRevision++
                                     targetCursorOffset = 0
@@ -2098,7 +2097,10 @@ fun BlockListEditor(
                                     val updated = currentBlocksSnapshot.toMutableList()
                                     if (idx in updated.indices) {
                                         updated[idx] = result.demotedBlock
-                                        commitBlocks(updated, isStructural = true)
+                                        commitBlocks(
+                                            BlockOperations.keepVisible(currentBlocksSnapshot, updated),
+                                            isStructural = true,
+                                        )
                                         targetCursorOffset = 0
                                         targetFocusBlockId = result.demotedBlock.id
                                     }
@@ -3576,7 +3578,7 @@ fun BlockListEditor(
                             ),
                         )
                         ToolbarChip(
-                            label = stringResource(R.string.selection_count_badge, selectedBlockIds.size),
+                            label = pluralStringResource(R.plurals.selection_count_badge, selectedBlockIds.size, selectedBlockIds.size),
                             isAccent = true,
                             onClick = {},
                         )
@@ -3706,7 +3708,8 @@ fun BlockListEditor(
                             chipColor = AppColors.Danger,
                             onClick = {
                                 deletedBackupBlocks = currentBlocks
-                                val remaining = currentBlocks.filterNot { it.id in selectedBlockIds }
+                                val removing = BlockOperations.withHiddenChildren(currentBlocks, selectedBlockIds.toSet())
+                                val remaining = currentBlocks.filterNot { it.id in removing }
                                 selectedBlockIds.clear()
                                 commitBlocks(remaining, isStructural = true)
                                 explicitToolbarMode = EditorToolbarMode.NOTICE
@@ -3866,6 +3869,41 @@ fun BlockListEditor(
         val forceVisibleWithoutIme = selectedBlockIds.isNotEmpty() ||
             effectiveMode == EditorToolbarMode.NOTICE ||
             activeKeyboardPanel != EditorKeyboardPanelType.NONE
+
+        LaunchedEffect(focusFirstBlockRequests) {
+            if (focusFirstBlockRequests == 0) return@LaunchedEffect
+            val blocksNow = flushPendingLocalTyping()
+            val first = blocksNow.firstOrNull()?.takeIf { BlockOperations.canIndent(it) }
+                ?: Block.Paragraph(UUID.randomUUID().toString(), emptyList()).also {
+                    commitBlocks(listOf(it) + blocksNow, isStructural = true)
+                }
+            // The title holds the focus now: a stale id would skip the hand-over.
+            focusedBlockId = null
+            targetCursorOffset = 0
+            targetFocusBlockId = first.id
+        }
+
+        // Entering block selection ends text editing: the keyboard stays closed while it lasts.
+        val isSelecting = selectedBlockIds.isNotEmpty()
+        LaunchedEffect(isSelecting) {
+            if (isSelecting) {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+            }
+        }
+
+        // "Done" ends the editing session: without this the panel or selection that was open would
+        // be published again on the next recomposition, and no block could be focused afresh.
+        val endEditingRequests = toolbarController?.endEditingRequests ?: 0
+        LaunchedEffect(endEditingRequests) {
+            if (endEditingRequests == 0) return@LaunchedEffect
+            flushPendingLocalTyping()
+            activeKeyboardPanel = EditorKeyboardPanelType.NONE
+            explicitToolbarMode = null
+            selectedBlockIds.clear()
+            targetFocusBlockId = null
+            focusedBlockId = null
+        }
 
         SideEffect {
             if (toolbarController != null) {

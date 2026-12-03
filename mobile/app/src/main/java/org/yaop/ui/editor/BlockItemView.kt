@@ -832,6 +832,7 @@ fun BlockItemView(
                                     requestedCursorOffset = requestedCursorOffset,
                                     externalTextRevision = textSyncRevision,
                                     onCursorOffsetConsumed = onCursorOffsetConsumed,
+                                    enabled = !isSelectionMode,
                                 )
                             }
                         }
@@ -945,6 +946,7 @@ fun BlockItemView(
                 is Block.Toggle -> {
                     ToggleBlockView(
                         block = block,
+                        enabled = !isSelectionMode,
                         hiddenChildrenCount = hiddenChildrenCount,
                         focusRequester = focusRequester,
                         onFocusGained = onFocusGained,
@@ -1273,6 +1275,7 @@ private fun BookmarkBlockView(
 @Composable
 private fun ToggleBlockView(
     block: Block.Toggle,
+    enabled: Boolean,
     hiddenChildrenCount: Int,
     focusRequester: FocusRequester,
     onFocusGained: () -> Unit,
@@ -1355,6 +1358,7 @@ private fun ToggleBlockView(
                 requestedCursorOffset = requestedCursorOffset,
                 externalTextRevision = textSyncRevision,
                 onCursorOffsetConsumed = onCursorOffsetConsumed,
+                enabled = enabled,
             )
         }
         if (!block.isExpanded && hiddenChildrenCount > 0) {
@@ -2192,6 +2196,9 @@ fun BlockTextField(
     requestedCursorOffset: Int? = null,
     externalTextRevision: Int = 0,
     onCursorOffsetConsumed: (() -> Unit)? = null,
+    // False while blocks are being selected: the field's own long-press text selection would
+    // otherwise take focus back and reopen the keyboard.
+    enabled: Boolean = true,
 ) {
     val effectiveSpans = remember(spans, text) {
         spans ?: RichSpanEngine.fromLegacyMarkdown(text)
@@ -2323,6 +2330,9 @@ fun BlockTextField(
     // field is empty (where there is no text change and onValueChange would never fire).
     val currentValue by rememberUpdatedState(textFieldValue)
     val currentIsFieldFocused by rememberUpdatedState(isFieldFocused)
+    // Set by the pill handler of the text during a touch, read by the tap-to-focus one around it.
+    val pillTouched = remember { booleanArrayOf(false) }
+    val currentEnabled by rememberUpdatedState(enabled)
     val currentOnFocusGained by rememberUpdatedState(onFocusGained)
     val currentOnBackspaceOnEmpty by rememberUpdatedState(onBackspaceOnEmpty)
     val backspaceInterceptor = remember {
@@ -2360,12 +2370,21 @@ fun BlockTextField(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // Selection mode already owns this gesture (the block row consumed it).
+                    if (down.isConsumed || !currentEnabled) return@awaitEachGesture
+                    pillTouched[0] = false
                     var isTap = true
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id }
                             ?: event.changes.firstOrNull()
-                        if (change == null || !change.pressed) break
+                        if (change == null || !change.pressed) {
+                            // A long press (block selection) or a tap on a pill is not a tap on
+                            // the text: focusing here would reopen the keyboard.
+                            isTap = isTap && change != null && !change.isConsumed && !pillTouched[0] &&
+                                change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                            break
+                        }
                         if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                             isTap = false
                             break
@@ -2384,12 +2403,15 @@ fun BlockTextField(
                 // Only request focus when the tap lands on the surrounding padding. The inner
                 // BasicTextField handles taps on the text itself and places the native IME caret
                 // exactly where the user tapped; never force the caret to the end here.
-                focusRequester.requestFocus()
-                onFocusGained()
+                if (enabled) {
+                    focusRequester.requestFocus()
+                    onFocusGained()
+                }
             },
     ) {
         InterceptPlatformTextInput(interceptor = backspaceInterceptor) {
         BasicTextField(
+            enabled = enabled,
             value = textFieldValue,
             onValueChange = { newValue ->
                 val oldText = textFieldValue.text
@@ -2635,7 +2657,9 @@ fun BlockTextField(
                         val padPx = 8.dp.toPx()
                         val hitPill = findHitPill(layout, pills, down.position, padPx)
                             ?: return@awaitEachGesture
+                        if (down.isConsumed) return@awaitEachGesture
                         down.consume()
+                        pillTouched[0] = true
 
                         var isTap = true
                         var finished = false

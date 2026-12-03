@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -335,7 +335,7 @@ fun ObjectDetailScreen(
                             flushUnsavedNow()
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
-                            toolbarController.clear()
+                            toolbarController.endEditing()
                         },
                         currentType = currentType,
                         allTypes = allTypes,
@@ -645,6 +645,7 @@ private fun ObjectContentTab(
     onNavigateToObject: (String) -> Unit,
     onSelectObjectType: (String) -> Unit,
 ) {
+    var focusFirstBlockRequests by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val canonicalType = obj.typeId
@@ -801,6 +802,7 @@ private fun ObjectContentTab(
 
     BlockListEditor(
         blocks = obj.blocks,
+        focusFirstBlockRequests = focusFirstBlockRequests,
         onBlocksChange = onBlocksChange,
         repository = repository,
         onNavigateToObject = onNavigateToObject,
@@ -983,7 +985,9 @@ private fun ObjectContentTab(
                             val cleaned = next.replace("\n", "")
                             titleText = cleaned
                             onTitleChange(cleaned)
-                            focusManager.moveFocus(FocusDirection.Down)
+                            // Enter in the title starts writing the body (not the next control,
+                            // which was the tags button).
+                            focusFirstBlockRequests++
                         } else {
                             titleText = next
                             onTitleChange(next)

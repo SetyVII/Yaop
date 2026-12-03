@@ -394,6 +394,14 @@ class EditorToolbarController internal constructor() {
         internal set
     var lastImeHeightDp by mutableStateOf(280.dp)
         internal set
+    var endEditingRequests by mutableIntStateOf(0)
+        private set
+
+    /** Closes the toolbar and asks the editor to drop its focus, panel and selection ("Done"). */
+    fun endEditing() {
+        endEditingRequests++
+        clear()
+    }
 
     fun publish(
         context: EditorToolbarContext,
