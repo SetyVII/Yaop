@@ -309,7 +309,7 @@ function AccountSection({ ws, query }: { ws: Workspace; query: string }) {
     setBusy('backup');
     try {
       const records: BackupRecord[] = [];
-      for (const object of ws.all()) {
+      for (const object of ws.allForBackup()) {
         records.push({
           kind: RECORD_OBJECT,
           id: object.id,

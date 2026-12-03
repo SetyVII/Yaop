@@ -768,6 +768,11 @@ static void testConformanceCustomTypeOps()
         const QJsonObject want = c.value(QLatin1String("expect")).toObject();
         const ObjectType t = ObjectType::fromJson(c.value(QLatin1String("wire")).toObject());
         const QString from = c.value(QLatin1String("from")).toString();
+        const QJsonObject back = t.toJson();
+        const QJsonObject wire = c.value(QLatin1String("wire")).toObject();
+        for (auto it = wire.begin(); it != wire.end(); ++it)
+            if (it.key() != QLatin1String("properties"))
+                CHECK(back.contains(it.key()), qPrintable(QStringLiteral("type op keeps ") + it.key() + QStringLiteral(" ") + from));
         CHECK(t.name == want.value(QLatin1String("name")).toString(), qPrintable(QStringLiteral("type name ") + from));
         CHECK(t.icon == want.value(QLatin1String("icon")).toString(), qPrintable(QStringLiteral("type icon ") + from));
         CHECK(tagcolor::nameOf(t.color) == want.value(QLatin1String("color")).toString(), qPrintable(QStringLiteral("type colour ") + from));

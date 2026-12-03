@@ -142,8 +142,10 @@ class PkmRepository(
 
     override suspend fun getAllActiveObjectsSnapshot(): List<PkmObject> = withContext(Dispatchers.IO) {
         val list = dao.getAllActiveObjectsSnapshot()
-        val objects = withoutSettings(list.mapNotNull(::decodeOrGetCached))
-        deduplicateMediaObjects(objects).also { cachedActiveObjectsList = it }
+        // Full list: backups and sync read it, and the settings object must travel with them.
+        val objects = list.mapNotNull(::decodeOrGetCached)
+        // The UI cache never holds the settings object; the returned list (backups, sync) does.
+        deduplicateMediaObjects(objects).also { cachedActiveObjectsList = withoutSettings(it) }
     }
 
     /** Includes trashed objects so sync outbox and bootstrap snapshots propagate tombstones. */

@@ -310,6 +310,7 @@ fun SpacesScreen(
 
     val objects = remember(searchQuery, selectedTypeId, allActiveObjects, searchedObjects) {
         val typeFilter = selectedTypeId
+        // Templates are not content (desktop and web keep them out of lists too).
         when {
             searchQuery.isNotBlank() -> searchedObjects.orEmpty()
             typeFilter != null -> {
@@ -317,7 +318,7 @@ fun SpacesScreen(
                 allActiveObjects.filter { it.typeId == canonical }
             }
             else -> allActiveObjects
-        }
+        }.filterNot { it.isTemplate }
     }
 
     fun triggerQuickCreateForType(typeId: String) {

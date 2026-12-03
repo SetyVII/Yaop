@@ -382,3 +382,14 @@ describe('workspace: tag colours travel as icon.color_hex', () => {
     ws.lock();
   });
 });
+
+describe('workspace: vault settings', () => {
+  it('stay out of lists but go into backups', async () => {
+    const { ws } = await workspace();
+    await ws.setDayStartsAt(4);
+    expect(ws.all().some((o) => o.id === 'yaop-vault-settings')).toBe(false);
+    expect(ws.allForBackup().find((o) => o.id === 'yaop-vault-settings')?.properties['day_starts_at']).toBe(4);
+    expect(ws.getDayStartsAt()).toBe(4);
+    ws.lock();
+  });
+});

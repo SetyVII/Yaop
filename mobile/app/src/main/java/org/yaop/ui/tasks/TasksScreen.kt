@@ -144,7 +144,8 @@ fun TasksScreen(
 
     val today = remember { org.yaop.core.model.JournalDay.today() }
     val groups = remember(allTasks, statusFilter, today) {
-        buildTaskGroups(allTasks, statusFilter, today)
+        // A task template is not a pending task.
+        buildTaskGroups(allTasks.filterNot { it.isTemplate }, statusFilter, today)
     }
 
     val onToggleStatus: (PkmObject) -> Unit = { taskObj ->

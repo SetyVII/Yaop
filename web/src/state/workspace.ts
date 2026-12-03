@@ -202,6 +202,11 @@ export class Workspace {
     return [...this.objects.values()].filter((o) => o.id !== VAULT_SETTINGS_ID);
   }
 
+  /** Every stored object, the hidden vault settings included: what a backup must carry. */
+  allForBackup(): WireObject[] {
+    return [...this.objects.values()];
+  }
+
   /** Synced E2EE vault preference: hour (0-6) when a new journal day starts. */
   getDayStartsAt(): number {
     const settings = this.objects.get(VAULT_SETTINGS_ID);

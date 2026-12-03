@@ -117,7 +117,10 @@
       },
       "kind": "number"
      }
-    ]
+    ],
+    "x_future": {
+     "kept": true
+    }
    },
    "expect": {
     "name": "Película",
@@ -132,5 +135,6 @@
     ]
    }
   }
- ]
+ ],
+ "note": "Every client writes a case back with the keys it does not model unchanged (x_future, labels)."
 }

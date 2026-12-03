@@ -266,15 +266,25 @@ ObjectType ObjectType::fromJson(const QJsonObject &o)
         t.propertyDefs.append(p);
     }
     t.defaultTemplateId = o.value(QLatin1String("default_template_id")).toString();
+    static const QStringList kModelled = { "id", "name", "icon", "color", "properties", "default_template_id" };
+    for (auto it = o.begin(); it != o.end(); ++it)
+        if (!kModelled.contains(it.key()))
+            t.extra.insert(it.key(), it.value());
     return t;
 }
 
 QJsonObject ObjectType::toJson() const
 {
-    QJsonObject o{
-        { "id", id }, { "name", name }, { "icon", icon }, { "color", color },
-        { "properties", propertyDefs }
-    };
+    QJsonObject o = extra;
+    // A rename here must win on the web too, which reads `labels` first (spec/types.md rule 7).
+    const QJsonObject labels = extra.value(QLatin1String("labels")).toObject();
+    if (!labels.isEmpty() && labels.value(QLatin1String("es")).toString(labels.value(QLatin1String("en")).toString()) != name)
+        o.insert(QStringLiteral("labels"), QJsonObject{ { "en", name }, { "es", name } });
+    o.insert(QStringLiteral("id"), id);
+    o.insert(QStringLiteral("name"), name);
+    o.insert(QStringLiteral("icon"), icon);
+    o.insert(QStringLiteral("color"), color);
+    o.insert(QStringLiteral("properties"), propertyDefs);
     if (!defaultTemplateId.isEmpty())
         o.insert("default_template_id", defaultTemplateId);
     return o;

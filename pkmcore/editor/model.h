@@ -317,6 +317,8 @@ struct ObjectType {
     bool standard = true;
     QJsonArray propertyDefs;
     QString defaultTemplateId;
+    /// Keys of the type op not modelled here (web `labels`, newer fields), sent back as they came.
+    QJsonObject extra;
     static ObjectType fromJson(const QJsonObject &o);
     QJsonObject toJson() const;
 };
