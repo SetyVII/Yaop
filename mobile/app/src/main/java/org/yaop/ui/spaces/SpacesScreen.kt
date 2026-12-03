@@ -112,6 +112,7 @@ import org.yaop.ui.common.ObjectCard
 import org.yaop.ui.common.createNewAudioObjectFromBytes
 import org.yaop.ui.common.createNewImageObjectFromUri
 import org.yaop.ui.common.TypeChip
+import org.yaop.ui.theme.LineIcons
 import org.yaop.ui.common.localizedName
 import org.yaop.ui.common.typeTone
 import org.yaop.ui.editor.CreateAudioObjectSheet
@@ -411,22 +412,10 @@ fun SpacesScreen(
 
             // Segmented Switcher [ Espacio | Tipos ] + Mosaic/List Toggle (Types lives inside Search/Explore)
             HomeTopBar(
-                totalCount = allActiveObjects.size,
                 sectionMode = sectionMode,
                 onSectionModeChange = { newMode ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     sectionMode = newMode
-                },
-                imageViewMode = imageViewMode,
-                onToggleViewMode = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val next = if (imageViewMode == ImageViewMode.GALLERY) ImageViewMode.LIST else ImageViewMode.GALLERY
-                    imageViewMode = next
-                    uiPrefs.edit().putString("image_view_mode", next.name).apply()
-                },
-                onResetFilter = {
-                    selectedTypeId = null
-                    sectionMode = HomeSectionMode.SPACE
                 },
             )
 
@@ -726,13 +715,33 @@ fun SpacesScreen(
                                                     onClick = { triggerQuickCreateForType(selectedTypeObj.id) },
                                                 )
                                             } else {
-                                                Text(
-                                                    text = stringResource(
-                                                        if (imageViewMode == ImageViewMode.GALLERY) R.string.home_view_mosaic else R.string.home_view_list
-                                                    ),
-                                                    fontSize = 11.sp,
-                                                    color = AppColors.TextTertiary,
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val next = if (imageViewMode == ImageViewMode.GALLERY) ImageViewMode.LIST else ImageViewMode.GALLERY
+                    imageViewMode = next
+                    uiPrefs.edit().putString("image_view_mode", next.name).apply()
+                                                        }
+                                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (imageViewMode == ImageViewMode.GALLERY) LineIcons.Set else Icons.AutoMirrored.Filled.ViewList,
+                                                        contentDescription = null,
+                                                        tint = AppColors.TextSecondary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = stringResource(
+                                                            if (imageViewMode == ImageViewMode.GALLERY) R.string.home_view_mosaic else R.string.home_view_list
+                                                        ),
+                                                        fontSize = 11.sp,
+                                                        color = AppColors.TextSecondary,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1038,131 +1047,45 @@ fun SpacesScreen(
 
 @Composable
 private fun HomeTopBar(
-    totalCount: Int,
     sectionMode: HomeSectionMode,
     onSectionModeChange: (HomeSectionMode) -> Unit,
-    imageViewMode: ImageViewMode,
-    onToggleViewMode: () -> Unit,
-    onResetFilter: () -> Unit,
 ) {
+    // One header for the three views: the same segmented control, nothing that appears or
+    // disappears when switching (the view toggle lives in the Recent section's own title row).
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(AppColors.SurfaceElevated, RoundedCornerShape(20.dp))
+            .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(20.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left: Floating Vault / Space Pill
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(AppColors.SurfaceElevated, RoundedCornerShape(20.dp))
-                .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(20.dp))
-                .clickable(onClick = onResetFilter)
-                .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        for ((mode, label) in listOf(
+            HomeSectionMode.SPACE to R.string.home_tab_space,
+            HomeSectionMode.TYPES to R.string.home_tab_types,
+            HomeSectionMode.SETS to R.string.home_tab_sets,
+        )) {
+            val selected = sectionMode == mode
             Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(AppColors.Accent, RoundedCornerShape(7.dp)),
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (selected) AppColors.Selection else Color.Transparent,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .clickable { onSectionModeChange(mode) }
+                    .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "F",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = AppColors.Background,
-                )
-            }
-            Text(
-                text = stringResource(R.string.app_name),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = AppColors.TextPrimary,
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AppColors.Surface, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = "$totalCount",
-                    fontSize = 11.sp,
+                    text = stringResource(label),
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = AppColors.TextSecondary,
+                    color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
                 )
-            }
-        }
-
-        // Right: Segmented Switcher Pill [ Espacio | Tipos ] + Mosaic/List Toggle
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(AppColors.SurfaceElevated, RoundedCornerShape(20.dp))
-                    .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(20.dp))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for ((mode, label) in listOf(
-                    HomeSectionMode.SPACE to R.string.home_tab_space,
-                    HomeSectionMode.TYPES to R.string.home_tab_types,
-                    HomeSectionMode.SETS to R.string.home_tab_sets,
-                )) {
-                    val selected = sectionMode == mode
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (selected) AppColors.Selection else Color.Transparent,
-                                RoundedCornerShape(16.dp),
-                            )
-                            .clickable { onSectionModeChange(mode) }
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = stringResource(label),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
-                        )
-                    }
-                }
-            }
-
-            if (sectionMode == HomeSectionMode.SPACE) {
-                val isMosaic = imageViewMode == ImageViewMode.GALLERY
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isMosaic) AppColors.AccentSubtle else AppColors.SurfaceElevated,
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isMosaic) AppColors.Accent.copy(alpha = 0.45f) else AppColors.BorderSubtle,
-                            CircleShape,
-                        )
-                        .clickable(onClick = onToggleViewMode),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isMosaic) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList,
-                        contentDescription = stringResource(
-                            if (isMosaic) R.string.home_view_mosaic else R.string.home_view_list
-                        ),
-                        tint = if (isMosaic) AppColors.Accent else AppColors.TextSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
             }
         }
     }

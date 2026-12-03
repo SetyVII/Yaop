@@ -1,5 +1,7 @@
 package org.yaop.ui.habits
 
+import org.yaop.core.model.DefaultTypes
+import org.yaop.ui.theme.LineIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,8 +57,6 @@ import java.time.LocalDate
 
 val HabitGreen = Color(0xFF86E8A8)
 
-private fun PkmObject.habitEmoji() = icon?.emoji?.takeIf { it.isNotBlank() } ?: "🌱"
-
 /** Progress ring (docs/habits.md §4.3): white 14% track, green arc, filled green when done. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -82,7 +82,18 @@ fun HabitRing(habit: PkmObject, date: LocalDate, size: Dp, onClick: () -> Unit, 
                 if (p > 0f && !skip) drawArc(HabitGreen, -90f, 360f * p, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
             }
         }
-        Text(habit.habitEmoji(), fontSize = (size.value * 0.38f).sp, color = if (done) AppColors.AccentInk else AppColors.TextPrimary)
+        val emoji = habit.icon?.emoji?.takeIf { it.isNotBlank() && it != DefaultTypes.HABIT.icon.emoji }
+        if (emoji != null) {
+            Text(emoji, fontSize = (size.value * 0.38f).sp, color = if (done) AppColors.AccentInk else AppColors.TextPrimary)
+        } else {
+            // No emoji of its own: the habit line icon shared with web and desktop.
+            androidx.compose.material3.Icon(
+                LineIcons.Habit,
+                contentDescription = null,
+                tint = if (done) AppColors.AccentInk else AppColors.TextPrimary,
+                modifier = Modifier.size(size * 0.42f),
+            )
+        }
     }
 }
 

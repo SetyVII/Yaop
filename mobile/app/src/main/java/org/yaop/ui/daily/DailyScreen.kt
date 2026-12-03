@@ -781,7 +781,7 @@ fun DailyContent(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(AppColors.Ice, CircleShape)
+                            .background(AppColors.Accent, CircleShape)
                             .clickable {
                                 focusManager.clearFocus(force = true)
                                 keyboardController?.hide()

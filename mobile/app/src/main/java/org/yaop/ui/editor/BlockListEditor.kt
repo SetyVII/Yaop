@@ -1635,6 +1635,8 @@ fun BlockListEditor(
         }
     }
 
+    val imeOpenForScroll = rememberImeTargetVisible()
+
     @Composable
     fun BlockRow(visibleItem: VisibleBlockEntry) {
         val block = visibleItem.block
@@ -1673,9 +1675,11 @@ fun BlockListEditor(
             }
 
             val isBlockFocused = focusedBlockId == block.id
-            LaunchedEffect(isBlockFocused, targetCursorOffset) {
+            // Again once the keyboard has finished opening: the first pass runs while the viewport
+            // is still full height and leaves the block under the keyboard and the editing bar.
+            LaunchedEffect(isBlockFocused, targetCursorOffset, imeOpenForScroll) {
                 if (isBlockFocused) {
-                    delay(100L)
+                    delay(if (imeOpenForScroll) 320L else 100L)
                     runCatching { bringIntoViewRequester.bringIntoView() }
                 }
             }

@@ -1461,7 +1461,7 @@ private fun ObjectDetailTopBar(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(AppColors.Ice, CircleShape)
+                        .background(AppColors.Accent, CircleShape)
                         .clickable(onClick = onDoneEditing),
                     contentAlignment = Alignment.Center,
                 ) {
