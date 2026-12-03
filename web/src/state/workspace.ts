@@ -422,10 +422,8 @@ export class Workspace {
   async ensureDaily(date: string): Promise<WireObject> {
     const existing = this.objects.get(dailyId(date));
     if (existing) {
-      if (existing.trashed_at !== '') {
-        existing.trashed_at = '';
-        await this.save(existing, { queue: true });
-      }
+      // Through `patch`: editing the live object in place would hide the change from the stamp.
+      if (existing.trashed_at !== '') await this.restore(existing.id);
       return this.objects.get(dailyId(date))!;
     }
     return this.create({
@@ -639,11 +637,14 @@ export class Workspace {
         });
         return nextRuns === runs ? block : { ...block, runs: nextRuns };
       });
-      if (object.type_id === 'tag' && tagKey(object.title) === fromKey) touched = true;
+      const isRenamed = object.type_id === 'tag' && tagKey(object.title) === fromKey;
+      if (isRenamed) touched = true;
       if (!touched) continue;
       const draft = readWireObject(wireObjectJson(object));
       draft.properties = { ...draft.properties, tags: nextTags, blocks: nextBlocks };
-      if (draft.type_id === 'tag') {
+      if (isRenamed && fromKey === toKey) {
+        draft.title = clean;
+      } else if (isRenamed) {
         // A tag object is one per name: re-key it instead of renaming in place.
         const moved = readWireObject({ ...wireObjectJson(draft), id: toKey, title: clean });
         await this.save(moved, { queue: true });

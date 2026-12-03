@@ -182,6 +182,17 @@ export function hiddenChildCount(blocks: readonly Block[], index: number): numbe
   return childIndices(blocks, index).length;
 }
 
+/** Opens the closed toggles of `after` that would hide a block that was on screen in `before`. */
+function keepVisible(before: readonly Block[], after: Block[]): Block[] {
+  if (!after.some(isCollapsedToggle)) return after;
+  const seen = new Set(visibleIndices(before).map((at) => idOf(before[at] as Block)));
+  return after.map((block, index) =>
+    isCollapsedToggle(block) && childIndices(after, index).some((at) => seen.has(idOf(after[at] as Block)))
+      ? { ...block, expanded: true }
+      : block,
+  );
+}
+
 /** Visible rows with their level, for the renderer. */
 export function visibleRows(blocks: readonly Block[]): BlockRowInfo[] {
   return visibleIndices(blocks).map((index) => {
@@ -275,7 +286,9 @@ export function splitBlockWith(
   if (asString(block['group_id']) !== '') tailRaw['group_id'] = block['group_id'] as Json;
   const tailLevel = toggleChild ? Math.min(level + 1, MAX_LEVEL) : level;
   const tail = canonical(withLevel(tailRaw, tailLevel), blocks);
-  const next = [...blocks.slice(0, index), head, tail, ...blocks.slice(index + 1)];
+  // Below a closed toggle the new block goes after its hidden children: they are still its own.
+  const at = index + 1 + hiddenChildCount(blocks, index);
+  const next = [...blocks.slice(0, index), head, ...blocks.slice(index + 1, at), tail, ...blocks.slice(at)];
   return { blocks: renumber(next), focus: { id: idOf(tail), start: 0 } };
 }
 
@@ -284,13 +297,15 @@ export function splitBlockWith(
  * 1. the first block of the document does nothing;
  * 2. an empty list / todo / toggle / heading leaves its type (becomes a paragraph);
  * 3. an indented block moves out one level;
- * 4. otherwise it merges into the previous block, joining the runs (marks survive and adjacent
- *    runs with the same marks merge, `spec/text.md` §Normalization 4).
+ * 4. otherwise it merges into the previous block on screen (a closed toggle, not a child it hides),
+ *    joining the runs (marks survive and adjacent runs with the same marks merge,
+ *    `spec/text.md` §Normalization 4).
  */
 export function mergeBackward(blocks: readonly Block[], index: number): BlocksResult {
   if (index <= 0) return { blocks: [...blocks] };
   const block = blocks[index];
-  const previous = blocks[index - 1];
+  const previousIndex = visibleIndices(blocks).filter((at) => at < index).pop() ?? 0;
+  const previous = blocks[previousIndex];
   if (!block || !previous) return { blocks: [...blocks] };
 
   const level = levelOf(block);
@@ -307,8 +322,8 @@ export function mergeBackward(blocks: readonly Block[], index: number): BlocksRe
   const caret = displayTextOf(previousRuns).length;
   const merged = canonical(withRuns(previous, typeOf(previous), mergedRuns), blocks);
   const next = blocks.filter((_, at) => at !== index);
-  next[index - 1] = merged;
-  return { blocks: renumber(next), focus: { id: idOf(merged), start: caret } };
+  next[previousIndex] = merged;
+  return { blocks: renumber(keepVisible(blocks, next)), focus: { id: idOf(merged), start: caret } };
 }
 
 /** Tab / Shift+Tab: moves the block and its subtree, clamped to 0..MAX_LEVEL. */
@@ -326,7 +341,7 @@ export function indentBlock(blocks: readonly Block[], index: number, delta: numb
     next[child] = withLevel(childBlock, clamp(levelOf(childBlock) + (after - before), 0, MAX_LEVEL));
   }
   return {
-    blocks: renumber(next),
+    blocks: renumber(keepVisible(blocks, next)),
     focus: { id: idOf(block), start: displayTextOf(runsOf(block)).length },
   };
 }

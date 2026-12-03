@@ -32,6 +32,7 @@ import {
   roman,
   splitBlock,
   splitBlockWith,
+  textOf,
   visibleIndices,
 } from '../src/editor/blockops';
 import { applyMark, displayTextOf, rangeHasMark } from '../src/editor/runs';
@@ -569,5 +570,32 @@ describe('appendAudioBlock', () => {
   it('appends after a last block with text', () => {
     const result = appendAudioBlock([block('paragraph', { text: 'a' })], 'abc', 3);
     expect(result.blocks.map((b) => String(b['type']))).toEqual(['paragraph', 'audio']);
+  });
+});
+
+describe('closed toggles keep their hidden children', () => {
+  const text = (id: string, type: string, level = 0, extra: object = {}): Block =>
+    normalizeBlocks([{ id, type, text: id, runs: [{ text: id }], ...(level > 0 ? { indent: level + 1 } : {}), ...extra }])[0]!;
+  const closed = (): Block[] => [
+    text('tog', 'toggle', 0, { expanded: false }),
+    text('kid', 'paragraph', 1),
+    text('next', 'paragraph'),
+  ];
+
+  it('Enter on a closed toggle adds the sibling after them', () => {
+    const { blocks, focus } = splitBlock(closed(), 0, 3);
+    expect(blocks.map((block) => (block['id'] === focus?.id ? 'new' : block['id']))).toEqual(['tog', 'kid', 'new', 'next']);
+  });
+
+  it('Backspace below a closed toggle joins the toggle, not a hidden child', () => {
+    const { blocks, focus } = mergeBackward(closed(), 2);
+    expect(blocks.map((block) => block['id'])).toEqual(['tog', 'kid']);
+    expect(textOf(blocks[0]!)).toBe('tognext');
+    expect(focus).toEqual({ id: 'tog', start: 3 });
+  });
+
+  it('indenting under a closed toggle opens it', () => {
+    const { blocks } = indentBlock(closed(), 2, 1);
+    expect(blocks[0]!['expanded']).toBe(true);
   });
 });

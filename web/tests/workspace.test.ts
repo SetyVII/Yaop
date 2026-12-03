@@ -143,6 +143,43 @@ describe('workspace: save, stamps and merge', () => {
     ws.lock();
   });
 
+  it('opening a trashed daily note restores it with its own stamp', async () => {
+    const { ws } = await workspace();
+    const daily = await ws.ensureDaily('2026-12-02');
+    await ws.trash(daily.id);
+    const trashedStamp = ws.get(daily.id)!.field_hlc['trashed_at']!;
+    const restored = await ws.ensureDaily('2026-12-02');
+    expect(restored.trashed_at).toBe('');
+    // Without a newer stamp the other devices would put it back in the trash.
+    expect(restored.field_hlc['trashed_at']! > trashedStamp).toBe(true);
+    ws.lock();
+  });
+
+  it('renaming a tag to the same key keeps its object', async () => {
+    const { ws } = await workspace();
+    const object = await ws.create({ typeId: 'note', title: 'Nota' });
+    await ws.addTag(object.id, 'Casa');
+    const before = ws.all().find((item) => item.type_id === 'tag')!;
+    await ws.renameTag('Casa', 'casa');
+    expect(ws.get(before.id)?.title).toBe('casa');
+    expect(ws.get(object.id)?.properties['tags']).toEqual(['casa']);
+    ws.lock();
+  });
+
+  it('renaming a tag leaves a tag object that is only tagged with it in place', async () => {
+    const { ws } = await workspace();
+    const object = await ws.create({ typeId: 'note', title: 'Nota' });
+    await ws.addTag(object.id, 'hogar');
+    await ws.addTag(object.id, 'cocina');
+    const cocina = ws.all().find((item) => item.type_id === 'tag' && item.title === 'cocina')!;
+    await ws.addTag(cocina.id, 'hogar');
+    await ws.renameTag('hogar', 'casa');
+    expect(ws.get(cocina.id)?.title).toBe('cocina');
+    expect(ws.get(cocina.id)?.properties['tags']).toEqual(['casa']);
+    expect(ws.all().filter((item) => item.type_id === 'tag').map((item) => item.title).sort()).toEqual(['casa', 'cocina']);
+    ws.lock();
+  });
+
   it('deletes objects 30 days after they were trashed, locally and without an op', async () => {
     let now = 1_790_000_000_000;
     const { ws } = await workspace({ now: () => now });
