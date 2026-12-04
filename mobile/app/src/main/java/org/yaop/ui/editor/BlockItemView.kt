@@ -193,8 +193,8 @@ private val CODE_LANGUAGES = listOf(
     "shell" to R.string.language_shell,
 )
 
-// Body line spacing as on web and desktop (--lh-body 1.65): 15sp text on a 24.75sp line.
-private const val BODY_LINE_FACTOR = 1.65f
+// Body line spacing as on web and desktop (.bt 15/24): 15sp text on a 24sp line.
+private const val BODY_LINE_FACTOR = 1.6f
 private val BodyLineHeight = (15 * BODY_LINE_FACTOR).sp
 
 private val CALLOUT_EMOJIS = listOf("💡", "⚠️", "❗", "✅", "📌", "🔥", "ℹ️")
@@ -636,8 +636,8 @@ fun BlockItemView(
                         is Block.Heading -> {
                             val (fontSize, weight) = when (block.level) {
                                 HeadingLevel.H1 -> 24.sp to FontWeight.Bold
-                                HeadingLevel.H2 -> 20.sp to FontWeight.Bold
-                                HeadingLevel.H3 -> 17.sp to FontWeight.Bold
+                                HeadingLevel.H2 -> 18.sp to FontWeight.Bold
+                                HeadingLevel.H3 -> 16.sp to FontWeight.Bold
                                 HeadingLevel.H4 -> 15.sp to FontWeight.SemiBold
                             }
                             TextStyle(
