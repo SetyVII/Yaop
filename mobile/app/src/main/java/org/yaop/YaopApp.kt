@@ -65,12 +65,10 @@ class YaopApp : Application() {
         org.yaop.core.model.HybridLogicalClock.setNodeFromDevice(
             org.yaop.core.sync.deviceIdFor(this)
         )
-        // Eagerly pre-warm database, default types, and in-memory object cache on IO thread
-        // so that all tabs and screens have instantaneous 0ms synchronous access upon entry.
+        // Warm default types and trigger sync on IO without eagerly decoding every object at start (§17.2).
         applicationScope.launch(Dispatchers.IO) {
             runCatching {
                 repository.syncDefaultTypes()
-                repository.getAllActiveObjectsSnapshot()
             }
             rebuildLinkIndexOnce()
             syncManager.syncNow()

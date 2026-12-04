@@ -29,7 +29,6 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         val app = application as YaopApp
-        val repository = app.repository
         val appLock = app.appLock
         maybeSeedDemo(app)
         org.yaop.ui.common.ImagePrivacy.init(this)
@@ -49,20 +48,31 @@ class MainActivity : FragmentActivity() {
                         LockScreen(this@MainActivity, onUnlocked = appLock::unlock)
                         return@PhoneFrameIf
                     }
+                    // Open SQLCipher + Keystore off the main thread so cold start renders immediately (§17.2).
+                    var repository by remember { mutableStateOf<org.yaop.core.repository.PkmRepository?>(null) }
                     // null = still checking; no vault key yet -> first-run onboarding (spec §21.1).
                     var hasVault by remember { mutableStateOf<Boolean?>(null) }
-                    LaunchedEffect(Unit) { hasVault = repository.vaultKeyStore.hasVaultKey() }
+                    LaunchedEffect(Unit) {
+                        val (repo, vaultReady) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val r = app.repository
+                            r to r.vaultKeyStore.hasVaultKey()
+                        }
+                        repository = repo
+                        hasVault = vaultReady
+                    }
                     when (hasVault) {
                         null -> Unit
                         false -> OnboardingScreen(onDone = { hasVault = true })
-                        true -> androidx.compose.foundation.layout.Box(
-                            androidx.compose.ui.Modifier.fillMaxSize().privacyToggleGesture(),
-                        ) {
-                            MainAppContainer(
-                                repository = repository,
-                                initialObjectId = targetObjectIdState.value,
-                            )
-                            org.yaop.ui.settings.LoginApprovalDialog()
+                        true -> repository?.let { repo ->
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier.fillMaxSize().privacyToggleGesture(),
+                            ) {
+                                MainAppContainer(
+                                    repository = repo,
+                                    initialObjectId = targetObjectIdState.value,
+                                )
+                                org.yaop.ui.settings.LoginApprovalDialog()
+                            }
                         }
                     }
                 }
