@@ -1,0 +1,28 @@
+{
+ "name": "count with a goal: a partial amount is not met; a met today adds",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_kind": "count",
+   "habit_goal": 8,
+   "habit_unit": "glasses",
+   "habit_start": "2026-11-10",
+   "d:2026-11-09": 8,
+   "d:2026-11-10": 8,
+   "d:2026-11-11": 3,
+   "d:2026-11-12": 9,
+   "d:2026-11-13": "skip",
+   "d:2026-11-14": 8
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-11-14",
+   "due": true,
+   "streak": 2,
+   "best_streak": 2,
+   "rate_30": 75,
+   "total": 3
+  }
+ ]
+}

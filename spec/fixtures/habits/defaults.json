@@ -1,0 +1,21 @@
+{
+ "name": "no kind/goal, weekdays without habit_days = every day",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_freq": "weekdays",
+   "d:2026-11-27": true,
+   "d:2026-11-28": true
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-11-28",
+   "due": true,
+   "streak": 2,
+   "best_streak": 2,
+   "rate_30": 100,
+   "total": 2
+  }
+ ]
+}

@@ -38,8 +38,8 @@ object HabitMath {
     fun freq(h: PkmObject) = h.sel(HabitKeys.FREQ) ?: "daily"
     fun state(h: PkmObject) = h.sel(HabitKeys.STATE) ?: "active"
     fun slot(h: PkmObject) = h.sel(HabitKeys.SLOT) ?: "any"
-    fun goal(h: PkmObject) = (h.num(HabitKeys.GOAL) ?: 1.0).coerceAtLeast(1.0)
-    fun times(h: PkmObject) = (h.num(HabitKeys.TIMES) ?: 3.0).toInt().coerceAtLeast(1)
+    fun goal(h: PkmObject) = h.num(HabitKeys.GOAL)?.takeIf { it > 0 } ?: 1.0
+    fun times(h: PkmObject) = h.num(HabitKeys.TIMES)?.let { kotlin.math.floor(it).toInt().coerceAtLeast(1) } ?: 3
     fun unit(h: PkmObject) = (h.property(HabitKeys.UNIT) as? PropertyValue.RichText)?.spans?.joinToString("") { (it as? InlineSpan.Text)?.text ?: "" } ?: ""
     fun start(h: PkmObject): LocalDate? =
         (h.property(HabitKeys.START) as? PropertyValue.DateRange)?.startDate?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -47,7 +47,7 @@ object HabitMath {
         is PropertyValue.MultiSelect -> v.selectedOptionIds.toSet()
         is PropertyValue.ObjectRelation -> v.targetObjectIds.toSet()
         else -> emptySet()
-    }
+    }.ifEmpty { DayOfWeek.entries.map(::code).toSet() }
 
     fun record(h: PkmObject, date: LocalDate): DayRecord = when (val v = h.property(HabitKeys.dayKey(date))) {
         is PropertyValue.Checkbox -> if (v.checked) DayRecord.Done(1.0) else DayRecord.None
@@ -60,15 +60,14 @@ object HabitMath {
 
     private fun code(d: DayOfWeek) = d.name.take(3).lowercase()
 
-    /** Is a record expected on [date]? (per_week/per_month are flexible: any day counts.) */
-    fun isDue(h: PkmObject, date: LocalDate): Boolean {
-        if (state(h) != "active") return false
+    /** Scheduled: on or after `habit_start` and, with `weekdays`, a chosen day (spec/habits.md). */
+    private fun scheduled(h: PkmObject, date: LocalDate): Boolean {
         start(h)?.let { if (date.isBefore(it)) return false }
-        return when (freq(h)) {
-            "weekdays" -> code(date.dayOfWeek) in days(h)
-            else -> true
-        }
+        return freq(h) != "weekdays" || code(date.dayOfWeek) in days(h)
     }
+
+    /** Is a record expected on [date]? (per_week/per_month are flexible: any day counts.) */
+    fun isDue(h: PkmObject, date: LocalDate): Boolean = state(h) == "active" && scheduled(h, date)
 
     /** 0..1 progress of one day; Skip counts as complete (it never breaks anything). */
     fun dayProgress(h: PkmObject, date: LocalDate): Float = when (val r = record(h, date)) {
@@ -77,80 +76,116 @@ object HabitMath {
         is DayRecord.Done -> if (kind(h) == "check") 1f else (r.amount / goal(h)).toFloat().coerceIn(0f, 1f)
     }
 
-    fun isMet(h: PkmObject, date: LocalDate): Boolean = dayProgress(h, date) >= 1f && record(h, date) !is DayRecord.Skip
+    /** Met day: `check` → `true`; `count`/`time` → a number ≥ goal. */
+    fun isMet(h: PkmObject, date: LocalDate): Boolean = when (val v = h.property(HabitKeys.dayKey(date))) {
+        is PropertyValue.Checkbox -> kind(h) == "check" && v.checked
+        is PropertyValue.Number -> kind(h) != "check" && (v.value ?: -1.0) >= goal(h)
+        else -> false
+    }
+
+    // ---- spec/habits.md: streak, best streak, 30-day rate, total (fixtures/habits) ----
+
+    private enum class Status { MET, OPEN, REST, MISSED }
+
+    private fun flexible(h: PkmObject) = freq(h) == "per_week" || freq(h) == "per_month"
+
+    /** `habit_start`, else the earliest record day; null = no history. */
+    private fun firstDay(h: PkmObject): LocalDate? = start(h) ?: h.properties.keys
+        .filter { it.startsWith(HabitKeys.DAY_PREFIX) }
+        .mapNotNull { runCatching { LocalDate.parse(it.removePrefix(HabitKeys.DAY_PREFIX)) }.getOrNull() }.minOrNull()
+
+    private fun counted(h: PkmObject, d: LocalDate, first: LocalDate, today: LocalDate) =
+        !d.isBefore(first) && !d.isAfter(today) && scheduled(h, d)
 
     private fun periodStart(h: PkmObject, d: LocalDate): LocalDate = when (freq(h)) {
         "per_week" -> d.with(DayOfWeek.MONDAY)
         "per_month" -> d.withDayOfMonth(1)
         else -> d
     }
-    private fun prevPeriod(h: PkmObject, ps: LocalDate): LocalDate = when (freq(h)) {
-        "per_week" -> ps.minusWeeks(1)
-        "per_month" -> ps.minusMonths(1)
-        else -> ps.minusDays(1)
-    }
-    private fun periodLen(h: PkmObject, ps: LocalDate): Int = when (freq(h)) {
-        "per_week" -> 7
-        "per_month" -> ps.lengthOfMonth()
-        else -> 1
-    }
-    private fun periodMet(h: PkmObject, ps: LocalDate): Boolean {
-        if (freq(h) == "daily" || freq(h) == "weekdays") return isMet(h, ps)
-        val n = (0 until periodLen(h, ps)).count { isMet(h, ps.plusDays(it.toLong())) }
-        return n >= times(h)
+    private fun periodEnd(h: PkmObject, ps: LocalDate): LocalDate = when (freq(h)) {
+        "per_week" -> ps.plusDays(6)
+        "per_month" -> ps.withDayOfMonth(ps.lengthOfMonth())
+        else -> ps
     }
 
-    /** Consecutive met periods counting back from the previous one; the current one adds if already met. */
+    private fun status(h: PkmObject, ps: LocalDate, first: LocalDate, today: LocalDate): Status {
+        val target = if (flexible(h)) times(h) else 1
+        var days = 0; var met = 0; var skips = 0
+        var d = ps
+        val end = periodEnd(h, ps)
+        while (!d.isAfter(end)) {
+            if (counted(h, d, first, today)) {
+                days++
+                if (isMet(h, d)) met++ else if (record(h, d) is DayRecord.Skip) skips++
+            }
+            d = d.plusDays(1)
+        }
+        return when {
+            met >= target -> Status.MET
+            ps == periodStart(h, today) -> Status.OPEN
+            days == 0 || met + skips >= target -> Status.REST
+            else -> Status.MISSED
+        }
+    }
+
+    /** Consecutive met periods counting back from today's; the open period adds but never breaks it. */
     fun streak(h: PkmObject, today: LocalDate): Int {
-        val limit = start(h) ?: today.minusDays(3650)
-        var ps = periodStart(h, today)
+        val first = firstDay(h) ?: return 0
         var n = 0
-        if (periodMet(h, ps)) n++
-        ps = prevPeriod(h, ps)
-        var guard = 0
-        while (!ps.plusDays(periodLen(h, ps).toLong() - 1).isBefore(limit) && guard++ < 4000) {
-            val daily = freq(h) == "daily" || freq(h) == "weekdays"
-            if (daily && (!isDue(h, ps) || record(h, ps) is DayRecord.Skip)) { ps = prevPeriod(h, ps); continue }
-            if (!periodMet(h, ps)) break
-            n++
-            ps = prevPeriod(h, ps)
+        var ps = periodStart(h, today)
+        while (!periodEnd(h, ps).isBefore(first)) {
+            when (status(h, ps, first, today)) {
+                Status.MET -> n++
+                Status.MISSED -> return n
+                else -> Unit
+            }
+            ps = periodStart(h, ps.minusDays(1))
         }
         return n
     }
 
-    /** Met / due over the last 30 days (skips excluded); per_* uses days done vs. expected. */
-    fun rate30(h: PkmObject, today: LocalDate): Float {
-        var due = 0; var met = 0
-        for (i in 0 until 30) {
-            val d = today.minusDays(i.toLong())
-            if (!isDue(h, d) || record(h, d) is DayRecord.Skip) continue
-            due++; if (isMet(h, d)) met++
-        }
-        if (freq(h) == "per_week" || freq(h) == "per_month") {
-            val perDay = if (freq(h) == "per_week") times(h) / 7f else times(h) / 30f
-            val expected = (due * perDay).coerceAtLeast(1f)
-            return (met / expected).coerceAtMost(1f)
-        }
-        return if (due == 0) 0f else met.toFloat() / due
-    }
-
     fun bestStreak(h: PkmObject, today: LocalDate): Int {
-        val first = start(h) ?: h.properties.keys.filter { it.startsWith(HabitKeys.DAY_PREFIX) }
-            .mapNotNull { runCatching { LocalDate.parse(it.removePrefix(HabitKeys.DAY_PREFIX)) }.getOrNull() }.minOrNull() ?: return 0
+        val first = firstDay(h) ?: return 0
+        val current = periodStart(h, today)
         var best = 0; var run = 0
-        var d = first
-        val daily = freq(h) == "daily" || freq(h) == "weekdays"
-        if (!daily) return streak(h, today)
-        while (!d.isAfter(today)) {
-            if (isDue(h, d) && record(h, d) !is DayRecord.Skip) {
-                if (isMet(h, d)) { run++; best = maxOf(best, run) } else if (d != today) run = 0
+        var ps = periodStart(h, first)
+        while (!ps.isAfter(current)) {
+            when (status(h, ps, first, today)) {
+                Status.MET -> { run++; best = maxOf(best, run) }
+                Status.MISSED -> run = 0
+                else -> Unit
             }
-            d = d.plusDays(1)
+            ps = periodEnd(h, ps).plusDays(1)
         }
         return best
     }
 
-    fun total(h: PkmObject): Int = h.properties.keys.count { it.startsWith(HabitKeys.DAY_PREFIX) && record(h, LocalDate.parse(it.removePrefix(HabitKeys.DAY_PREFIX).take(10))) is DayRecord.Done }
+    /** Integer percent over the last 30 days; skips and an unmet today are left out. */
+    fun rate30(h: PkmObject, today: LocalDate): Int {
+        val first = firstDay(h) ?: return 0
+        var due = 0; var met = 0
+        for (i in 0 until 30) {
+            val d = today.minusDays(i.toLong())
+            if (!counted(h, d, first, today) || record(h, d) is DayRecord.Skip) continue
+            val ok = isMet(h, d)
+            if (d == today && !ok) continue
+            due++; if (ok) met++
+        }
+        if (due == 0) return 0
+        val length = when (freq(h)) { "per_week" -> 7; "per_month" -> 30; else -> 1 }
+        val target = if (length == 1) 1 else times(h)
+        return Math.round(100.0 * met * length / (due * target)).toInt().coerceAtMost(100)
+    }
+
+    /** Met days that count, up to today. */
+    fun total(h: PkmObject, today: LocalDate): Int {
+        val first = firstDay(h) ?: return 0
+        return h.properties.keys.count { k ->
+            if (!k.startsWith(HabitKeys.DAY_PREFIX)) return@count false
+            val d = runCatching { LocalDate.parse(k.removePrefix(HabitKeys.DAY_PREFIX)) }.getOrNull()
+            d != null && counted(h, d, first, today) && isMet(h, d)
+        }
+    }
 
     // ---- writes (one key per day, so merges never collide) ----
 

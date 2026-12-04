@@ -1,0 +1,36 @@
+{
+ "name": "4 met days per month (count, goal 2): partial days do not count",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_kind": "count",
+   "habit_goal": 2,
+   "habit_freq": "per_month",
+   "habit_times": 4,
+   "habit_start": "2026-09-01",
+   "d:2026-09-03": 2,
+   "d:2026-09-10": 2,
+   "d:2026-09-17": 1,
+   "d:2026-09-24": 2,
+   "d:2026-09-28": 3,
+   "d:2026-10-05": 2,
+   "d:2026-10-12": 2,
+   "d:2026-10-19": 2,
+   "d:2026-11-02": 2,
+   "d:2026-11-09": 2,
+   "d:2026-11-16": 2,
+   "d:2026-11-20": "skip",
+   "d:2026-11-23": 2
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-12-04",
+   "due": true,
+   "streak": 1,
+   "best_streak": 1,
+   "rate_30": 80,
+   "total": 11
+  }
+ ]
+}

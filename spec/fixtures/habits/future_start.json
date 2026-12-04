@@ -1,0 +1,28 @@
+{
+ "name": "habit_start in the future: not due before it, records before it do not count",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_start": "2026-12-10",
+   "d:2026-12-01": true
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-12-04",
+   "due": false,
+   "streak": 0,
+   "best_streak": 0,
+   "rate_30": 0,
+   "total": 0
+  },
+  {
+   "today": "2026-12-10",
+   "due": true,
+   "streak": 0,
+   "best_streak": 0,
+   "rate_30": 0,
+   "total": 0
+  }
+ ]
+}

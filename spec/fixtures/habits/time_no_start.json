@@ -1,0 +1,26 @@
+{
+ "name": "time habit without habit_start: history starts at the earliest record; true is not minutes",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_kind": "time",
+   "habit_goal": 30,
+   "habit_freq": "daily",
+   "d:2026-11-20": 45,
+   "d:2026-11-21": 30,
+   "d:2026-11-22": 29,
+   "d:2026-11-23": 30,
+   "d:2026-11-24": true
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-11-24",
+   "due": true,
+   "streak": 1,
+   "best_streak": 2,
+   "rate_30": 75,
+   "total": 3
+  }
+ ]
+}

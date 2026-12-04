@@ -2065,6 +2065,80 @@
      ]
     },
     {
+     "key": "habit_days",
+     "labels": {
+      "en": "Days",
+      "es": "Días"
+     },
+     "kind": "multi_select",
+     "options": [
+      {
+       "id": "mon",
+       "labels": {
+        "en": "Mon",
+        "es": "Lun"
+       },
+       "color": "green"
+      },
+      {
+       "id": "tue",
+       "labels": {
+        "en": "Tue",
+        "es": "Mar"
+       },
+       "color": "green"
+      },
+      {
+       "id": "wed",
+       "labels": {
+        "en": "Wed",
+        "es": "Mié"
+       },
+       "color": "green"
+      },
+      {
+       "id": "thu",
+       "labels": {
+        "en": "Thu",
+        "es": "Jue"
+       },
+       "color": "green"
+      },
+      {
+       "id": "fri",
+       "labels": {
+        "en": "Fri",
+        "es": "Vie"
+       },
+       "color": "green"
+      },
+      {
+       "id": "sat",
+       "labels": {
+        "en": "Sat",
+        "es": "Sáb"
+       },
+       "color": "green"
+      },
+      {
+       "id": "sun",
+       "labels": {
+        "en": "Sun",
+        "es": "Dom"
+       },
+       "color": "green"
+      }
+     ]
+    },
+    {
+     "key": "habit_times",
+     "labels": {
+      "en": "Times per period",
+      "es": "Veces por periodo"
+     },
+     "kind": "number"
+    },
+    {
      "key": "habit_slot",
      "labels": {
       "en": "Time of day",
@@ -2105,6 +2179,14 @@
        "color": "green"
       }
      ]
+    },
+    {
+     "key": "habit_start",
+     "labels": {
+      "en": "Start",
+      "es": "Inicio"
+     },
+     "kind": "date"
     },
     {
      "key": "habit_state",

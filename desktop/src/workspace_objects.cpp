@@ -1673,24 +1673,27 @@ QVariantList Workspace::habits() const
             found.append(&o);
     sortByCreated(found);
     QVariantList out;
-    for (const Object *op : found) {
-        const Object &o = *op;
-        QVariantMap h;
-        h.insert(QStringLiteral("id"), o.id);
-        h.insert(QStringLiteral("title"), o.title);
-        h.insert(QStringLiteral("emoji"), o.icon().emoji);
-        QVariantMap rec;
-        for (auto it = o.properties.constBegin(); it != o.properties.constEnd(); ++it) {
-            const QString k = it.key();
-            if (k.startsWith(QLatin1String("d:")))
-                rec.insert(k.mid(2), it.value().toVariant());
-            else if (k.startsWith(QLatin1String("habit_")))
-                h.insert(k.mid(6), it.value().toVariant());
-        }
-        h.insert(QStringLiteral("rec"), rec);
-        out.append(h);
-    }
+    for (const Object *op : found)
+        out.append(habitView(*op));
     return out;
+}
+
+QVariantMap Workspace::habitView(const Object &o)
+{
+    QVariantMap h;
+    h.insert(QStringLiteral("id"), o.id);
+    h.insert(QStringLiteral("title"), o.title);
+    h.insert(QStringLiteral("emoji"), o.icon().emoji);
+    QVariantMap rec;
+    for (auto it = o.properties.constBegin(); it != o.properties.constEnd(); ++it) {
+        const QString k = it.key();
+        if (k.startsWith(QLatin1String("d:")))
+            rec.insert(k.mid(2), it.value().toVariant());
+        else if (k.startsWith(QLatin1String("habit_")))
+            h.insert(k.mid(6), it.value().toVariant());
+    }
+    h.insert(QStringLiteral("rec"), rec);
+    return h;
 }
 
 void Workspace::setHabitDay(const QString &habitId, const QString &isoDate, const QVariant &value)

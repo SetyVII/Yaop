@@ -4,6 +4,9 @@ import org.yaop.core.model.*
 import org.yaop.core.model.HabitMath
 import org.junit.Assert.*
 import org.junit.Test
+import org.json.JSONObject
+import org.yaop.core.sync.SyncContractCodec
+import java.io.File
 import java.time.LocalDate
 
 class HabitMathTest {
@@ -46,5 +49,30 @@ class HabitMathTest {
         val h = habit(HabitKeys.FREQ to PropertyValue.Select("per_week"), HabitKeys.TIMES to PropertyValue.Number(2.0),
             done(LocalDate.of(2026, 11, 2)), done(LocalDate.of(2026, 11, 4)), done(LocalDate.of(2026, 11, 9)), done(LocalDate.of(2026, 11, 10)))
         assertEquals(2, HabitMath.streak(h, today))
+    }
+
+    /** spec/habits.md: the same fixtures the web (vitest) and the desktop selftest run. */
+    @Test fun fixtures() {
+        val dir = sequenceOf("../../spec/fixtures/habits", "../spec/fixtures/habits", "spec/fixtures/habits")
+            .map { File(it) }.firstOrNull { it.isDirectory } ?: error("spec/fixtures/habits not found")
+        var ran = 0
+        for (file in dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedBy { it.name }) {
+            val fx = JSONObject(file.readText())
+            val h = PkmObject(id = "h", typeId = CanonicalTypeIds.HABIT,
+                properties = SyncContractCodec.parseWireProps(fx.getJSONObject("habit").getJSONObject("properties"), CanonicalTypeIds.HABIT))
+            val checks = fx.getJSONArray("checks")
+            for (i in 0 until checks.length()) {
+                val c = checks.getJSONObject(i)
+                val day = LocalDate.parse(c.getString("today"))
+                val label = "${file.name} @ $day"
+                assertEquals("$label due", c.getBoolean("due"), HabitMath.isDue(h, day))
+                assertEquals("$label streak", c.getInt("streak"), HabitMath.streak(h, day))
+                assertEquals("$label best_streak", c.getInt("best_streak"), HabitMath.bestStreak(h, day))
+                assertEquals("$label rate_30", c.getInt("rate_30"), HabitMath.rate30(h, day))
+                assertEquals("$label total", c.getInt("total"), HabitMath.total(h, day))
+                ran++
+            }
+        }
+        assertTrue("ran $ran habit checks", ran >= 15)
     }
 }

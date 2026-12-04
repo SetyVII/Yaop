@@ -1,0 +1,20 @@
+{
+ "name": "a new habit with no records and no start is due and shows zeros",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_kind": "count",
+   "habit_goal": 0
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-11-28",
+   "due": true,
+   "streak": 0,
+   "best_streak": 0,
+   "rate_30": 0,
+   "total": 0
+  }
+ ]
+}

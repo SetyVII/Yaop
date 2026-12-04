@@ -3,7 +3,16 @@
 import { describe, expect, it } from 'vitest';
 import { readWireObject } from '../src/core/model/wireobject';
 import type { Json } from '../src/core/model/wire';
-import { habitDue, habitProgress, habitsDueOn, nextHabitValue, streakOf } from '../src/state/habits';
+import {
+  bestStreakOf,
+  habitDue,
+  habitProgress,
+  habitsDueOn,
+  nextHabitValue,
+  rate30Of,
+  streakOf,
+  totalOf,
+} from '../src/state/habits';
 
 const habit = (id: string, properties: Record<string, Json>, title = id) =>
   readWireObject({ id, type_id: 'habit', title, properties });
@@ -54,4 +63,31 @@ describe('streakOf', () => {
     const gap = habit('a', { 'd:2026-11-28': true, 'd:2026-11-26': true });
     expect(streakOf(gap, '2026-11-28')).toBe(1);
   });
+});
+
+// spec/habits.md: the same fixtures Kotlin and the desktop selftest run.
+const fixtures = import.meta.glob<{ name: string; habit: { properties: Record<string, Json> }; checks: Check[] }>(
+  '../../spec/fixtures/habits/*.json',
+  { eager: true, import: 'default' },
+);
+interface Check { today: string; due: boolean; streak: number; best_streak: number; rate_30: number; total: number }
+
+describe('spec/fixtures/habits', () => {
+  it('has fixtures', () => expect(Object.keys(fixtures).length).toBeGreaterThanOrEqual(10));
+  for (const [file, fx] of Object.entries(fixtures)) {
+    for (const check of fx.checks) {
+      it(`${file.split('/').pop()} @ ${check.today}`, () => {
+        const h = readWireObject({ id: 'h', type_id: 'habit', title: fx.name, properties: fx.habit.properties });
+        const { today } = check;
+        expect({
+          today,
+          due: habitDue(h, today),
+          streak: streakOf(h, today),
+          best_streak: bestStreakOf(h, today),
+          rate_30: rate30Of(h, today),
+          total: totalOf(h, today),
+        }).toEqual(check);
+      });
+    }
+  }
 });

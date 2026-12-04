@@ -121,6 +121,7 @@ displayed).
 Each record is a separate key, so the per-key merge (`p:<key>`, `spec/merge.md`) never clashes
 between different days, and the same day is resolved by HLC. Records are not stored in the
 journal. Fixtures: `fixtures/object/habit.json`, `fixtures/merge/props_habit_days.json`.
+Due, streak, best streak, 30-day rate and total: `spec/habits.md` (`fixtures/habits/`).
 
 ## `tagKey(name)`
 

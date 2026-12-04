@@ -228,6 +228,8 @@ public:
                                        bool addToType = false);
     // Habits (spec §24): day records are properties "d:AAAA-MM-DD" (true | number | "skip").
     Q_INVOKABLE QVariantList habits() const;
+    // One habit as HabitMath.qml reads it: habit_* keys without the prefix, `rec` = the d: records.
+    static QVariantMap habitView(const Object &o);
     Q_INVOKABLE QVariantList inbox() const;   // objects with reviewed == false
     Q_INVOKABLE QVariantList reviewedItems(int limit = 30) const; // objects with reviewed == true
     Q_INVOKABLE QVariantList allTagsWithCounts() const;

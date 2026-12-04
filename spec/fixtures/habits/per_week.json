@@ -1,0 +1,44 @@
+{
+ "name": "3 per ISO week: a week met with skips is rest; the current week adds once met",
+ "habit": {
+  "type_id": "habit",
+  "properties": {
+   "habit_freq": "per_week",
+   "habit_times": 3,
+   "habit_start": "2026-11-02",
+   "d:2026-11-02": true,
+   "d:2026-11-03": true,
+   "d:2026-11-05": true,
+   "d:2026-11-10": true,
+   "d:2026-11-12": true,
+   "d:2026-11-16": true,
+   "d:2026-11-18": true,
+   "d:2026-11-20": true,
+   "d:2026-11-23": true,
+   "d:2026-11-24": true,
+   "d:2026-11-25": true,
+   "d:2026-11-30": true,
+   "d:2026-12-01": true,
+   "d:2026-12-02": true,
+   "d:2026-11-14": "skip"
+  }
+ },
+ "checks": [
+  {
+   "today": "2026-12-01",
+   "due": true,
+   "streak": 3,
+   "best_streak": 3,
+   "rate_30": 100,
+   "total": 13
+  },
+  {
+   "today": "2026-12-02",
+   "due": true,
+   "streak": 4,
+   "best_streak": 4,
+   "rate_30": 100,
+   "total": 14
+  }
+ ]
+}

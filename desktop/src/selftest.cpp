@@ -24,6 +24,8 @@
 #include "audioplayback.h"
 #include "undohistory.h"
 #include <QElapsedTimer>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
@@ -1825,6 +1827,45 @@ static void testStableListOrder()
     CHECK(ordered, "objectsByType: oldest first, ties by id");
 }
 
+// spec/habits.md: fixtures/habits through qml/HabitMath.qml, fed the same map Workspace::habits() gives QML.
+static void testHabitFixtures()
+{
+    QQmlEngine engine;
+    QQmlComponent comp(&engine);
+    comp.setData(QByteArrayLiteral("import QtQuick\nimport \"qrc:/qml\"\nQtObject {\n"
+                                   "  function run(h, day) {\n"
+                                   "    const p = day.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2], 12)\n"
+                                   "    return { today: day, due: HabitMath.isDue(h, d), streak: HabitMath.streak(h, d),\n"
+                                   "             best_streak: HabitMath.bestStreak(h, d), rate_30: HabitMath.rate30(h, d),\n"
+                                   "             total: HabitMath.total(h, d) }\n"
+                                   "  }\n}\n"),
+                 QUrl(QStringLiteral("qrc:/selftest/HabitRunner.qml")));
+    QScopedPointer<QObject> runner(comp.create());
+    CHECK(runner, "HabitMath.qml loads");
+    if (!runner) {
+        std::printf("  %s\n", qPrintable(comp.errorString()));
+        return;
+    }
+    int ran = 0;
+    for (const auto &[file, fx] : loadFixtures(QStringLiteral("habits"))) {
+        QJsonObject wire = fx.value(QStringLiteral("habit")).toObject();
+        wire.insert(QStringLiteral("id"), QStringLiteral("h"));
+        const QVariantMap h = Workspace::habitView(Object::fromJson(wire));
+        for (const QJsonValue &c : fx.value(QStringLiteral("checks")).toArray()) {
+            QVariant got;
+            QMetaObject::invokeMethod(runner.data(), "run", Q_RETURN_ARG(QVariant, got), Q_ARG(QVariant, h),
+                                      Q_ARG(QVariant, c.toObject().value(QStringLiteral("today")).toString()));
+            const QJsonObject gotJson = QJsonObject::fromVariantMap(got.value<QJSValue>().toVariant().toMap());
+            const bool same = jsonEq(gotJson, c.toObject());
+            if (!same)
+                std::printf("  in %s\n", qPrintable(file));
+            CHECK(same, "habit fixture (HabitMath.qml)");
+            ++ran;
+        }
+    }
+    CHECK(ran >= 15, "habit fixtures ran");
+}
+
 int runAll()
 {
     std::printf("== desktop app ==\n");
@@ -1854,6 +1895,7 @@ int runAll()
     testWorkspaceWebLinkEnrichment();
     testStableListOrder();
     testWhiteboardBoard();
+    testHabitFixtures();
     if (failures == 0)
         std::printf("SELFTEST OK (0 failures)\n");
     else

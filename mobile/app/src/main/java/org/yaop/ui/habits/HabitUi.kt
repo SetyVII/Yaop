@@ -223,8 +223,8 @@ fun HabitDetailPanel(habit: PkmObject, repository: PkmRepository, modifier: Modi
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Stat(stringResource(R.string.habit_best), "${HabitMath.bestStreak(habit, today)}")
-            Stat(stringResource(R.string.habit_rate30), "${(HabitMath.rate30(habit, today) * 100).toInt()}%")
-            Stat(stringResource(R.string.habit_total), "${HabitMath.total(habit)}")
+            Stat(stringResource(R.string.habit_rate30), "${HabitMath.rate30(habit, today)}%")
+            Stat(stringResource(R.string.habit_total), "${HabitMath.total(habit, today)}")
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
