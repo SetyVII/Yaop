@@ -78,10 +78,26 @@ QString Workspace::readStoredDeviceToken(const QString &scope)
     return {};
 }
 
+bool isSafeAssetId(const QString &assetId)
+{
+    if (assetId.isEmpty() || assetId.size() > 128)
+        return false;
+    for (const QChar c : assetId) {
+        const ushort u = c.unicode();
+        const bool ok = (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9')
+            || u == '-' || u == '_';
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
 static const char *const kAssetExts[] = { ".jpg", ".png", ".webp", ".gif", ".pdf", ".mp3", ".m4a", ".wav", ".ogg", "" };
 
 static QString findAssetFile(const QString &dir, const QString &assetId)
 {
+    if (!isSafeAssetId(assetId))
+        return {};
     for (const char *ext : kAssetExts) {
         const QString candidate = dir + QLatin1Char('/') + assetId + QLatin1String(ext);
         if (QFile::exists(candidate))
@@ -135,6 +151,10 @@ QString Workspace::assetLocalPath(const QString &assetId) const
 
 QString Workspace::storeAssetFile(const QString &assetId, const QString &ext, const QByteArray &bytes)
 {
+    if (!isSafeAssetId(assetId)) {
+        qWarning() << "asset cache: refusing unsafe asset id";
+        return {};
+    }
     QFile cached(m_assetsDir + QLatin1Char('/') + assetId + ext);
     const QByteArray stored = m_fileCipher.ready()
         ? m_fileCipher.seal(bytes, QByteArrayLiteral("asset-file/") + assetId.toUtf8())

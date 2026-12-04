@@ -26,6 +26,10 @@
 namespace pkm {
 namespace selftest { struct WorkspaceTestAccess; }
 
+// Asset ids arrive in synced ops and become file names: only [A-Za-z0-9_-], 1..128 chars,
+// so a hostile op cannot point a path outside the media directories.
+bool isSafeAssetId(const QString &assetId);
+
 namespace linkpreview {
 class LinkPreviewFetcher;
 struct LinkPreviewData;

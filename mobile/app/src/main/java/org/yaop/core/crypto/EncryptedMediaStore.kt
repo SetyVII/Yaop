@@ -28,7 +28,7 @@ class EncryptedMediaStore(
      */
     override fun saveMedia(assetId: String, data: ByteArray, mimeType: String): File {
         val extension = extensionForMime(mimeType)
-        val targetFile = File(mediaDir, "$assetId.$extension.enc")
+        val targetFile = mediaFile(assetId, extension)
 
         val aad = "asset/$assetId".toByteArray(Charsets.UTF_8)
         val encryptedBytes = keyStoreVault.encrypt(data, aad)
@@ -40,8 +40,9 @@ class EncryptedMediaStore(
      * Reads and decrypts an encrypted media file from disk into RAM.
      */
     override fun readMedia(assetId: String, mimeType: String): ByteArray? {
+        if (!isSafeAssetId(assetId)) return null
         val extension = extensionForMime(mimeType)
-        val file = File(mediaDir, "$assetId.$extension.enc")
+        val file = mediaFile(assetId, extension)
         if (!file.exists()) return null
 
         val aad = "asset/$assetId".toByteArray(Charsets.UTF_8)
@@ -68,8 +69,9 @@ class EncryptedMediaStore(
     }
 
     private fun findMediaFile(assetId: String): File? {
+        if (!isSafeAssetId(assetId)) return null
         for (ext in COMMON_EXTENSIONS) {
-            val candidate = File(mediaDir, "$assetId.$ext.enc")
+            val candidate = mediaFile(assetId, ext)
             if (candidate.exists()) return candidate
         }
         return mediaDir.listFiles()?.firstOrNull { it.name.startsWith("$assetId.") }
@@ -81,15 +83,22 @@ class EncryptedMediaStore(
      * Deletes every encrypted file belonging to an asset id.
      */
     override fun deleteMediaAny(assetId: String): Boolean =
-        mediaDir.listFiles()?.filter { it.name.startsWith("$assetId.") }?.all { it.delete() } ?: true
+        if (!isSafeAssetId(assetId)) true else mediaDir.listFiles()?.filter { it.name.startsWith("$assetId.") }?.all { it.delete() } ?: true
 
     /**
      * Deletes an encrypted media file.
      */
     override fun deleteMedia(assetId: String, mimeType: String): Boolean {
+        if (!isSafeAssetId(assetId)) return true
         val extension = extensionForMime(mimeType)
-        val file = File(mediaDir, "$assetId.$extension.enc")
+        val file = mediaFile(assetId, extension)
         return if (file.exists()) file.delete() else true
+    }
+
+    /** Asset ids arrive in synced ops: refuse any id that could leave [mediaDir]. */
+    private fun mediaFile(assetId: String, extension: String): File {
+        require(isSafeAssetId(assetId)) { "unsafe asset id" }
+        return File(mediaDir, "$assetId.$extension.enc")
     }
 
     private fun extensionForMime(mime: String): String = when {
@@ -102,3 +111,8 @@ class EncryptedMediaStore(
         else -> "bin"
     }
 }
+
+private val SAFE_ASSET_ID = Regex("[A-Za-z0-9_-]{1,128}")
+
+/** Asset ids become file names: only [A-Za-z0-9_-], 1..128 chars (same rule as desktop). */
+internal fun isSafeAssetId(assetId: String): Boolean = SAFE_ASSET_ID.matches(assetId)

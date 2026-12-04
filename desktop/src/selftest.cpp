@@ -1247,6 +1247,13 @@ static void testLinkPreviewParsing()
     CHECK(decodeHtmlEntities(QStringLiteral("&amp;lt;tag&amp;gt;")) == QLatin1String("&lt;tag&gt;"),
           "linkpreview: single-pass entity decode avoids double decoding");
 
+    // Asset ids become file names: no traversal from a synced op.
+    for (const char *id : { "0b3e4c1a-9f2d-4e8b-a1c2-3d4e5f6a7b8c", "asset-img", "a1", "A_b-9" })
+        CHECK(pkm::isSafeAssetId(QString::fromLatin1(id)), QStringLiteral("asset id ok: %1").arg(QLatin1String(id)));
+    for (const char *id : { "", "../../.bashrc", "a/b", "a\\b", "..", ".hidden", "a b", "a:b", "x.jpg" })
+        CHECK(!pkm::isSafeAssetId(QString::fromLatin1(id)), QStringLiteral("asset id refused: %1").arg(QLatin1String(id)));
+    CHECK(!pkm::isSafeAssetId(QString(129, QLatin1Char('a'))), "asset id refused: too long");
+
     // SSRF guard: a saved link never reaches the user's own network.
     for (const char *h : { "localhost", "printer.local", "metadata.google.internal", "127.0.0.1", "10.1.2.3",
                            "172.16.0.1", "192.168.1.1", "100.64.0.1", "169.254.169.254", "0.0.0.0",

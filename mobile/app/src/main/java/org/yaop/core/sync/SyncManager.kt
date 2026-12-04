@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import org.yaop.core.crypto.EncryptedMediaStore
+import org.yaop.core.crypto.isSafeAssetId
 import org.yaop.core.crypto.vault.Aead
 import org.yaop.core.crypto.vault.Envelope
 import org.yaop.core.crypto.vault.VaultCryptoSession
@@ -315,6 +316,7 @@ class SyncManager(
      * object has not arrived yet (it never stores garbage).
      */
     fun downloadAssetIfMissing(assetId: String, mimeType: String = "image/jpeg"): Boolean {
+        if (!isSafeAssetId(assetId)) return false
         if (mediaStore.hasMedia(assetId)) return true
         // One download per asset: several views ask for the same image at once.
         val lock = assetDownloadLocks.getOrPut(assetId) { Any() }
