@@ -225,7 +225,10 @@
     <string name="sheet_add_cover">Add cover</string>
     <string name="sheet_remove_cover">Remove cover</string>
     <string name="sheet_change_icon">Change icon</string>
-    <string name="sheet_properties_count">%1$d properties</string>
+    <plurals name="sheet_properties_count">
+        <item quantity="one">%d property</item>
+        <item quantity="other">%d properties</item>
+    </plurals>
     <string name="description_placeholder">Add a description...</string>
     <string name="sheet_undo_tile">Undo / Redo</string>
     <string name="sheet_select_emoji">Select emoji</string>
@@ -464,7 +467,7 @@
     <string name="action_add_image">Add image</string>
 
     <!-- Bottom Dock & Quick Capture -->
-    <string name="dock_tab_home">Spaces</string>
+    <string name="dock_tab_home">Home</string>
     <string name="dock_tab_daily">Daily</string>
     <string name="dock_tab_tasks">Tasks</string>
     <string name="dock_tab_search">Search</string>

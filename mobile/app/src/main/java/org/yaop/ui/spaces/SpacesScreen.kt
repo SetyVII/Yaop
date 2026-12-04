@@ -92,6 +92,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -610,7 +611,7 @@ fun SpacesScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = stringResource(R.string.home_objects_count, objects.size),
+                                                text = pluralStringResource(R.plurals.set_n_objects, objects.size, objects.size),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = AppColors.TextSecondary,
@@ -657,7 +658,7 @@ fun SpacesScreen(
                                             Text(
                                                 text = stringResource(
                                                     if (imageViewMode == ImageViewMode.GALLERY) R.string.view_mode_gallery else R.string.view_mode_list
-                                                ) + " • " + stringResource(R.string.home_objects_count, objects.size),
+                                                ) + " • " + pluralStringResource(R.plurals.set_n_objects, objects.size, objects.size),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = AppColors.TextSecondary,
@@ -1108,7 +1109,7 @@ private fun PinnedObjectsStrip(
                 color = AppColors.TextSecondary,
             )
             Text(
-                text = stringResource(R.string.home_objects_count, pinnedObjects.size),
+                text = pluralStringResource(R.plurals.set_n_objects, pinnedObjects.size, pinnedObjects.size),
                 fontSize = 11.sp,
                 color = AppColors.TextTertiary,
             )

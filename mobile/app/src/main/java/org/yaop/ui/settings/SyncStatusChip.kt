@@ -102,7 +102,7 @@ fun SyncStatusChip(modifier: Modifier = Modifier, onlyProblems: Boolean = false)
 }
 
 @Composable
-private fun SyncSettingsDialog(sync: SyncManager, onDismiss: () -> Unit) {
+internal fun SyncSettingsDialog(sync: SyncManager, onDismiss: () -> Unit, showVaultButton: Boolean = true) {
     val scope = rememberCoroutineScope()
     val state by sync.syncState.collectAsState()
     var url by remember { mutableStateOf(sync.serverUrl) }
@@ -181,7 +181,9 @@ private fun SyncSettingsDialog(sync: SyncManager, onDismiss: () -> Unit) {
                     TextButton(enabled = !busy && !state.isSyncing, onClick = { scope.launch { sync.syncNow() } }) {
                         Text(stringResource(R.string.sync_settings_sync_now))
                     }
-                    TextButton(onClick = { vaultOpen = true }) { Text(stringResource(R.string.vault_title)) }
+                    if (showVaultButton) {
+                        TextButton(onClick = { vaultOpen = true }) { Text(stringResource(R.string.vault_title)) }
+                    }
                 }
             }
         },

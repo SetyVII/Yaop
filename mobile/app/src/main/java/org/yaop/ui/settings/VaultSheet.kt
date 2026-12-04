@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.yaop.YaopApp
@@ -44,13 +47,26 @@ private enum class VaultPane { MENU, PHRASE, ADD, ACCOUNT, DEVICES, LOCK, BACKUP
 /** Settings entry for the vault: recovery phrase, add device (QR), device list/revoke (spec §15.2–15.3). */
 @Composable
 fun VaultSheet(onDismiss: () -> Unit) {
+    val app = LocalContext.current.applicationContext as YaopApp
     var pane by remember { mutableStateOf(VaultPane.MENU) }
+    var showSyncDialog by remember { mutableStateOf(false) }
+    if (showSyncDialog) {
+        SyncSettingsDialog(
+            sync = app.syncManager,
+            onDismiss = { showSyncDialog = false },
+            showVaultButton = false,
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.vault_title)) },
         text = {
             when (pane) {
-                VaultPane.MENU -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VaultPane.MENU -> Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton({ showSyncDialog = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.sync_settings_title)) }
                     OutlinedButton({ pane = VaultPane.PHRASE }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.vault_show_phrase)) }
                     OutlinedButton({ pane = VaultPane.ADD }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.vault_add_device)) }
                     OutlinedButton({ pane = VaultPane.ACCOUNT }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.signin_account_title)) }
@@ -171,7 +187,7 @@ private fun AddDevicePane() {
     }
 }
 
-private data class DeviceRow(val id: String, val revoked: Boolean)
+private data class DeviceRow(val id: String, val name: String, val revoked: Boolean)
 
 @Composable
 private fun DevicesPane() {
@@ -195,7 +211,15 @@ private fun DevicesPane() {
                     d.revoked -> " · " + stringResource(R.string.vault_device_revoked)
                     else -> ""
                 }
-                Text(d.id.take(12) + tag, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                val label = if (d.name.isNotBlank() && d.name != d.id) "${d.name} (${d.id})" else d.id
+                Text(
+                    text = label + tag,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 if (!d.revoked && d.id != me) {
                     TextButton({
                         scope.launch {
@@ -220,7 +244,7 @@ private fun fetchDevices(base: String, token: String): Pair<List<DeviceRow>, Str
         val arr = j.optJSONArray("devices")
         val rows = (0 until (arr?.length() ?: 0)).map { i ->
             val o = arr!!.getJSONObject(i)
-            DeviceRow(o.getString("device_id"), o.optBoolean("revoked"))
+            DeviceRow(o.getString("device_id"), o.optString("name", ""), o.optBoolean("revoked"))
         }
         rows to j.optString("you")
     }

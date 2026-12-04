@@ -463,7 +463,8 @@ private fun HomeHeader(today: LocalDate, locale: Locale, modifier: Modifier = Mo
         else -> stringResource(R.string.home_greeting_evening)
     }
     val dateText = remember(today, locale) {
-        today.format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", locale)).replaceFirstChar { it.uppercase(locale) }
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
+        today.format(DateTimeFormatter.ofPattern(pattern, locale)).replaceFirstChar { it.uppercase(locale) }
     }
     val lastSpace = greeting.lastIndexOf(' ')
     val title = remember(greeting) {

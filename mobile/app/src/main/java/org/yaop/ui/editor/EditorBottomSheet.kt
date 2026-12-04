@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -237,7 +238,7 @@ fun EditorBottomSheet(
             SheetActionRow(
                 icon = Icons.AutoMirrored.Filled.FormatListBulleted,
                 label = stringResource(R.string.sheet_properties),
-                trailingBadge = stringResource(R.string.sheet_properties_count, propertiesCount),
+                trailingBadge = pluralStringResource(R.plurals.sheet_properties_count, propertiesCount, propertiesCount),
                 onClick = {
                     onDismissRequest()
                     onOpenProperties()

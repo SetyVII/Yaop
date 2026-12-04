@@ -71,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -653,6 +654,7 @@ fun DailyContent(
     var activeTab by remember { mutableStateOf(JournalViewTab.JOURNAL) }
     var isCalendarExpanded by remember { mutableStateOf(value = false) }
     var showEditorBottomSheet by remember { mutableStateOf(value = false) }
+    var focusFirstBlockRequests by remember(selectedDate) { mutableIntStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
 
     // Contextual editing toolbar hosted here (same as ObjectDetailScreen):
@@ -977,7 +979,10 @@ fun DailyContent(
                             .height(52.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(AppColors.Surface, RoundedCornerShape(12.dp))
-                            .clickable(onClick = onCreateDailyObject),
+                            .clickable {
+                                focusFirstBlockRequests++
+                                onCreateDailyObject()
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1005,6 +1010,7 @@ fun DailyContent(
                         onNavigateToObject = onNavigateToObject,
                         onNavigateToDate = onDateChange,
                         ownerObjectId = currentDailyObject.id,
+                        focusFirstBlockRequests = focusFirstBlockRequests,
                     )
                 }
 

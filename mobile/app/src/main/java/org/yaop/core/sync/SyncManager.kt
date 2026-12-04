@@ -154,23 +154,32 @@ class SyncManager(
         scope.launch {
             if (repository.vaultKeyStore.hasVaultKey()) _syncState.value = _syncState.value.copy(vaultReady = true)
         }
-        // Test connectivity and initial sync; the live stream opens only while visible (onForeground).
+        // Test connectivity and initial sync only when a server is configured.
         scope.launch {
-            checkHealth()
-            syncNow()
-            if (foreground) startLiveStream()
+            if (serverUrl.isNotBlank()) {
+                checkHealth()
+                syncNow()
+                if (foreground) startLiveStream()
+            }
         }
     }
 
     fun updateConfig(url: String, token: String) {
+        val cleanUrl = url.trim().trimEnd('/')
+        val cleanToken = token.trim()
         prefs.edit()
-            .putString(KEY_SERVER_URL, url.trim().trimEnd('/'))
-            .putString(KEY_BEARER_TOKEN, token.trim())
+            .putString(KEY_SERVER_URL, cleanUrl)
+            .putString(KEY_BEARER_TOKEN, cleanToken)
             .remove(KEY_ENROLLED_FOR) // a newly pasted token may be the master: enroll again
             .apply()
         _syncState.value = _syncState.value.copy(
-            serverUrl = url.trim().trimEnd('/')
+            serverUrl = cleanUrl
         )
+        if (cleanUrl.isBlank() || cleanToken.isBlank()) {
+            stopLiveStream()
+            _syncState.value = _syncState.value.copy(isConnected = false)
+            return
+        }
         scope.launch {
             checkHealth()
             syncNow()
@@ -185,8 +194,16 @@ class SyncManager(
     fun onForeground() {
         if (foreground) return
         foreground = true
+        if (serverUrl.isBlank() || bearerToken.isBlank()) return
         schedulePullDebounced(300L)
         startLiveStream()
+    }
+
+    private fun stopLiveStream() {
+        liveStreamJob?.cancel()
+        liveStreamJob = null
+        // Cancel does not interrupt the blocking read: drop the socket now.
+        liveConn?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.disconnect() } } }
     }
 
     /**
@@ -196,10 +213,7 @@ class SyncManager(
      */
     fun onBackground() {
         foreground = false
-        liveStreamJob?.cancel()
-        liveStreamJob = null
-        // Cancel does not interrupt the blocking read: drop the socket now.
-        liveConn?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.disconnect() } } }
+        stopLiveStream()
     }
 
     @Volatile private var liveConn: HttpURLConnection? = null
@@ -439,6 +453,10 @@ class SyncManager(
      * Any op schedules a debounced pull; a `login_request` refreshes the pending sign-ins.
      */
     fun startLiveStream() {
+        if (serverUrl.isBlank() || bearerToken.isBlank()) {
+            stopLiveStream()
+            return
+        }
         liveStreamJob?.cancel()
         liveStreamJob = scope.launch(Dispatchers.IO) {
             var attempt = 0
@@ -503,7 +521,7 @@ class SyncManager(
      * backoff or the next event. Called from the default-network callback.
      */
     fun onNetworkAvailable() {
-        if (!foreground) return
+        if (!foreground || serverUrl.isBlank() || bearerToken.isBlank()) return
         schedulePullDebounced(500L)
         startLiveStream()
     }
@@ -559,8 +577,13 @@ class SyncManager(
     }
 
     suspend fun checkHealth(): Boolean = withContext(Dispatchers.IO) {
+        val baseUrl = serverUrl
+        if (baseUrl.isBlank()) {
+            _syncState.value = _syncState.value.copy(isConnected = false)
+            return@withContext false
+        }
         try {
-            val endpoint = URL("$serverUrl/health")
+            val endpoint = URL("$baseUrl/health")
             val conn = endpoint.openConnection() as HttpURLConnection
             conn.connectTimeout = 5000
             conn.readTimeout = 5000

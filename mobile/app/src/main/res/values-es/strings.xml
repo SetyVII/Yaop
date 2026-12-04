@@ -225,7 +225,10 @@
     <string name="sheet_add_cover">Añadir portada</string>
     <string name="sheet_remove_cover">Eliminar portada</string>
     <string name="sheet_change_icon">Cambiar icono</string>
-    <string name="sheet_properties_count">%1$d propiedades</string>
+    <plurals name="sheet_properties_count">
+        <item quantity="one">%d propiedad</item>
+        <item quantity="other">%d propiedades</item>
+    </plurals>
     <string name="description_placeholder">Añadir una descripción...</string>
     <string name="sheet_undo_tile">Deshacer / Rehacer</string>
     <string name="sheet_select_emoji">Seleccionar emoji</string>
