@@ -29,7 +29,7 @@ import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
 import { I18nProvider, objectTitle, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
 import { es } from '../i18n/es';
-import { forgetAssets } from './assets';
+import { forgetAssets, uploadPendingAssets } from './assets';
 import { resetLinkPreviewState } from './linkpreview';
 import { retargetTabs } from './tabs';
 import type { WireObject } from '../core/model/wireobject';
@@ -624,6 +624,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Offline is the normal state of a local-first vault: it is not an error to report.
       if (settings.url === '') return;
       const round = await syncWorkspace(ws);
+      // Media sealed while offline (or before a server existed) goes up once there is one.
+      await uploadPendingAssets(ws);
       if (round) toast(`${t.toast.synced} · ${round.pulled}↓ ${round.pushed}↑`);
     } catch (error) {
       toast(describeSyncError(error));

@@ -20,12 +20,29 @@ export interface OutboxEntry extends StoredRecord {
   queuedAt: number;
 }
 
+/**
+ * One sealed chunk of a media asset (spec/sync.md §Assets): the same envelope the server would
+ * hold, so a vault without a server keeps its images, and one with a server can upload it later.
+ */
+export interface AssetChunk {
+  key: string;
+  wireId: string;
+  index: number;
+  total: number;
+  blob: Uint8Array;
+  uploaded: boolean;
+}
+
+export function assetChunkKey(wireId: string, index: number): string {
+  return `${wireId}/${index}`;
+}
+
 export interface MetaRow {
   k: string;
   v: string | number | boolean | null;
 }
 
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -58,6 +75,9 @@ export class VaultDb {
         }
         if (!database.objectStoreNames.contains('meta')) {
           database.createObjectStore('meta', { keyPath: 'k' });
+        }
+        if (!database.objectStoreNames.contains('assets')) {
+          database.createObjectStore('assets', { keyPath: 'key' });
         }
       };
       open.onsuccess = () => resolve(open.result);
@@ -116,6 +136,28 @@ export class VaultDb {
     await transactionDone(tx);
   }
 
+  async putAssetChunks(chunks: AssetChunk[]): Promise<void> {
+    if (chunks.length === 0) return;
+    const tx = this.db.transaction('assets', 'readwrite');
+    for (const chunk of chunks) tx.objectStore('assets').put(chunk);
+    await transactionDone(tx);
+  }
+
+  /** The stored chunks of one asset, by index; missing ones are absent. */
+  async assetChunks(wireId: string): Promise<AssetChunk[]> {
+    const tx = this.db.transaction('assets', 'readonly');
+    const range = IDBKeyRange.bound(`${wireId}/`, `${wireId}/\uffff`);
+    const rows = await request(tx.objectStore('assets').getAll(range) as IDBRequest<AssetChunk[]>);
+    return rows.sort((a, b) => a.index - b.index);
+  }
+
+  /** Chunks sealed here that the server has not acknowledged yet. */
+  async pendingAssetChunks(): Promise<AssetChunk[]> {
+    const tx = this.db.transaction('assets', 'readonly');
+    const rows = await request(tx.objectStore('assets').getAll() as IDBRequest<AssetChunk[]>);
+    return rows.filter((row) => !row.uploaded);
+  }
+
   async getMeta<T extends string | number | boolean | null>(k: string, fallback: T): Promise<T> {
     const tx = this.db.transaction('meta', 'readonly');
     const row = await request(tx.objectStore('meta').get(k) as IDBRequest<MetaRow | undefined>);
@@ -130,7 +172,8 @@ export class VaultDb {
 
   /** Drops every row (used by "clear the local copy"). */
   async wipe(): Promise<void> {
-    const tx = this.db.transaction(['records', 'outbox', 'meta'], 'readwrite');
+    const tx = this.db.transaction(['records', 'outbox', 'meta', 'assets'], 'readwrite');
+    tx.objectStore('assets').clear();
     tx.objectStore('records').clear();
     tx.objectStore('outbox').clear();
     tx.objectStore('meta').clear();

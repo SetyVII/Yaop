@@ -7,13 +7,15 @@ import { sealEnvelope } from '../src/core/crypto/envelope';
 import { wireId } from '../src/core/crypto/wireid';
 import { VaultDb } from '../src/core/storage/vaultdb';
 import { openVault, vaultIdOf } from '../src/core/vault';
-import { assetUrl, forgetAssets } from '../src/state/assets';
+import { assetUrl, forgetAssets, uploadImageBytes, uploadPendingAssets } from '../src/state/assets';
 import { saveSyncSettings } from '../src/state/sync';
 import { Workspace } from '../src/state/workspace';
 
+let dbCount = 0;
+
 async function workspace() {
   const session = await openVault(new Uint8Array(32).map((_, i) => (i * 29 + 7) % 256));
-  const db = await VaultDb.open(`${vaultIdOf(session)}-assets`);
+  const db = await VaultDb.open(`${vaultIdOf(session)}-assets-${(dbCount += 1)}`);
   const ws = await Workspace.open({ session, db, deviceId: 'dev_assets', now: () => 1_790_000_000_000 });
   return { ws, session };
 }
@@ -60,6 +62,46 @@ describe('assetUrl', () => {
     expect(await assetUrl(ws, 'missing')).toBeNull();
     await ws.create({ id: 'media_x', typeId: 'image', properties: { mime: 'image/png', chunks: 1 } });
     expect(await assetUrl(ws, 'x')).toBeNull();
+  });
+});
+
+describe('media kept on this device', () => {
+  it('an image pasted without a server still opens after the tab forgets it (reload, lock)', async () => {
+    const { ws } = await workspace();
+    const assetId = await uploadImageBytes(ws, new Uint8Array([9, 8, 7]), 'image/png', 'a.png');
+    forgetAssets();
+    const url = await assetUrl(ws, assetId);
+    expect(url).toMatch(/^blob:/);
+    expect([...new Uint8Array(await (await fetchBlob(url as string)).arrayBuffer())]).toEqual([9, 8, 7]);
+  });
+
+  it('keeps only envelopes: the plain bytes are not in the stored chunk', async () => {
+    const { ws, session } = await workspace();
+    const plain = new TextEncoder().encode('PLAINTEXT-MARKER');
+    const assetId = await uploadImageBytes(ws, plain, 'image/png');
+    const wire = await wireId(session.keys.ids, `media_${assetId}`);
+    const [chunk] = await ws.db.assetChunks(wire);
+    expect(new TextDecoder('latin1').decode(chunk!.blob)).not.toContain('PLAINTEXT-MARKER');
+  });
+
+  it('a failed upload is not an error, and the chunks go up once the server answers', async () => {
+    const { ws, session } = await workspace();
+    await saveSyncSettings(ws, { url: 'https://sync.test', token: 'tok' });
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('offline');
+    });
+    const assetId = await uploadImageBytes(ws, new Uint8Array([1, 2]), 'image/png');
+    expect(await ws.db.pendingAssetChunks()).toHaveLength(1);
+
+    const put: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      put.push(`${init?.method} ${url}`);
+      return new Response('{"offset":0}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    await uploadPendingAssets(ws);
+    const wire = await wireId(session.keys.ids, `media_${assetId}`);
+    expect(put).toEqual([`PUT https://sync.test/v1/assets/${wire}/upload`]);
+    expect(await ws.db.pendingAssetChunks()).toHaveLength(0);
   });
 });
 

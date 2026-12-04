@@ -638,6 +638,9 @@ function ImageBlock({ block }: { block: Block }) {
     <div
       className="block-card image-card"
       onPaste={(event) => {
+        // The caption already took this paste (its text, or the images as new blocks below):
+        // replacing the photo too would handle the same clipboard twice.
+        if (event.defaultPrevented) return;
         const images = extractClipboardImages(event.clipboardData);
         if (images.length > 0) {
           event.preventDefault();

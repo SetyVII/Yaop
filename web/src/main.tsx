@@ -15,6 +15,19 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { AppProvider } from './state/app';
 
+// A file dropped where nothing takes it would make the browser open it in place of the app (and
+// lock the vault). Drop zones handle theirs first and cancel the event; every other file drop
+// stops here.
+const isFileDrag = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
+window.addEventListener('dragover', (event) => {
+  if (!isFileDrag(event) || event.defaultPrevented) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+});
+window.addEventListener('drop', (event) => {
+  if (isFileDrag(event)) event.preventDefault();
+});
+
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 

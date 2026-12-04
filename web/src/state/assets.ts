@@ -1,17 +1,18 @@
-// Encrypted media in the browser (spec/sync.md §Assets), read side only: enough to show the
-// cover of a Web link card or an image.
+// Encrypted media in the browser (spec/sync.md §Assets).
 //
 //   media_<asset> object (synced as asset_meta)  → mime, chunks
 //   wire_id = blind("media_<asset>")             → GET /v1/assets/<wire_id>/chunk/<n>
 //   each chunk is its own envelope, domain "assets", AAD "assets/<wire_id>/chunk/<n>"
 //
-// The plaintext only ever lives in a `blob:` URL of this tab (CSP `img-src blob:`), never in
-// IndexedDB; `forgetAssets` revokes them when the vault locks.
+// IndexedDB keeps only the sealed chunks (the same envelopes the server holds); the plaintext
+// only ever lives in a `blob:` URL of this tab (CSP `img-src blob:`), and `forgetAssets` revokes
+// them when the vault locks.
 
 import { openEnvelope, sealEnvelope } from '../core/crypto/envelope';
 import { wireId } from '../core/crypto/wireid';
 import { asNumber, asString, isJsonObject, type JsonObject } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
+import { assetChunkKey, type AssetChunk } from '../core/storage/vaultdb';
 import { SyncClient } from '../core/sync/client';
 import { normalizeWebUrl } from '../editor/paste';
 import { loadSyncSettings } from './sync';
@@ -74,8 +75,9 @@ export function mediaAssetIdOfObject(object: WireObject): string {
 }
 
 /**
- * A `blob:` URL with the decrypted bytes of `assetId`, or `null` when this device has no server,
- * the media object has not arrived yet, or the bytes do not open. Cached per tab.
+ * A `blob:` URL with the decrypted bytes of `assetId`, or `null` when neither this device nor a
+ * server has its chunks, the media object has not arrived yet, or the bytes do not open. Cached
+ * per tab.
  */
 export function assetUrl(ws: Workspace, assetId: string): Promise<string | null> {
   if (assetId === '') return Promise.resolve(null);
@@ -125,18 +127,7 @@ export async function uploadImageBytes(
   const ext = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'webp';
   const cleanName = (fileName ?? '').trim();
 
-  const settings = await loadSyncSettings(ws);
-  if (settings.url !== '' && settings.token !== '') {
-    const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
-    const wire = await wireId(ws.session.keys.ids, mediaId);
-    for (let index = 0; index < chunks; index += 1) {
-      const slice = bytes.subarray(index * CHUNK_BYTES, Math.min(bytes.length, (index + 1) * CHUNK_BYTES));
-      const sealed = sealEnvelope(ws.session.keys.assets, ws.session.epoch, 'assets', wire, slice, {
-        chunkIndex: index,
-      });
-      await client.uploadChunk(wire, sealed, index, chunks);
-    }
-  }
+  await storeChunks(ws, mediaId, bytes, chunks);
 
   await ws.create({
     id: mediaId,
@@ -252,18 +243,7 @@ export async function uploadBinaryAsset(
   const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES));
   const mime = file.type || (typeId === 'pdf' ? 'application/pdf' : 'audio/mpeg');
 
-  const settings = await loadSyncSettings(ws);
-  if (settings.url !== '' && settings.token !== '') {
-    const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
-    const wire = await wireId(ws.session.keys.ids, mediaId);
-    for (let index = 0; index < chunks; index += 1) {
-      const slice = bytes.subarray(index * CHUNK_BYTES, Math.min(bytes.length, (index + 1) * CHUNK_BYTES));
-      const sealed = sealEnvelope(ws.session.keys.assets, ws.session.epoch, 'assets', wire, slice, {
-        chunkIndex: index,
-      });
-      await client.uploadChunk(wire, sealed, index, chunks);
-    }
-  }
+  await storeChunks(ws, mediaId, bytes, chunks);
 
   await ws.create({
     id: mediaId,
@@ -286,6 +266,51 @@ export async function uploadBinaryAsset(
   return assetId;
 }
 
+/**
+ * Seals every chunk, keeps the envelopes in IndexedDB (so the asset survives a reload with or
+ * without a server) and uploads them when a server is configured. A failed upload is not an
+ * error: the chunks stay pending and `uploadPendingAssets` retries them on the next sync.
+ */
+async function storeChunks(ws: Workspace, mediaId: string, bytes: Uint8Array, chunks: number): Promise<void> {
+  const wire = await wireId(ws.session.keys.ids, mediaId);
+  const rows: AssetChunk[] = [];
+  for (let index = 0; index < chunks; index += 1) {
+    const slice = bytes.subarray(index * CHUNK_BYTES, Math.min(bytes.length, (index + 1) * CHUNK_BYTES));
+    const blob = sealEnvelope(ws.session.keys.assets, ws.session.epoch, 'assets', wire, slice, { chunkIndex: index });
+    rows.push({ key: assetChunkKey(wire, index), wireId: wire, index, total: chunks, blob, uploaded: false });
+  }
+  await ws.db.putAssetChunks(rows);
+  await uploadPendingAssets(ws).catch(() => undefined);
+}
+
+/** Uploads the chunks sealed on this device that the server does not have yet. */
+export async function uploadPendingAssets(ws: Workspace): Promise<void> {
+  const settings = await loadSyncSettings(ws);
+  if (settings.url === '' || settings.token === '') return;
+  const pending = await ws.db.pendingAssetChunks();
+  if (pending.length === 0) return;
+  const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
+  pending.sort((a, b) => (a.wireId === b.wireId ? a.index - b.index : a.wireId < b.wireId ? -1 : 1));
+  for (const chunk of pending) {
+    await client.uploadChunk(chunk.wireId, chunk.blob, chunk.index, chunk.total);
+    await ws.db.putAssetChunks([{ ...chunk, uploaded: true }]);
+  }
+}
+
+/** The sealed chunks of an asset: from this device when it has them all, else from the server. */
+async function sealedChunks(ws: Workspace, wire: string, chunks: number): Promise<Uint8Array[] | null> {
+  const local = await ws.db.assetChunks(wire);
+  if (local.length === chunks && local.every((chunk, index) => chunk.index === index)) {
+    return local.map((chunk) => chunk.blob);
+  }
+  const settings = await loadSyncSettings(ws);
+  if (settings.url === '' || settings.token === '') return null;
+  const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
+  const out: Uint8Array[] = [];
+  for (let index = 0; index < chunks; index += 1) out.push(await client.chunk(wire, index));
+  return out;
+}
+
 export function decodeBase64Bytes(b64: string): Uint8Array {
   const binary = atob(b64);
   const out = new Uint8Array(binary.length);
@@ -301,16 +326,12 @@ async function load(ws: Workspace, assetId: string): Promise<string | null> {
   const size = asNumber(media.properties['total_plain_size']) ?? asNumber(media.properties['size']) ?? 0;
   const limit = media.type_id === 'image' ? MAX_CARD_BYTES : MAX_MEDIA_BYTES;
   if (chunks < 1 || size > limit) return null;
-  const settings = await loadSyncSettings(ws);
-  if (settings.url === '' || settings.token === '') return null;
-  const client = new SyncClient({ baseUrl: settings.url, token: settings.token });
   const wire = await wireId(ws.session.keys.ids, mediaId);
-  const parts: Uint8Array[] = [];
-  for (let index = 0; index < chunks; index += 1) {
-    const sealed = await client.chunk(wire, index);
-    const opened = openEnvelope(ws.session.keys.assets, sealed, 'assets', wire, { chunkIndex: index });
-    parts.push(opened.payload);
-  }
+  const sealed = await sealedChunks(ws, wire, chunks);
+  if (!sealed) return null;
+  const parts = sealed.map(
+    (blob, index) => openEnvelope(ws.session.keys.assets, blob, 'assets', wire, { chunkIndex: index }).payload,
+  );
   const mime = resolveMediaMime(media);
   if (!mime.startsWith('image/') && !mime.startsWith('audio/') && mime !== 'application/pdf') return null;
   return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime }));
