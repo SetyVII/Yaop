@@ -3,6 +3,7 @@ package org.yaop.core.repository
 import org.yaop.core.model.AssetMeta
 import org.yaop.core.model.PkmObject
 import org.yaop.core.model.ObjectType
+import org.yaop.core.model.SchemaOps
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 
@@ -20,6 +21,8 @@ interface ObjectRepository {
     fun getCachedObjectsByType(typeId: String): List<PkmObject> = emptyList()
     fun getCachedAllActiveObjects(): List<PkmObject> = emptyList()
     suspend fun saveObject(obj: PkmObject)
+    suspend fun changeObjectType(id: String, toTypeId: String): SchemaOps.TypeChangeResult =
+        SchemaOps.TypeChangeResult(typeId = toTypeId, error = "unsupported")
     fun getTrashObjects(): Flow<List<PkmObject>>
     suspend fun moveToTrash(id: String)
     suspend fun restoreFromTrash(id: String)

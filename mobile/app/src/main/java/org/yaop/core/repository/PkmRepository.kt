@@ -23,6 +23,8 @@ import org.yaop.core.model.ObjectIcon
 import org.yaop.core.model.ObjectType
 import org.yaop.core.model.PropertyDefinition
 import org.yaop.core.model.PropertyValue
+import org.yaop.core.model.SchemaOps
+import org.yaop.core.model.StandardTypes
 import org.yaop.core.model.TagPalette
 import org.yaop.core.model.toPlainText
 import org.yaop.core.model.toTextSpan
@@ -293,6 +295,18 @@ class PkmRepository(
     override fun getCachedAllActiveObjects(): List<PkmObject> = cachedActiveObjectsList
 
     override fun getCachedTypes(): List<ObjectType> = cachedTypesList
+
+    override suspend fun changeObjectType(id: String, toTypeId: String): SchemaOps.TypeChangeResult {
+        val current = getObject(id)
+            ?: return SchemaOps.TypeChangeResult(typeId = toTypeId, error = "not_found")
+        val targetKeys = cachedTypesList.firstOrNull { it.id == toTypeId }?.defaultProperties?.map { it.id }
+            ?: StandardTypes.properties(toTypeId).map { it.id }
+        val (updated, result) = SchemaOps.changeType(current, toTypeId, targetKeys)
+        if (result.error == null && updated.typeId != current.typeId) {
+            saveObject(updated)
+        }
+        return result
+    }
 
     override suspend fun saveObject(obj: PkmObject) {
         val normalized = DefaultTypes.normalizeObject(obj)
