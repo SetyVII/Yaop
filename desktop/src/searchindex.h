@@ -2,13 +2,11 @@
 
 // Local search + backlinks of the E2EE desktop (spec §4.5, §17.4): indexes
 // updated incrementally IN THE SAME TRANSACTION as the save (never rebuilt on
-// startup), stored inside the encrypted SQLite database. The wanted store is
-// SQLite FTS5 with the unicode61 tokenizer (remove_diacritics 2); when the
-// SQLCipher build in use does not carry the FTS5 module (Fedora's does not),
-// an inverted-index fallback with the same tokenizer semantics drives the same
-// API. Backlinks rows (src, dst, block_id) are maintained here too, and the
-// reference view resolves origin title + the snippet of the block that holds
-// the reference — all local, never from the server.
+// startup), stored inside the encrypted SQLite database. Uses SQLite FTS5 when
+// available, else FTS4 with unicode61 (remove_diacritics=2, prefix=2,3) when
+// available (Fedora's SQLCipher), else an inverted-index fallback with the same
+// tokenizer semantics. Backlinks rows (src, dst, block_id) are maintained here
+// too — all local, never from the server.
 
 #include <QString>
 #include <QStringList>
@@ -35,24 +33,31 @@ struct LinkRef {
     bool operator==(const LinkRef &o) const = default;
 };
 
-// True when the SQLite at hand carries the fts5 module.
+enum class Backend {
+    Fallback = 0,
+    Fts4 = 4,
+    Fts5 = 5,
+};
+
+// True when the SQLite at hand carries the fts5 / fts4 module.
 bool fts5Available(sqlite3 *db);
+bool fts4Available(sqlite3 *db);
 
 // Creates the index/backlinks schema (idempotent). Called once on open,
-// before any indexer/query. `usingFts5` tells which store is live.
-bool ensureSchema(sqlite3 *db, bool *usingFts5 = nullptr);
+// before any indexer/query. `backend` tells which store is live.
+bool ensureSchema(sqlite3 *db, Backend *backend = nullptr);
 
 // Up/replace the doc + its outgoing links; call inside the save transaction.
-bool indexObject(sqlite3 *db, const Doc &doc, const QVector<LinkRef> &links, bool usingFts5);
-bool unindexObject(sqlite3 *db, const QString &objectId, bool usingFts5);
+bool indexObject(sqlite3 *db, const Doc &doc, const QVector<LinkRef> &links, Backend backend);
+bool unindexObject(sqlite3 *db, const QString &objectId, Backend backend);
 
 struct Hit {
     QString objectId;
-    double rank = 0.0; // bm25 (lower = better); fallback: matched tokens
+    double rank = 0.0; // lower = better (bm25 on FTS5, negative weighted hits on FTS4)
 };
 // Tokenizes the query with the same unicode61/remove_diacritics(2) fold: AND
 // over the terms, the last term matches as a prefix (incremental typing).
-QList<Hit> query(sqlite3 *db, const QString &query_, int limit, bool usingFts5);
+QList<Hit> query(sqlite3 *db, const QString &query_, int limit, Backend backend);
 
 // Backlinks: references pointing at `objectIds`. Row = (src, block_id, doc).
 struct SourceRef {

@@ -5,9 +5,11 @@
 // backlinks, searchindex.h) live in ONE encrypted database; nothing sensitive
 // is ever written in clear. Indexes are updated inside the save transaction.
 //
-// An unreadable database file (plaintext or another key) is never migrated: an older clear or
-// differently-sealed database file is moved aside ("<name>.legacy-vN.bak") and
-// a fresh encrypted one is created; the server copy rehydrates the desktop.
+// Schema changes use versioned, transactional migrations tracked by SQLite
+// PRAGMA user_version (product §16.4). A database from a newer schema version
+// fails to open with lastError() == "schema_too_new" without modifying or
+// moving the file. Only an unreadable file (plaintext or another key) is moved
+// aside ("<name>.legacy-vN.bak") so user data is never destroyed.
 
 #include "model.h"
 #include "searchindex.h"
@@ -29,6 +31,8 @@ struct PendingOp {
 
 class Store {
 public:
+    static constexpr int kSchemaVersion = 1;
+
     explicit Store(const QString &dbPath);
     ~Store();
 
@@ -39,6 +43,12 @@ public:
     bool isOpen() const { return m_db != nullptr; }
     // True when data at rest is encrypted (key set, on-disk database).
     bool encryptedAtRest() const;
+    // Current PRAGMA user_version of the open database (0 if closed).
+    int schemaVersion() const;
+    // Machine-readable reason of the last open() failure (e.g. "schema_too_new").
+    QString lastError() const { return m_lastError; }
+    // Test helper: override PRAGMA user_version to exercise upgrade and future-version paths.
+    bool setSchemaVersionForTest(int version);
 
     // objects
     bool hasObject(const QString &id) const;
@@ -46,6 +56,7 @@ public:
     QList<Object> allObjects() const;                 // all, including trashed
     QList<Object> activeObjects() const;              // not trashed / not template
     void putObject(const Object &o);                  // transactional + index update
+    void putObjectsBatch(const QList<Object> &objs);  // single-tx bulk insert + index (benchmarks/bootstrap)
     void removeObject(const QString &id);               // hard drop of local record + index
 
     // types
@@ -101,15 +112,20 @@ public:
     void deleteSnapshots(const QVector<qint64> &ids);
 
     // local search + backlinks (searchindex.h; inside this encrypted DB)
-    bool usingFts5() const { return m_fts5; }
+    search::Backend searchBackend() const { return m_searchBackend; }
+    bool usingFts5() const { return m_searchBackend == search::Backend::Fts5; }
     QStringList searchIds(const QString &query, int limit);
     QList<search::SourceRef> backlinkRows(const QString &dst) const;
 
 private:
     bool ensureOpened() const;
     bool openDatabase(bool fresh);
+    bool migrateSchema();
+    bool runMigrationStep(int fromVersion);
+    void backfillFtsIfEmpty();
     void moveLegacyAside(const QString &why);
     void exec(const char *sql);
+    bool execChecked(const char *sql);
     // the byte string stored for an object
     static QByteArray objectBytes(const Object &o);
     static search::Doc docFor(const Object &o);
@@ -118,8 +134,9 @@ private:
     QString m_path;
     QByteArray m_key;      // raw SQLCipher key bytes (hexlified at open)
     sqlite3 *m_db = nullptr;
-    bool m_fts5 = false;
+    search::Backend m_searchBackend = search::Backend::Fallback;
     mutable bool m_keyReady = false;
+    QString m_lastError;
 };
 
 } // namespace pkm

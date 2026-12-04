@@ -88,7 +88,7 @@ int main(int argc, char *argv[])
                 return true;
         return false;
     };
-    if (!hasCliFlag("--selftest") && !hasCliFlag("--e2e") && !hasCliFlag("--pushtest")
+    if (!hasCliFlag("--selftest") && !hasCliFlag("--bench") && !hasCliFlag("--e2e") && !hasCliFlag("--pushtest")
         && !hasCliFlag("--uploadtest") && !hasCliFlag("--pullcheck")) {
         QLibrary webEng(QStringLiteral("Qt6WebEngineQuick"), 6);
         if (auto initFn = reinterpret_cast<void (*)()>(webEng.resolve("_ZN16QtWebEngineQuick10initializeEv")))
@@ -123,6 +123,7 @@ int main(int argc, char *argv[])
     parser.addOption({ QStringLiteral("drive"), QStringLiteral("Run a scripted diagnostics scenario"),
                        QStringLiteral("scenario"), QString() });
     parser.addOption({ QStringLiteral("selftest"), QStringLiteral("Run codec/ops self-tests and exit") });
+    parser.addOption({ QStringLiteral("bench"), QStringLiteral("Run §17.2 performance budget benchmarks and exit non-zero on regression") });
     parser.addOption({ QStringLiteral("uploadtest"), QStringLiteral("Import a file as an asset, wait for its (resumable) upload, exit"),
                        QStringLiteral("path"), QString() });
     parser.addOption({ QStringLiteral("pullcheck"), QStringLiteral("Pull a full server snapshot, parse it, print stats, no UI") });
@@ -150,6 +151,10 @@ int main(int argc, char *argv[])
     if (parser.isSet(QStringLiteral("selftest"))) {
         const int failures = pkm::selftest::runAll();
         return failures == 0 ? 0 : 1;
+    }
+
+    if (parser.isSet(QStringLiteral("bench"))) {
+        return pkm::selftest::runBench();
     }
 
     if (parser.isSet(QStringLiteral("server")))

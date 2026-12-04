@@ -7,6 +7,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <cstring>
 
 namespace pkm::search {
 
@@ -18,6 +19,29 @@ QString columnText(sqlite3_stmt *st, int col)
     if (!raw)
         return {};
     return QString::fromUtf8(raw, int(sqlite3_column_bytes(st, col)));
+}
+
+// Weighted score from FTS4 matchinfo('pcx'): higher weight for title (col 1) > body (col 2) > props (col 3).
+// Returns negative score so lower rank sorts first (matching FTS5 bm25 convention).
+double fts4Rank(const void *blob, int bytes)
+{
+    if (!blob || bytes < int(2 * sizeof(quint32)))
+        return 0.0;
+    const auto *v = reinterpret_cast<const quint32 *>(blob);
+    const quint32 phrases = v[0];
+    const quint32 cols = v[1];
+    if (cols < 4 || quint64(bytes) < (2 + quint64(phrases) * cols * 3) * sizeof(quint32))
+        return 0.0;
+    static constexpr double kWeights[4] = { 0.0, 10.0, 3.0, 1.0 };
+    double score = 0.0;
+    for (quint32 p = 0; p < phrases; ++p) {
+        for (quint32 c = 1; c < 4 && c < cols; ++c) {
+            const quint32 hitsThisRow = v[2 + (p * cols + c) * 3];
+            if (hitsThisRow > 0)
+                score += kWeights[c] * double(std::min<quint32>(hitsThisRow, 5));
+        }
+    }
+    return -score;
 }
 
 } // namespace
@@ -32,6 +56,21 @@ bool fts5Available(sqlite3 *db)
     const int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
     sqlite3_exec(db, "DROP TABLE IF EXISTS fts5_probe", nullptr, nullptr, nullptr);
+    return rc == SQLITE_DONE;
+}
+
+bool fts4Available(sqlite3 *db)
+{
+    sqlite3_stmt *stmt = nullptr;
+    if (sqlite3_prepare_v2(
+            db,
+            "CREATE VIRTUAL TABLE fts4_probe USING fts4(x, tokenize=unicode61 'remove_diacritics=2')",
+            -1, &stmt, nullptr)
+        != SQLITE_OK)
+        return false;
+    const int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    sqlite3_exec(db, "DROP TABLE IF EXISTS fts4_probe", nullptr, nullptr, nullptr);
     return rc == SQLITE_DONE;
 }
 
@@ -58,20 +97,25 @@ QStringList tokens(const QString &text)
     return out;
 }
 
-bool ensureSchema(sqlite3 *db, bool *usingFts5)
+bool ensureSchema(sqlite3 *db, Backend *backend)
 {
     char *err = nullptr;
-    const bool fts5 = fts5Available(db);
-    if (fts5) {
+    Backend chosen = Backend::Fallback;
+    if (fts5Available(db)) {
+        chosen = Backend::Fts5;
         sqlite3_exec(db,
                      "CREATE VIRTUAL TABLE IF NOT EXISTS objects_fts USING fts5("
                      " object_id UNINDEXED, title, body, props,"
                      " tokenize = 'unicode61 remove_diacritics 2')",
                      nullptr, nullptr, &err);
+    } else if (fts4Available(db)) {
+        chosen = Backend::Fts4;
+        sqlite3_exec(db,
+                     "CREATE VIRTUAL TABLE IF NOT EXISTS objects_fts4 USING fts4("
+                     " object_id, title, body, props, notindexed=object_id,"
+                     " prefix='2,3', tokenize=unicode61 'remove_diacritics=2')",
+                     nullptr, nullptr, &err);
     } else {
-        // Fallback inverted index (the bundled SQLCipher has no fts5 module):
-        // same tokenizer semantics as the FTS5 store, same transactional
-        // updates, encrypted at rest like everything else in this database.
         sqlite3_exec(db,
                      "CREATE TABLE IF NOT EXISTS search_tokens ("
                      " token TEXT NOT NULL, object_id TEXT NOT NULL, field INTEGER NOT NULL,"
@@ -94,22 +138,23 @@ bool ensureSchema(sqlite3 *db, bool *usingFts5)
                  "CREATE INDEX IF NOT EXISTS backlinks_src ON backlinks(src);"
                  "CREATE TABLE IF NOT EXISTS objects_fts_rowid (object_id TEXT PRIMARY KEY, rid INTEGER NOT NULL)",
                  nullptr, nullptr, nullptr);
-    if (!fts5)
-        sqlite3_exec(db, "CREATE INDEX IF NOT EXISTS search_tokens_object ON search_tokens(object_id)",
+    if (chosen == Backend::Fallback)
+        sqlite3_exec(db,
+                     "CREATE INDEX IF NOT EXISTS search_tokens_obj_tok ON search_tokens(object_id, token);"
+                     "CREATE INDEX IF NOT EXISTS search_tokens_field_tok ON search_tokens(field, token, object_id);",
                      nullptr, nullptr, nullptr);
     if (err) {
         qWarning("search: create backlinks schema failed: %s", err);
         sqlite3_free(err);
     }
-    if (usingFts5)
-        *usingFts5 = fts5;
+    if (backend)
+        *backend = chosen;
     return true;
 }
 
-// FTS5 cannot index its UNINDEXED object_id, so deleting by it scans the whole table. We keep
-// object_id -> rowid next to it and delete by rowid; rows written before that map existed are
-// found by the old scan, once.
-static void deleteFtsRow(sqlite3 *db, const QByteArray &id)
+// FTS5/FTS4 cannot index their unindexed object_id, so deleting by it scans the whole table.
+// We keep object_id -> rowid/docid next to it and delete by rowid/docid in O(1).
+static void deleteFtsRow(sqlite3 *db, const QByteArray &id, Backend backend)
 {
     sqlite3_stmt *st = nullptr;
     sqlite3_int64 rid = -1;
@@ -120,7 +165,12 @@ static void deleteFtsRow(sqlite3 *db, const QByteArray &id)
     }
     sqlite3_finalize(st);
     st = nullptr;
-    const char *sql = rid >= 0 ? "DELETE FROM objects_fts WHERE rowid = ?" : "DELETE FROM objects_fts WHERE object_id = ?";
+    const char *sql = nullptr;
+    if (backend == Backend::Fts5) {
+        sql = rid >= 0 ? "DELETE FROM objects_fts WHERE rowid = ?" : "DELETE FROM objects_fts WHERE object_id = ?";
+    } else {
+        sql = rid >= 0 ? "DELETE FROM objects_fts4 WHERE docid = ?" : "DELETE FROM objects_fts4 WHERE object_id = ?";
+    }
     if (sqlite3_prepare_v2(db, sql, -1, &st, nullptr) == SQLITE_OK) {
         if (rid >= 0)
             sqlite3_bind_int64(st, 1, rid);
@@ -148,7 +198,7 @@ static void rememberFtsRow(sqlite3 *db, const QByteArray &id, sqlite3_int64 rid)
     sqlite3_finalize(st);
 }
 
-bool indexObject(sqlite3 *db, const Doc &doc, const QVector<LinkRef> &links, bool usingFts5)
+bool indexObject(sqlite3 *db, const Doc &doc, const QVector<LinkRef> &links, Backend backend)
 {
     struct Scoped {
         sqlite3_stmt *s = nullptr;
@@ -164,13 +214,12 @@ bool indexObject(sqlite3 *db, const Doc &doc, const QVector<LinkRef> &links, boo
     const QByteArray body = doc.body.toUtf8();
     const QByteArray props = doc.props.toUtf8();
 
-    if (usingFts5) {
-        deleteFtsRow(db, id);
-        if (sqlite3_prepare_v2(db,
-                                "INSERT INTO objects_fts (object_id, title, body, props) "
-                                "VALUES (?, ?, ?, ?)",
-                                -1, &ins.s, nullptr)
-            != SQLITE_OK)
+    if (backend == Backend::Fts5 || backend == Backend::Fts4) {
+        deleteFtsRow(db, id, backend);
+        const char *insertSql = (backend == Backend::Fts5)
+            ? "INSERT INTO objects_fts (object_id, title, body, props) VALUES (?, ?, ?, ?)"
+            : "INSERT INTO objects_fts4 (object_id, title, body, props) VALUES (?, ?, ?, ?)";
+        if (sqlite3_prepare_v2(db, insertSql, -1, &ins.s, nullptr) != SQLITE_OK)
             return false;
         sqlite3_bind_text(ins.s, 1, id.constData(), int(id.size()), SQLITE_TRANSIENT);
         sqlite3_bind_text(ins.s, 2, title.constData(), int(title.size()), SQLITE_TRANSIENT);
@@ -232,7 +281,7 @@ bool indexObject(sqlite3 *db, const Doc &doc, const QVector<LinkRef> &links, boo
     return true;
 }
 
-bool unindexObject(sqlite3 *db, const QString &objectId, bool usingFts5)
+bool unindexObject(sqlite3 *db, const QString &objectId, Backend backend)
 {
     const QByteArray id = objectId.toUtf8();
     auto run = [&id](sqlite3 *db2, const char *sql, int binds) {
@@ -244,8 +293,8 @@ bool unindexObject(sqlite3 *db, const QString &objectId, bool usingFts5)
         sqlite3_step(st);
         sqlite3_finalize(st);
     };
-    if (usingFts5)
-        deleteFtsRow(db, id);
+    if (backend == Backend::Fts5 || backend == Backend::Fts4)
+        deleteFtsRow(db, id, backend);
     else
         run(db, "DELETE FROM search_tokens WHERE object_id = ?", 1);
     // only the outgoing references die with the object; rows pointing AT it
@@ -254,14 +303,14 @@ bool unindexObject(sqlite3 *db, const QString &objectId, bool usingFts5)
     return true;
 }
 
-QList<Hit> query(sqlite3 *db, const QString &query_, int limit, bool usingFts5)
+QList<Hit> query(sqlite3 *db, const QString &query_, int limit, Backend backend)
 {
     QList<Hit> out;
     const QStringList terms = tokens(query_);
     if (terms.isEmpty() || limit <= 0)
         return out;
 
-    if (usingFts5) {
+    if (backend == Backend::Fts5) {
         // Terms are quoted against FTS5 syntax; the last one matches as a
         // prefix (incremental search while typing).
         QString match;
@@ -296,72 +345,115 @@ QList<Hit> query(sqlite3 *db, const QString &query_, int limit, bool usingFts5)
         return out;
     }
 
-    // Fallback: AND over terms, prefix on the last; ranking by best field.
-    QHash<QString, int> bestField;
-    QSet<QString> present;
-    for (int i = 0; i < terms.size(); ++i) {
-        const QByteArray term = terms.at(i).toUtf8();
-        sqlite3_stmt *st = nullptr;
-        if (i == terms.size() - 1) {
-            // Prefix: UTF-8 tokens are never 0xFF, so [term, term+0xFF) is
-            // exactly the set of tokens that start with `term`.
-            if (sqlite3_prepare_v2(db,
-                                    "SELECT object_id, MIN(field) FROM search_tokens "
-                                    "WHERE token >= ? AND token < ? GROUP BY object_id",
-                                    -1, &st, nullptr)
-                != SQLITE_OK)
-                return out;
-            QByteArray hi = term;
-            hi.append('\xFF');
-            sqlite3_bind_text(st, 1, term.constData(), int(term.size()), SQLITE_TRANSIENT);
-            sqlite3_bind_text(st, 2, hi.constData(), int(hi.size()), SQLITE_TRANSIENT);
-        } else {
-            if (sqlite3_prepare_v2(db,
-                                    "SELECT object_id, MIN(field) FROM search_tokens "
-                                    "WHERE token = ? GROUP BY object_id",
-                                    -1, &st, nullptr)
-                != SQLITE_OK)
-                return out;
-            sqlite3_bind_text(st, 1, term.constData(), int(term.size()), SQLITE_TRANSIENT);
+    if (backend == Backend::Fts4) {
+        // FTS4: tokens() produces strictly [alnum/_], so bare tokens + trailing '*' are syntax-safe.
+        QString match;
+        for (int i = 0; i < terms.size(); ++i) {
+            if (i > 0)
+                match += QLatin1Char(' ');
+            match += terms.at(i);
+            if (i == terms.size() - 1)
+                match += QLatin1Char('*');
         }
-        QSet<QString> hits;
+        const int scanLimit = std::max(limit * 8, 500);
+        sqlite3_stmt *st = nullptr;
+        if (sqlite3_prepare_v2(db,
+                                "SELECT object_id, matchinfo(objects_fts4, 'pcx') "
+                                "FROM objects_fts4 WHERE objects_fts4 MATCH ? LIMIT ?",
+                                -1, &st, nullptr)
+            != SQLITE_OK)
+            return out;
+        const QByteArray m = match.toUtf8();
+        sqlite3_bind_text(st, 1, m.constData(), int(m.size()), SQLITE_TRANSIENT);
+        sqlite3_bind_int(st, 2, scanLimit);
+        QList<Hit> hits;
         while (sqlite3_step(st) == SQLITE_ROW) {
-            const QString id = columnText(st, 0);
-            if (id.isEmpty())
+            Hit h;
+            h.objectId = columnText(st, 0);
+            if (h.objectId.isEmpty())
                 continue;
-            hits.insert(id);
-            const int field = sqlite3_column_int(st, 1);
-            const auto it = bestField.constFind(id);
-            if (it == bestField.constEnd() || field < it.value())
-                bestField.insert(id, field);
+            h.rank = fts4Rank(sqlite3_column_blob(st, 1), sqlite3_column_bytes(st, 1));
+            hits.append(h);
         }
         sqlite3_finalize(st);
-        if (i == 0) {
-            present = hits;
-        } else {
-            QSet<QString> keep;
-            for (const QString &id : std::as_const(present))
-                if (hits.contains(id))
-                    keep.insert(id);
-            present = keep;
+        std::sort(hits.begin(), hits.end(), [](const Hit &x, const Hit &y) {
+            if (x.rank != y.rank)
+                return x.rank < y.rank;
+            return x.objectId < y.objectId;
+        });
+        for (int i = 0; i < hits.size() && i < limit; ++i)
+            out.append(hits.at(i));
+        return out;
+    }
+
+    // Fallback: AND over terms, prefix on the last; ranked by best field (0=title, 1=body, 2=props).
+    // Drives from the most selective term (longest exact term, or the single prefix term) in field
+    // order using search_tokens_field_tok(field, token, object_id), checking remaining terms via
+    // EXISTS on search_tokens_obj_tok(object_id, token), and stopping as soon as `limit` hits are found.
+    int driveIdx = 0;
+    if (terms.size() > 1) {
+        for (int i = 1; i < terms.size() - 1; ++i) {
+            if (terms.at(i).size() > terms.at(driveIdx).size())
+                driveIdx = i;
         }
-        if (present.isEmpty())
-            return out;
     }
-    QList<Hit> hits;
-    for (const QString &id : std::as_const(present)) {
-        Hit h;
-        h.objectId = id;
-        h.rank = double(bestField.value(id, 99));
-        hits.append(h);
+    const bool driveIsPrefix = (driveIdx == terms.size() - 1);
+
+    QString sql = driveIsPrefix
+        ? QStringLiteral("SELECT s0.object_id FROM search_tokens s0 WHERE s0.field = ? AND s0.token >= ? AND s0.token < ?")
+        : QStringLiteral("SELECT s0.object_id FROM search_tokens s0 WHERE s0.field = ? AND s0.token = ?");
+    for (int i = 0; i < terms.size(); ++i) {
+        if (i == driveIdx)
+            continue;
+        if (i == terms.size() - 1) {
+            sql += QStringLiteral(" AND EXISTS (SELECT 1 FROM search_tokens s%1 WHERE s%1.object_id = s0.object_id AND s%1.token >= ? AND s%1.token < ?)").arg(i);
+        } else {
+            sql += QStringLiteral(" AND EXISTS (SELECT 1 FROM search_tokens s%1 WHERE s%1.object_id = s0.object_id AND s%1.token = ?)").arg(i);
+        }
     }
-    std::sort(hits.begin(), hits.end(), [](const Hit &x, const Hit &y) {
-        if (x.rank != y.rank)
-            return x.rank < y.rank;
-        return x.objectId < y.objectId;
-    });
-    for (int i = 0; i < hits.size() && i < limit; ++i)
-        out.append(hits.at(i));
+
+    const QByteArray sqlUtf8 = sql.toUtf8();
+    sqlite3_stmt *st = nullptr;
+    if (sqlite3_prepare_v2(db, sqlUtf8.constData(), int(sqlUtf8.size()), &st, nullptr) != SQLITE_OK)
+        return out;
+
+    QSet<QString> seen;
+    seen.reserve(limit);
+    for (int field = 0; field <= 2 && out.size() < limit; ++field) {
+        sqlite3_reset(st);
+        sqlite3_clear_bindings(st);
+        int bindIdx = 1;
+        sqlite3_bind_int(st, bindIdx++, field);
+        const QByteArray driveTok = terms.at(driveIdx).toUtf8();
+        sqlite3_bind_text(st, bindIdx++, driveTok.constData(), int(driveTok.size()), SQLITE_TRANSIENT);
+        if (driveIsPrefix) {
+            QByteArray hi = driveTok;
+            hi.append('\xFF');
+            sqlite3_bind_text(st, bindIdx++, hi.constData(), int(hi.size()), SQLITE_TRANSIENT);
+        }
+        for (int i = 0; i < terms.size(); ++i) {
+            if (i == driveIdx)
+                continue;
+            const QByteArray tok = terms.at(i).toUtf8();
+            sqlite3_bind_text(st, bindIdx++, tok.constData(), int(tok.size()), SQLITE_TRANSIENT);
+            if (i == terms.size() - 1) {
+                QByteArray hi = tok;
+                hi.append('\xFF');
+                sqlite3_bind_text(st, bindIdx++, hi.constData(), int(hi.size()), SQLITE_TRANSIENT);
+            }
+        }
+        while (out.size() < limit && sqlite3_step(st) == SQLITE_ROW) {
+            const QString id = columnText(st, 0);
+            if (id.isEmpty() || seen.contains(id))
+                continue;
+            seen.insert(id);
+            Hit h;
+            h.objectId = id;
+            h.rank = double(field);
+            out.append(h);
+        }
+    }
+    sqlite3_finalize(st);
     return out;
 }
 

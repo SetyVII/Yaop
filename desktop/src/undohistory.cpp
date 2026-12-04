@@ -8,22 +8,19 @@ EditState makeEditState(const Blocks &blocks, const QString &title)
     s.blocks = blocks;
     s.blocks.detach(); // own copy: the editor's rows point into its live vector, which must stay unshared
     s.title = title;
-    s.wire.reserve(blocks.size());
-    for (const Block &b : blocks)
-        s.wire.append(blocksToWireJson(Blocks{ b }));
     return s;
 }
 
 QString editChange(const EditState &a, const EditState &b)
 {
     const bool titleSame = a.title == b.title;
-    if (a.wire == b.wire)
+    if (a.blocks == b.blocks)
         return titleSame ? QString() : QStringLiteral("#title");
     if (!titleSame || a.blocks.size() != b.blocks.size())
         return QStringLiteral("*");
     int changed = -1;
     for (int i = 0; i < a.blocks.size(); ++i) {
-        if (a.wire[i] == b.wire[i])
+        if (a.blocks[i] == b.blocks[i])
             continue;
         if (changed >= 0)
             return QStringLiteral("*");
@@ -35,14 +32,14 @@ QString editChange(const EditState &a, const EditState &b)
         return QStringLiteral("*");
     x.runs.clear(); x.text.clear();
     y.runs.clear(); y.text.clear();
-    return blocksToWireJson(Blocks{ x }) == blocksToWireJson(Blocks{ y }) ? x.id : QStringLiteral("*");
+    return x == y ? x.id : QStringLiteral("*");
 }
 
 QPair<QString, int> editFocus(const EditState &from, const EditState &to)
 {
     const int n = int(qMin(from.blocks.size(), to.blocks.size()));
     int i = 0;
-    while (i < n && from.blocks[i].id == to.blocks[i].id && from.wire[i] == to.wire[i])
+    while (i < n && from.blocks[i] == to.blocks[i])
         ++i;
     if (i >= to.blocks.size()) {
         if (to.blocks.isEmpty() || (i == n && from.blocks.size() == to.blocks.size()))

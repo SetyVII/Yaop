@@ -348,11 +348,54 @@ static void testStoreEncryptedAtRest()
     {
         Store mem(QStringLiteral(":memory:"));
         CHECK(mem.setKey(vault::randomBytes(32)) && mem.open(), "store: memory store opens");
+        CHECK(mem.schemaVersion() == Store::kSchemaVersion, "store: fresh schema version is v1");
         Object o;
         o.id = QStringLiteral("mem-1");
         o.title = QStringLiteral("temporal");
         mem.putObject(o);
         CHECK(mem.hasObject(QStringLiteral("mem-1")), "store: memory store roundtrip");
+    }
+    {
+        // Versioned migrations (§16.4): pre-versioned v0 DB upgrades in-place offline without
+        // moving aside or losing data, and a future schema version fails loudly without moving aside.
+        const QString migPath = dir.filePath(QStringLiteral("mig.db"));
+        {
+            Store s(migPath);
+            CHECK(s.setKey(keyA) && s.open(), "store: migration seed opens");
+            CHECK(s.schemaVersion() == Store::kSchemaVersion, "store: initial version == kSchemaVersion");
+            Object o;
+            o.id = QStringLiteral("offline-1");
+            o.title = QStringLiteral("Captured offline");
+            s.putObject(o);
+            s.queueOp(QStringLiteral("op-1"), o.id, o.toJson(true));
+            s.setKv(QStringLiteral("offline_key"), QStringLiteral("kept"));
+            // Simulate a pre-versioned v0 database created before PRAGMA user_version was tracked.
+            CHECK(s.setSchemaVersionForTest(0), "store: reset user_version to 0");
+            CHECK(s.schemaVersion() == 0, "store: user_version now 0");
+        }
+        {
+            Store s(migPath);
+            CHECK(s.setKey(keyA) && s.open(), "store: v0 upgrades cleanly to v1");
+            CHECK(s.schemaVersion() == Store::kSchemaVersion, "store: upgraded version == kSchemaVersion");
+            CHECK(!QFile::exists(migPath + QStringLiteral(".legacy-v1.bak")),
+                  "store: v0 upgrade never moves database aside");
+            CHECK(s.object(QStringLiteral("offline-1"))->title == QLatin1String("Captured offline"),
+                  "store: v0 upgrade keeps objects");
+            CHECK(s.pendingOpCount() == 1, "store: v0 upgrade keeps unsynced outbox");
+            CHECK(s.kv(QStringLiteral("offline_key")) == QLatin1String("kept"),
+                  "store: v0 upgrade keeps kv");
+            // Simulate a database written by a newer release.
+            CHECK(s.setSchemaVersionForTest(Store::kSchemaVersion + 1), "store: bump to future version");
+        }
+        {
+            Store s(migPath);
+            CHECK(s.setKey(keyA), "store: key set for future schema test");
+            CHECK(!s.open(), "store: refuses future schema version");
+            CHECK(s.lastError() == QLatin1String("schema_too_new"),
+                  "store: reports explicit schema_too_new error");
+            CHECK(!QFile::exists(migPath + QStringLiteral(".legacy-v1.bak")),
+                  "store: future schema database is never moved aside or wiped");
+        }
     }
 }
 
@@ -366,8 +409,7 @@ static void testSearchAndBacklinks()
     CHECK(dir.isValid(), "search: temp dir");
     Store store(dir.filePath(QStringLiteral("search.db")));
     CHECK(store.setKey(vault::randomBytes(32)) && store.open(), "search: store opens");
-    const bool fts5 = store.usingFts5();
-    std::printf("SEARCH-INDEX fts5=%d\n", fts5 ? 1 : 0);
+    std::printf("SEARCH-INDEX backend=fts%d\n", int(store.searchBackend()));
 
     Object marcos;
     marcos.id = QStringLiteral("person-1");
@@ -1817,6 +1859,198 @@ int runAll()
     else
         std::printf("SELFTEST FAILED (%d failures)\n", failures);
     return failures;
+}
+
+// §17.2 performance budget suite (`yaop --bench`). Fails (non-zero exit) on budget regression.
+int runBench()
+{
+    std::printf("== desktop performance budgets (§17.2) ==\n");
+    int budgetFails = 0;
+    auto p95Of = [](QVector<double> samples) -> double {
+        if (samples.isEmpty())
+            return 0.0;
+        std::sort(samples.begin(), samples.end());
+        const int idx = std::min(int(samples.size()) - 1, int(std::ceil(samples.size() * 0.95)) - 1);
+        return samples.at(std::max(0, idx));
+    };
+    auto checkBudget = [&](const char *name, double p95Ms, double maxMs) {
+        const bool ok = p95Ms <= maxMs;
+        std::printf("BENCH %-34s p95=%7.2f ms  (budget < %5.1f ms)  %s\n",
+                    name, p95Ms, maxMs, ok ? "OK" : "FAIL");
+        if (!ok)
+            ++budgetFails;
+    };
+
+    // 1. Search at 50k objects (budget: < 100 ms p95)
+    {
+        QTemporaryDir dir;
+        Store store(dir.filePath(QStringLiteral("bench50k.db")));
+        store.setKey(vault::randomBytes(32));
+        if (!store.open()) {
+            std::printf("BENCH FAIL: could not open bench50k.db\n");
+            return 1;
+        }
+        static const char *kTopics[] = {
+            "arquitectura", "investigación", "proyecto", "reunión", "diario",
+            "finanzas", "lectura", "diseño", "protocolo", "sincronización",
+            "memoria", "historia", "cuaderno", "referencia", "objetivos",
+            "ingeniería", "ensayo", "estrategia", "notas", "revisión",
+        };
+        const QString now = QStringLiteral("2026-12-01T10:00:00Z");
+        QElapsedTimer seedTimer;
+        seedTimer.start();
+        constexpr int kTotal = 50000;
+        constexpr int kChunk = 2500;
+        QList<Object> batch;
+        batch.reserve(kChunk);
+        for (int i = 0; i < kTotal; ++i) {
+            Object o;
+            o.id = QStringLiteral("o-%1").arg(i);
+            o.typeId = (i % 7 == 0) ? TypeId::Book : TypeId::Note;
+            const QString t1 = QString::fromUtf8(kTopics[i % 20]);
+            const QString t2 = QString::fromUtf8(kTopics[(i / 20) % 20]);
+            o.title = QStringLiteral("%1 %2 #%3").arg(t1, t2).arg(i);
+            o.createdAt = now;
+            o.updatedAt = now;
+            Run r;
+            r.text = QStringLiteral("Apuntes rápidos sobre %1 y %2 para revisión semanal %3.")
+                         .arg(t1, t2).arg(i % 997);
+            o.blocks = { Block::makeParagraph(QStringLiteral("b-%1").arg(i), { r }) };
+            batch.append(std::move(o));
+            if (batch.size() == kChunk) {
+                store.putObjectsBatch(batch);
+                batch.clear();
+            }
+        }
+        if (!batch.isEmpty())
+            store.putObjectsBatch(batch);
+        std::printf("BENCH seed 50k encrypted objects: %lld ms (backend=fts%d)\n",
+                    seedTimer.elapsed(), int(store.searchBackend()));
+
+        const QStringList queries = {
+            QStringLiteral("arquitectura"),
+            QStringLiteral("investigacion"),
+            QStringLiteral("proyec"),
+            QStringLiteral("reunion notas"),
+            QStringLiteral("pro"),
+            QStringLiteral("sincronizacion protocolo"),
+            QStringLiteral("dise"),
+            QStringLiteral("cuaderno 42"),
+            QStringLiteral("arquitectura proyect"),
+            QStringLiteral("apuntes"),
+        };
+        QVector<double> samples;
+        for (int round = 0; round < 3; ++round) {
+            for (const QString &q : queries) {
+                QElapsedTimer t;
+                t.start();
+                const QStringList hits = store.searchIds(q, 50);
+                samples.append(t.nsecsElapsed() / 1e6);
+                if (hits.isEmpty()) {
+                    std::printf("BENCH WARN: query '%s' returned 0 hits\n", qPrintable(q));
+                }
+            }
+        }
+        checkBudget("search 50k objects (limit 50)", p95Of(samples), 100.0);
+    }
+
+    // 2. Open 1k-block object (budget: < 150 ms) & typing latency (budget: < 16 ms)
+    {
+        QTemporaryDir dir;
+        const QByteArray oldData = qgetenv("XDG_DATA_HOME"), oldCfg = qgetenv("XDG_CONFIG_HOME"),
+                         oldSvc = qgetenv("YAOP_KEYCHAIN_SERVICE"), oldPass = qgetenv("YAOP_VAULT_PASSPHRASE");
+        struct Restore {
+            std::function<void()> f;
+            ~Restore() { f(); }
+        } restore{ [&] {
+            auto put = [](const char *k, const QByteArray &v) { if (v.isEmpty()) qunsetenv(k); else qputenv(k, v); };
+            put("XDG_DATA_HOME", oldData); put("XDG_CONFIG_HOME", oldCfg);
+            put("YAOP_KEYCHAIN_SERVICE", oldSvc); put("YAOP_VAULT_PASSPHRASE", oldPass);
+        } };
+        qputenv("XDG_DATA_HOME", dir.filePath(QStringLiteral("data")).toUtf8());
+        qputenv("XDG_CONFIG_HOME", dir.filePath(QStringLiteral("cfg")).toUtf8());
+        qputenv("YAOP_KEYCHAIN_SERVICE", "YAOP-bench-editor");
+        qputenv("YAOP_VAULT_PASSPHRASE", "bench-passphrase");
+        Workspace ws;
+        ws.initialize();
+
+        Object big;
+        big.id = QStringLiteral("big-1k");
+        big.typeId = TypeId::Note;
+        big.title = QStringLiteral("Documento largo de 1000 bloques");
+        big.createdAt = QStringLiteral("2026-12-01T10:00:00Z");
+        big.updatedAt = big.createdAt;
+        big.blocks.reserve(1000);
+        for (int i = 0; i < 1000; ++i) {
+            Block b;
+            b.id = QStringLiteral("blk-%1").arg(i);
+            if (i % 50 == 0) {
+                b.type = BlockType::Heading;
+                b.level = 2;
+            } else if (i % 10 == 0) {
+                b.type = BlockType::Todo;
+                b.checked = (i % 20 == 0);
+            } else {
+                b.type = BlockType::Paragraph;
+            }
+            Run r1; r1.text = QStringLiteral("Bloque %1 con texto enriquecido y ").arg(i);
+            Run r2; r2.text = QStringLiteral("énfasis"); r2.bold = true;
+            Run r3; r3.text = QStringLiteral(" en el documento de prueba.");
+            b.runs = { r1, r2, r3 };
+            b.text = runsToPlainText(b.runs);
+            big.blocks.append(std::move(b));
+        }
+
+        // 2a. Open 1k-block object + first paint roles (40 visible rows)
+        QVector<double> openSamples;
+        for (int i = 0; i < 20; ++i) {
+            EditorModel model(&ws);
+            QElapsedTimer t;
+            t.start();
+            model.load(big);
+            const int rows = std::min(40, model.rowCount());
+            for (int r = 0; r < rows; ++r) {
+                const QModelIndex idx = model.index(r, 0);
+                (void)model.data(idx, EditorModel::TypeRole);
+                (void)model.data(idx, EditorModel::HtmlRole);
+                (void)model.data(idx, EditorModel::PlainTextRole);
+            }
+            openSamples.append(t.nsecsElapsed() / 1e6);
+        }
+        checkBudget("open 1k-block object (first paint)", p95Of(openSamples), 150.0);
+
+        // 2b. Typing latency on 1k-block object (live rich-text doc edit + split/merge/toggle)
+        EditorModel model(&ws);
+        model.load(big);
+        QTextDocument liveDoc;
+        QVector<double> typeSamples;
+        for (int i = 0; i < 50; ++i) {
+            const int row = 100 + (i % 800);
+            const QString html = model.data(model.index(row, 0), EditorModel::HtmlRole).toString();
+            QElapsedTimer t;
+            t.start();
+            liveDoc.setHtml(html);
+            QTextCursor cur(&liveDoc);
+            cur.movePosition(QTextCursor::End);
+            cur.insertText(QStringLiteral("x"));
+            const QVector<Run> runs = span::documentToRuns(&liveDoc, QColor(Qt::white));
+            (void)span::runsToHtml(runs);
+            if (i % 5 == 0) {
+                model.toggleTodo(10);
+            } else if (i % 5 == 1) {
+                model.indentBlocks(row, 1);
+                model.indentBlocks(row, -1);
+            }
+            typeSamples.append(t.nsecsElapsed() / 1e6);
+        }
+        checkBudget("typing latency (1k-block doc)", p95Of(typeSamples), 16.0);
+    }
+
+    if (budgetFails == 0)
+        std::printf("BENCH OK (all §17.2 budgets met)\n");
+    else
+        std::printf("BENCH FAILED (%d budget regressions)\n", budgetFails);
+    return budgetFails == 0 ? 0 : 1;
 }
 
 } // namespace pkm::selftest

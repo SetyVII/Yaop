@@ -136,12 +136,44 @@ void Store::exec(const char *sql)
         sqlite3_free(err);
 }
 
+bool Store::execChecked(const char *sql)
+{
+    char *err = nullptr;
+    const int rc = sqlite3_exec(m_db, sql, nullptr, nullptr, &err);
+    if (rc != SQLITE_OK) {
+        qWarning("store: sql failed: %s", err ? err : sqlite3_errmsg(m_db));
+        if (err)
+            sqlite3_free(err);
+        return false;
+    }
+    return true;
+}
+
+int Store::schemaVersion() const
+{
+    if (!m_db)
+        return 0;
+    Stmt q;
+    if (!q.prepare(m_db, "PRAGMA user_version"))
+        return 0;
+    return q.step() ? int(q.number(0)) : 0;
+}
+
+bool Store::setSchemaVersionForTest(int version)
+{
+    if (!m_db || version < 0)
+        return false;
+    const QByteArray sql = QStringLiteral("PRAGMA user_version = %1").arg(version).toUtf8();
+    return execChecked(sql.constData());
+}
+
 // ---------------------------------------------------------------------------
 // Open / schema
 // ---------------------------------------------------------------------------
 
 bool Store::open()
 {
+    m_lastError.clear();
     if (m_db)
         return true;
     if (m_path == QLatin1String(":memory:"))
@@ -247,33 +279,125 @@ bool Store::openDatabase(bool fresh)
     exec("PRAGMA journal_mode=WAL");
     exec("PRAGMA synchronous=NORMAL");
     exec("PRAGMA cipher_memory_security=OFF"); // default; keeps the hot path fast
-    static const char *schema[] = {
-        "CREATE TABLE IF NOT EXISTS objects ("
-        " id TEXT PRIMARY KEY, json TEXT NOT NULL, revision INTEGER, hlc TEXT,"
-        " updated_at TEXT, trashed INTEGER, sync_status TEXT)",
-        "CREATE TABLE IF NOT EXISTS types (id TEXT PRIMARY KEY, json TEXT NOT NULL)",
-        "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)",
-        "CREATE TABLE IF NOT EXISTS pending_ops ("
-        " rowid INTEGER PRIMARY KEY AUTOINCREMENT, op_id TEXT UNIQUE, object_id TEXT, payload TEXT)",
-        "CREATE TABLE IF NOT EXISTS pending_uploads ("
-        " asset_id TEXT PRIMARY KEY, name TEXT, mime TEXT, object_id TEXT)",
-        "CREATE TABLE IF NOT EXISTS assets ("
-        " id TEXT PRIMARY KEY, object_id TEXT, name TEXT, mime TEXT,"
-        " size INTEGER, created_at TEXT, duration_seconds INTEGER)",
-        // Version history (product §16.3): zstd-compressed snapshot, base64; local only for now.
-        "CREATE TABLE IF NOT EXISTS snapshots ("
-        " id INTEGER PRIMARY KEY AUTOINCREMENT, object_id TEXT NOT NULL, created_at TEXT NOT NULL, data TEXT NOT NULL)",
-        "CREATE INDEX IF NOT EXISTS snapshots_object ON snapshots(object_id, id)",
-        nullptr,
-    };
-    for (const char **sql = schema; *sql; ++sql)
-        exec(*sql);
-    search::ensureSchema(m_db, &m_fts5);
-    if (!m_fts5) {
-        qWarning().noquote() << "store: this SQLCipher build has no fts5 module — the built-in"
-                                " inverted-index fallback drives local search";
+    if (!migrateSchema()) {
+        sqlite3_close(m_db);
+        m_db = nullptr;
+        return false;
+    }
+    if (!search::ensureSchema(m_db, &m_searchBackend)) {
+        m_lastError = QStringLiteral("search_schema_failed");
+        sqlite3_close(m_db);
+        m_db = nullptr;
+        return false;
+    }
+    if (m_searchBackend == search::Backend::Fallback) {
+        qWarning().noquote() << "store: this SQLCipher build has neither fts5 nor fts4 —"
+                                " the built-in inverted-index fallback drives local search";
+    } else {
+        backfillFtsIfEmpty();
     }
     return true;
+}
+
+void Store::backfillFtsIfEmpty()
+{
+    if (m_searchBackend == search::Backend::Fallback)
+        return;
+    qlonglong indexed = 0, active = 0;
+    {
+        Stmt q;
+        if (q.prepare(m_db, "SELECT count(*) FROM objects_fts_rowid") && q.step())
+            indexed = q.number(0);
+    }
+    if (indexed > 0)
+        return;
+    {
+        Stmt q;
+        if (q.prepare(m_db, "SELECT count(*) FROM objects WHERE trashed = 0") && q.step())
+            active = q.number(0);
+    }
+    if (active == 0)
+        return;
+    // Existing vault upgraded from the search_tokens fallback to FTS4/FTS5: index once in one tx.
+    const QList<Object> objs = activeObjects();
+    Tx tx;
+    if (!tx.begin(m_db))
+        return;
+    for (const Object &o : objs)
+        search::indexObject(m_db, docFor(o), linksFor(o), m_searchBackend);
+    tx.commit();
+}
+
+// Versioned, transactional local schema migrations (product §16.4).
+// - user_version > kSchemaVersion: refuse to open (never move aside or corrupt future data).
+// - user_version < kSchemaVersion: apply step N -> N+1 inside one transaction per step, bumping
+//   PRAGMA user_version atomically. Step 0 -> 1 uses IF NOT EXISTS so pre-versioned v0 databases
+//   upgrade in-place offline without losing a single row.
+bool Store::migrateSchema()
+{
+    int v = schemaVersion();
+    if (v > kSchemaVersion) {
+        m_lastError = QStringLiteral("schema_too_new");
+        qWarning("store: database schema version %d is newer than supported %d; refusing to open",
+                 v, kSchemaVersion);
+        return false;
+    }
+    for (; v < kSchemaVersion; ++v) {
+        Tx tx;
+        if (!tx.begin(m_db)) {
+            m_lastError = QStringLiteral("migration_tx_failed");
+            qWarning("store: could not begin migration transaction (%d -> %d)", v, v + 1);
+            return false;
+        }
+        if (!runMigrationStep(v)) {
+            m_lastError = QStringLiteral("migration_failed");
+            qWarning("store: migration step %d -> %d failed; rolled back", v, v + 1);
+            return false;
+        }
+        const QByteArray bump = QStringLiteral("PRAGMA user_version = %1").arg(v + 1).toUtf8();
+        if (!execChecked(bump.constData()) || !tx.commit()) {
+            m_lastError = QStringLiteral("migration_commit_failed");
+            qWarning("store: migration commit %d -> %d failed", v, v + 1);
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Store::runMigrationStep(int fromVersion)
+{
+    switch (fromVersion) {
+    case 0: {
+        // v0 -> v1: initial schema (idempotent so pre-versioned v0 databases keep all data).
+        static const char *schemaV1[] = {
+            "CREATE TABLE IF NOT EXISTS objects ("
+            " id TEXT PRIMARY KEY, json TEXT NOT NULL, revision INTEGER, hlc TEXT,"
+            " updated_at TEXT, trashed INTEGER, sync_status TEXT)",
+            "CREATE TABLE IF NOT EXISTS types (id TEXT PRIMARY KEY, json TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)",
+            "CREATE TABLE IF NOT EXISTS pending_ops ("
+            " rowid INTEGER PRIMARY KEY AUTOINCREMENT, op_id TEXT UNIQUE, object_id TEXT, payload TEXT)",
+            "CREATE TABLE IF NOT EXISTS pending_uploads ("
+            " asset_id TEXT PRIMARY KEY, name TEXT, mime TEXT, object_id TEXT)",
+            "CREATE TABLE IF NOT EXISTS assets ("
+            " id TEXT PRIMARY KEY, object_id TEXT, name TEXT, mime TEXT,"
+            " size INTEGER, created_at TEXT, duration_seconds INTEGER)",
+            // Version history (product §16.3): zstd-compressed snapshot, base64; local only for now.
+            "CREATE TABLE IF NOT EXISTS snapshots ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT, object_id TEXT NOT NULL, created_at TEXT NOT NULL, data TEXT NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS snapshots_object ON snapshots(object_id, id)",
+            nullptr,
+        };
+        for (const char **sql = schemaV1; *sql; ++sql) {
+            if (!execChecked(*sql))
+                return false;
+        }
+        return true;
+    }
+    default:
+        qWarning("store: unknown migration step from version %d", fromVersion);
+        return false;
+    }
 }
 
 void Store::close()
@@ -438,9 +562,43 @@ void Store::putObject(const Object &o)
         q.done();
     }
     if (!o.trashedAt.isEmpty()) {
-        search::unindexObject(m_db, o.id, m_fts5);
+        search::unindexObject(m_db, o.id, m_searchBackend);
     } else {
-        search::indexObject(m_db, docFor(o), linksFor(o), m_fts5);
+        search::indexObject(m_db, docFor(o), linksFor(o), m_searchBackend);
+    }
+    tx.commit();
+}
+
+void Store::putObjectsBatch(const QList<Object> &objs)
+{
+    if (!ensureOpened() || objs.isEmpty())
+        return;
+    Tx tx;
+    if (!tx.begin(m_db))
+        return;
+    Stmt q;
+    q.prepare(m_db,
+              "INSERT INTO objects (id, json, revision, hlc, updated_at, trashed, sync_status)"
+              " VALUES (?, ?, ?, ?, ?, ?, ?)"
+              " ON CONFLICT(id) DO UPDATE SET json=excluded.json, revision=excluded.revision,"
+              " hlc=excluded.hlc, updated_at=excluded.updated_at, trashed=excluded.trashed,"
+              " sync_status=excluded.sync_status");
+    for (const Object &o : objs) {
+        sqlite3_reset(q.s);
+        sqlite3_clear_bindings(q.s);
+        const QByteArray json = objectBytes(o);
+        q.bind(1, o.id);
+        q.bindBytes(2, json);
+        q.bind(3, qlonglong(o.revision));
+        q.bind(4, o.hlc);
+        q.bind(5, o.updatedAt);
+        q.bind(6, qlonglong(o.trashedAt.isEmpty() ? 0 : 1));
+        q.bind(7, o.syncStatus);
+        q.done();
+        if (!o.trashedAt.isEmpty())
+            search::unindexObject(m_db, o.id, m_searchBackend);
+        else
+            search::indexObject(m_db, docFor(o), linksFor(o), m_searchBackend);
     }
     tx.commit();
 }
@@ -458,7 +616,7 @@ void Store::removeObject(const QString &id)
         q.bind(1, id);
         q.done();
     }
-    search::unindexObject(m_db, id, m_fts5);
+    search::unindexObject(m_db, id, m_searchBackend);
     tx.commit();
 }
 
@@ -696,7 +854,7 @@ QStringList Store::searchIds(const QString &query, int limit)
     QStringList out;
     if (!ensureOpened())
         return out;
-    for (const search::Hit &h : search::query(m_db, query, limit, m_fts5))
+    for (const search::Hit &h : search::query(m_db, query, limit, m_searchBackend))
         out.append(h.objectId);
     return out;
 }

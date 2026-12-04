@@ -15,7 +15,6 @@ namespace pkm {
 struct EditState {
     Blocks blocks;
     QString title;
-    QStringList wire; // per-block wire JSON, to tell what changed between two states
 };
 
 EditState makeEditState(const Blocks &blocks, const QString &title);
