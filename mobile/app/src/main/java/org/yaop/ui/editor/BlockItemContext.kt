@@ -45,7 +45,7 @@ interface BlockActionCallbacks {
     fun onCursorMoved() {}
     fun onUpdate(updatedBlock: Block)
     fun onTextChange(newText: String) {}
-    fun onSpansChange(newSpans: List<InlineSpan>, caret: Int) {}
+    fun onSpansChange(newSpans: List<InlineSpan>, caret: Int): List<InlineSpan>? = null
     fun onDelete()
     fun onEnterPressed(before: String, after: String)
     fun onEnterAtOffset(caretOffset: Int) {}

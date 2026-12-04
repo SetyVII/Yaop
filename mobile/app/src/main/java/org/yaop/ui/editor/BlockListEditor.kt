@@ -203,6 +203,7 @@ fun BlockListEditor(
     // Bumped by the owner (Enter in the title) to start writing in the first text block.
     focusFirstBlockRequests: Int = 0,
 ) {
+    val currentOnBlocksChange by rememberUpdatedState(onBlocksChange)
     var focusedBlockId by remember { mutableStateOf<String?>(null) }
     var targetFocusBlockId by remember { mutableStateOf<String?>(null) }
     var targetCursorOffset by remember { mutableStateOf<Int?>(null) }
@@ -339,7 +340,7 @@ fun BlockListEditor(
             pendingLocalSyncJob?.cancel()
             if (pendingBlocksChangeJob?.isActive == true) {
                 pendingBlocksChangeJob?.cancel()
-                onBlocksChange(liveBlocksRef[0])
+                currentOnBlocksChange(liveBlocksRef[0])
             }
         }
     }
@@ -456,12 +457,12 @@ fun BlockListEditor(
         }
         if (isStructural) {
             pendingBlocksChangeJob?.cancel()
-            onBlocksChange(finalBlocks)
+            currentOnBlocksChange(finalBlocks)
         } else {
             pendingBlocksChangeJob?.cancel()
             pendingBlocksChangeJob = coroutineScope.launch {
                 delay(1200L)
-                onBlocksChange(liveBlocksRef[0])
+                currentOnBlocksChange(liveBlocksRef[0])
             }
         }
     }
@@ -491,7 +492,7 @@ fun BlockListEditor(
             val renumbered = BlockOperations.renumberLists(prev)
             liveBlocksRef[0] = renumbered
             currentBlocks = renumbered
-            onBlocksChange(renumbered)
+            currentOnBlocksChange(renumbered)
             syncFocusedTextAfterHistoryChange(renumbered)
         }
     }
@@ -504,7 +505,7 @@ fun BlockListEditor(
             val renumbered = BlockOperations.renumberLists(next)
             liveBlocksRef[0] = renumbered
             currentBlocks = renumbered
-            onBlocksChange(renumbered)
+            currentOnBlocksChange(renumbered)
             syncFocusedTextAfterHistoryChange(renumbered)
         }
     }
@@ -1851,10 +1852,10 @@ fun BlockListEditor(
                         }
                     }
 
-                    override fun onSpansChange(newSpans: List<InlineSpan>, caret: Int) {
+                    override fun onSpansChange(newSpans: List<InlineSpan>, caret: Int): List<InlineSpan>? {
                         val currentBlocksSnapshot = liveBlocksRef[0]
                         val idx = currentBlocksSnapshot.indexOfFirst { it.id == block.id }
-                        if (idx == -1) return
+                        if (idx == -1) return null
                         val currentBlock = currentBlocksSnapshot[idx]
 
                         // Fast path: a single unstyled Text run (the overwhelming majority of
@@ -1888,7 +1889,7 @@ fun BlockListEditor(
                             val updated = currentBlocksSnapshot.toMutableList()
                             updated[idx] = BlockOperations.withSpans(currentBlock, newSpans)
                             commitBlocks(updated)
-                            return
+                            return null
                         }
 
                         // Fast path for ordinary typing: no trigger characters, no active
@@ -1908,11 +1909,11 @@ fun BlockListEditor(
                             explicitToolbarMode == EditorToolbarMode.PASTE_URL ||
                             explicitToolbarMode == EditorToolbarMode.RESULTS_MENTION ||
                             explicitToolbarMode == EditorToolbarMode.RESULTS_TAG
-                        if (!hasTrigger && !hasActiveMode && newText.length > 6) {
+                        if (!hasTrigger && !hasActiveMode && newText.length > 6 && oldText.length > 5) {
                             val updated = currentBlocksSnapshot.toMutableList()
                             updated[idx] = BlockOperations.withSpans(currentBlock, newSpans)
                             commitBlocks(updated, deferUiRecomposition = true)
-                            return
+                            return null
                         }
 
                         var modeChanged = false
@@ -1985,35 +1986,40 @@ fun BlockListEditor(
                         }
 
                         // 6. Check block-start Markdown prefix shortcuts (`# `, `[] `, `- `, `1. `, `a. `, `i. `, `> `, `! `, `>> `, `▶ `, `---`, ```` ``` ````, `$$`)
-                        val shortcut = if (newText.length > oldText.length && newText.length <= 6) {
+                        val shortcut = if (newText.length > oldText.length && (newText.length <= 6 || oldText.length <= 5)) {
                             DefaultMarkdownShortcutHandler.processPrefix(currentBlock, newText)
                         } else {
                             null
                         }
                         if (shortcut != null) {
-                            when (shortcut) {
+                            return when (shortcut) {
                                 is MarkdownShortcutResult.TransformBlock -> {
                                     val updated = currentBlocksSnapshot.toMutableList()
                                     updated[idx] = shortcut.newBlock
                                     commitBlocks(updated, isStructural = true)
-                                    targetCursorOffset = BlockOperations.extractPlainText(shortcut.newBlock).length
                                     if (shortcut.newBlock is Block.Code || shortcut.newBlock is Block.Math) {
+                                        textSyncRevision++
+                                        targetCursorOffset = BlockOperations.extractPlainText(shortcut.newBlock).length
                                         targetFocusBlockId = shortcut.newBlock.id
                                     }
+                                    BlockOperations.extractSpans(shortcut.newBlock)
                                 }
                                 is MarkdownShortcutResult.InsertDivider -> {
                                     val updated = currentBlocksSnapshot.toMutableList()
                                     updated[idx] = shortcut.dividerBlock
                                     updated.add(idx + 1, shortcut.nextParagraph)
                                     commitBlocks(updated, isStructural = true)
+                                    textSyncRevision++
                                     targetCursorOffset = 0
                                     targetFocusBlockId = shortcut.nextParagraph.id
+                                    emptyList()
                                 }
                             }
                         } else {
                             val updated = currentBlocksSnapshot.toMutableList()
                             updated[idx] = BlockOperations.withSpans(currentBlock, newSpans)
                             commitBlocks(updated, deferUiRecomposition = !modeChanged)
+                            return null
                         }
                     }
 

@@ -219,7 +219,10 @@ fun ObjectDetailScreen(
             }
 
             var pendingSaveJob by remember(objectId) { mutableStateOf<Job?>(null) }
-            // Non-recomposing reference so keystrokes in title/summary/blocks never trigger full-screen recomposition
+            // Non-recomposing references so keystrokes in title/summary/blocks never trigger
+            // full-screen recomposition AND remembered callbacks never capture a stale Room snapshot.
+            val latestObjRef = remember(objectId) { arrayOf(obj) }
+            latestObjRef[0] = obj
             val latestUnsavedObjectRef = remember(objectId) { arrayOf<PkmObject?>(null) }
 
             // Sync external metadata changes (properties, icon, cover, pin) from Room into latestUnsavedObjectRef
@@ -340,7 +343,7 @@ fun ObjectDetailScreen(
                         currentType = currentType,
                         allTypes = allTypes,
                         onSelectObjectType = { newTypeId ->
-                            val base = latestUnsavedObjectRef[0] ?: obj
+                            val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
                             latestUnsavedObjectRef[0] = null
                             pendingSaveJob?.cancel()
                             coroutineScope.launch {
@@ -354,29 +357,30 @@ fun ObjectDetailScreen(
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
+                        val displayObj = latestUnsavedObjectRef[0] ?: obj
                         when (activeTab) {
                             ObjectDetailTab.CONTENT -> {
                                 ObjectContentTab(
-                                    obj = obj,
+                                    obj = displayObj,
                                     currentType = currentType,
                                     objectAssets = objectAssets,
                                     repository = repository,
                                     toolbarController = toolbarController,
                                     onTitleChange = { newTitle ->
-                                        val base = latestUnsavedObjectRef[0] ?: obj
+                                        val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
                                         scheduleDebouncedSave(base.copy(title = newTitle.toTextSpan()))
                                     },
                                     onSummaryChange = { newSummary ->
-                                        val base = latestUnsavedObjectRef[0] ?: obj
+                                        val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
                                         scheduleDebouncedSave(base.copy(summary = newSummary.toTextSpan()))
                                     },
                                     onBlocksChange = { newBlocks ->
-                                        val base = latestUnsavedObjectRef[0] ?: obj
+                                        val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
                                         scheduleDebouncedSave(base.copy(blocks = newBlocks))
                                     },
                                     onNavigateToObject = onNavigateToObject,
                                     onSelectObjectType = { newTypeId ->
-                                        val base = latestUnsavedObjectRef[0] ?: obj
+                                        val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
                                         latestUnsavedObjectRef[0] = null
                                         pendingSaveJob?.cancel()
                                         coroutineScope.launch {
@@ -388,14 +392,15 @@ fun ObjectDetailScreen(
 
                             ObjectDetailTab.PROPERTIES -> {
                                 ObjectPropertiesTab(
-                                    obj = obj,
+                                    obj = displayObj,
                                     currentType = currentType,
                                     propertyDefs = combinedPropertyDefs,
                                     onPropertyChange = { propId, newValue ->
                                         coroutineScope.launch {
-                                            val newProps = obj.properties.toMutableMap()
+                                            val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
+                                            val newProps = base.properties.toMutableMap()
                                             newProps[propId] = newValue
-                                            repository.saveObject(obj.copy(properties = newProps))
+                                            repository.saveObject(base.copy(properties = newProps))
                                         }
                                     },
                                     onAddCustomProperty = { newDef ->

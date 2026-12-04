@@ -5,7 +5,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.ui.draw.rotate
 import org.yaop.ui.theme.AppMotion
 import org.yaop.ui.common.privacyImage
@@ -49,6 +53,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -130,6 +135,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -300,7 +306,7 @@ fun BlockItemView(
     onCursorMoved: (() -> Unit)? = null,
     onAudioRecorded: ((blockId: String, bytes: ByteArray, durationSeconds: Int) -> Unit)? = null,
     mediaRefreshKeys: Set<String> = emptySet(),
-    onSpansChange: ((List<InlineSpan>, Int) -> Unit)? = null,
+    onSpansChange: ((List<InlineSpan>, Int) -> List<InlineSpan>?)? = null,
     onEnterAtOffset: ((Int) -> Unit)? = null,
     onExitSpecialBlock: (() -> Unit)? = null,
     onActiveTableColumnChange: ((Int) -> Unit)? = null,
@@ -684,10 +690,7 @@ fun BlockItemView(
                         else -> Modifier.fillMaxWidth()
                     }
 
-                    val verticalAlign = when (block) {
-                        is Block.Todo, is Block.Quote -> Alignment.CenterVertically
-                        else -> Alignment.Top
-                    }
+                    val verticalAlign = Alignment.Top
 
                     Column(modifier = Modifier.fillMaxWidth()) {
                         val isTodo = block is Block.Todo
@@ -739,69 +742,131 @@ fun BlockItemView(
                             ) {
                                 when (block) {
                                     is Block.Todo -> {
-                                        TodoCheckBox(
-                                            checked = block.checked,
-                                            onToggle = { onUpdate(block.copy(checked = !block.checked)) },
-                                        )
+                                        Box(
+                                            modifier = Modifier.height(24.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            TodoCheckBox(
+                                                checked = block.checked,
+                                                onToggle = { onUpdate(block.copy(checked = !block.checked)) },
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(10.dp))
                                     }
                                     is Block.BulletList -> {
-                                        Text(
-                                            text = "•",
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AppColors.TextPrimary,
-                                            modifier = Modifier.padding(top = 1.dp, end = 8.dp),
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .height(24.dp)
+                                                .padding(start = 4.dp, end = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(AppColors.TextPrimary, CircleShape),
+                                            )
+                                        }
                                     }
                                     is Block.NumberedList -> {
-                                        Text(
-                                            text = "${block.number}.",
-                                            fontFamily = org.yaop.ui.theme.AppFonts.PlexMono,
-                                            fontSize = 13.sp,
-                                            color = AppColors.TextSecondary,
-                                            modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .height(24.dp)
+                                                .padding(end = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "${block.number}.",
+                                                fontFamily = org.yaop.ui.theme.AppFonts.PlexMono,
+                                                fontSize = 13.sp,
+                                                color = AppColors.TextSecondary,
+                                                style = TextStyle(
+                                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    lineHeight = BodyLineHeight,
+                                                    lineHeightStyle = LineHeightStyle(
+                                                        alignment = LineHeightStyle.Alignment.Center,
+                                                        trim = LineHeightStyle.Trim.None,
+                                                    ),
+                                                ),
+                                            )
+                                        }
                                     }
                                     is Block.AlphabeticList -> {
-                                        Text(
-                                            text = "${block.number.toAlphabetic()}.",
-                                            fontFamily = org.yaop.ui.theme.AppFonts.PlexMono,
-                                            fontSize = 13.sp,
-                                            color = AppColors.TextSecondary,
-                                            modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .height(24.dp)
+                                                .padding(end = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "${block.number.toAlphabetic()}.",
+                                                fontFamily = org.yaop.ui.theme.AppFonts.PlexMono,
+                                                fontSize = 13.sp,
+                                                color = AppColors.TextSecondary,
+                                                style = TextStyle(
+                                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    lineHeight = BodyLineHeight,
+                                                    lineHeightStyle = LineHeightStyle(
+                                                        alignment = LineHeightStyle.Alignment.Center,
+                                                        trim = LineHeightStyle.Trim.None,
+                                                    ),
+                                                ),
+                                            )
+                                        }
                                     }
                                     is Block.RomanList -> {
-                                        Text(
-                                            text = "${block.number.toRoman()}.",
-                                            fontFamily = org.yaop.ui.theme.AppFonts.PlexMono,
-                                            fontSize = 13.sp,
-                                            color = AppColors.TextSecondary,
-                                            modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .height(24.dp)
+                                                .padding(end = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "${block.number.toRoman()}.",
+                                                fontFamily = org.yaop.ui.theme.AppFonts.PlexMono,
+                                                fontSize = 13.sp,
+                                                color = AppColors.TextSecondary,
+                                                style = TextStyle(
+                                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    lineHeight = BodyLineHeight,
+                                                    lineHeightStyle = LineHeightStyle(
+                                                        alignment = LineHeightStyle.Alignment.Center,
+                                                        trim = LineHeightStyle.Trim.None,
+                                                    ),
+                                                ),
+                                            )
+                                        }
                                     }
                                     is Block.Quote -> {
                                         Box(
-                                            modifier = Modifier
-                                                .width(3.dp)
-                                                .height(22.dp)
-                                                .background(AppColors.Ice, RoundedCornerShape(2.dp)),
-                                        )
+                                            modifier = Modifier.height(24.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(18.dp)
+                                                    .background(AppColors.Ice, RoundedCornerShape(2.dp)),
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(12.dp))
                                     }
                                     is Block.Callout -> {
-                                        Text(
-                                            text = block.emoji,
-                                            fontSize = 18.sp,
+                                        Box(
                                             modifier = Modifier
-                                                .padding(end = 8.dp)
-                                                .clickable {
+                                                .height(22.dp)
+                                                .padding(end = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = block.emoji,
+                                                fontSize = 18.sp,
+                                                modifier = Modifier.clickable {
                                                     val idx = CALLOUT_EMOJIS.indexOf(block.emoji)
                                                     val nextEmoji = CALLOUT_EMOJIS[(idx + 1) % CALLOUT_EMOJIS.size]
                                                     onUpdate(block.copy(emoji = nextEmoji))
                                                 },
-                                        )
+                                            )
+                                        }
                                     }
                                     else -> Unit
                                 }
@@ -1285,7 +1350,7 @@ private fun ToggleBlockView(
     onFocusGained: () -> Unit,
     onUpdate: (Block) -> Unit,
     onTextChange: (String) -> Unit,
-    onSpansChange: ((List<InlineSpan>, Int) -> Unit)?,
+    onSpansChange: ((List<InlineSpan>, Int) -> List<InlineSpan>?)?,
     onEnterPressed: (before: String, after: String) -> Unit,
     onEnterAtOffset: ((Int) -> Unit)?,
     onBackspaceOnEmpty: () -> Unit,
@@ -2178,7 +2243,7 @@ fun BlockTextField(
     onFocusGained: () -> Unit,
     modifier: Modifier = Modifier,
     spans: List<InlineSpan>? = null,
-    onSpansChange: ((List<InlineSpan>, Int) -> Unit)? = null,
+    onSpansChange: ((List<InlineSpan>, Int) -> List<InlineSpan>?)? = null,
     onEnter: ((beforeText: String, afterText: String) -> Unit)? = null,
     onEnterAtOffset: ((Int) -> Unit)? = null,
     onBackspaceOnEmpty: (() -> Unit)? = null,
@@ -2216,6 +2281,10 @@ fun BlockTextField(
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(visibleText, TextRange(visibleText.length)))
     }
+    // Prefix just stripped by a block-start Markdown shortcut (`- `, `[] `, `> `, …).
+    // Hardware keyboards / fast IME commits can emit the next keystroke against the IME's
+    // pre-reset buffer before Compose flushes the cleared TextFieldValue back to InputConnection.
+    var pendingStrippedPrefix by remember { mutableStateOf<String?>(null) }
     var isFieldFocused by remember { mutableStateOf(false) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var lastAppliedExternalRevision by remember { mutableIntStateOf(externalTextRevision) }
@@ -2417,7 +2486,23 @@ fun BlockTextField(
         BasicTextField(
             enabled = enabled,
             value = textFieldValue,
-            onValueChange = { newValue ->
+            onValueChange = { rawNewValue ->
+                val strippedPrefix = pendingStrippedPrefix
+                val newValue = if (strippedPrefix != null && rawNewValue.text.startsWith(strippedPrefix)) {
+                    val cut = strippedPrefix.length
+                    val trimmed = rawNewValue.text.substring(cut)
+                    rawNewValue.copy(
+                        text = trimmed,
+                        selection = TextRange(
+                            (rawNewValue.selection.start - cut).coerceIn(0, trimmed.length),
+                            (rawNewValue.selection.end - cut).coerceIn(0, trimmed.length),
+                        ),
+                        composition = null,
+                    )
+                } else {
+                    if (strippedPrefix != null) pendingStrippedPrefix = null
+                    rawNewValue
+                }
                 val oldText = textFieldValue.text
                 val oldSelection = textFieldValue.selection
                 // Fast newline detection for the common single-character insertion (Enter key).
@@ -2431,6 +2516,7 @@ fun BlockTextField(
                 val hasNewlineAdded = (!isMultiline) && (onEnter != null || onEnterAtOffset != null) &&
                     insertedNewline
                 if (hasNewlineAdded) {
+                    pendingStrippedPrefix = null
                     val insertedAt = (newValue.selection.start - 1).coerceIn(0, oldText.length)
                     val before = oldText.substring(0, insertedAt)
                     val after = oldText.substring(insertedAt)
@@ -2468,8 +2554,22 @@ fun BlockTextField(
                             // so Android's InputMethodManager never restarts or stutters while typing!
                             lastEmittedText = newValue.text
                             textFieldValue = newValue
-                            onSpansChange(updatedSpans, newValue.selection.start)
-                            if (newValue.selection != oldSelection) {
+                            val rewrittenSpans = onSpansChange(updatedSpans, newValue.selection.start)
+                            if (rewrittenSpans != null) {
+                                localSpans = rewrittenSpans
+                                val rewrittenVisible = rewrittenSpans.toVisibleString()
+                                if (updatedVisible.length > rewrittenVisible.length && updatedVisible.endsWith(rewrittenVisible)) {
+                                    pendingStrippedPrefix = updatedVisible.substring(0, updatedVisible.length - rewrittenVisible.length)
+                                }
+                                val nextSel = TextRange(rewrittenVisible.length)
+                                lastEmittedText = rewrittenVisible
+                                textFieldValue = TextFieldValue(
+                                    text = rewrittenVisible,
+                                    selection = nextSel,
+                                    composition = null,
+                                )
+                                onSelectionChange?.invoke(nextSel)
+                            } else if (newValue.selection != oldSelection) {
                                 onSelectionChange?.invoke(newValue.selection)
                             }
                         } else {
@@ -2481,8 +2581,24 @@ fun BlockTextField(
                                 selection = safeSelection,
                                 composition = null,
                             )
-                            onSpansChange(updatedSpans, safeSelection.start)
-                            onSelectionChange?.invoke(safeSelection)
+                            val rewrittenSpans = onSpansChange(updatedSpans, safeSelection.start)
+                            if (rewrittenSpans != null) {
+                                localSpans = rewrittenSpans
+                                val rewrittenVisible = rewrittenSpans.toVisibleString()
+                                if (updatedVisible.length > rewrittenVisible.length && updatedVisible.endsWith(rewrittenVisible)) {
+                                    pendingStrippedPrefix = updatedVisible.substring(0, updatedVisible.length - rewrittenVisible.length)
+                                }
+                                val nextSel = TextRange(rewrittenVisible.length)
+                                lastEmittedText = rewrittenVisible
+                                textFieldValue = TextFieldValue(
+                                    text = rewrittenVisible,
+                                    selection = nextSel,
+                                    composition = null,
+                                )
+                                onSelectionChange?.invoke(nextSel)
+                            } else {
+                                onSelectionChange?.invoke(safeSelection)
+                            }
                         }
                     } else {
                         textFieldValue = newValue
@@ -2511,6 +2627,10 @@ fun BlockTextField(
                     (textStyle.fontSize.value * 1.45f).sp
                 },
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.None,
+                ),
             ),
             cursorBrush = SolidColor(AppColors.Accent),
             modifier = Modifier
@@ -2815,7 +2935,19 @@ fun BlockTextField(
                     ) {
                         Text(
                             text = placeholder,
-                            style = textStyle.copy(color = AppColors.TextTertiary),
+                            style = textStyle.copy(
+                                color = AppColors.TextTertiary,
+                                lineHeight = if (textStyle.lineHeight.isSpecified && textStyle.lineHeight.value > 0) {
+                                    textStyle.lineHeight
+                                } else {
+                                    (textStyle.fontSize.value * 1.45f).sp
+                                },
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.None,
+                                ),
+                            ),
                         )
                     }
                 }
@@ -3112,54 +3244,80 @@ fun MarkdownBlocksPreview() {
 }
 
 /**
- * Todo box: fill and outline ease in (snappy) and, when the user checks it, the box pops from
- * 0.82 (playful) with the tick scaling in. A row scrolled into view does not animate.
+ * ElevenLabs-aligned circular todo indicator drawn in a single drawBehind pass:
+ * one float animator drives the stone-to-ink fill, gentle scale pulse, and rounded-cap check
+ * stroke with zero recompositions during animation and zero nested child composables.
  */
 @Composable
 private fun TodoCheckBox(checked: Boolean, onToggle: () -> Unit) {
-    val fill by animateColorAsState(
-        targetValue = if (checked) AppColors.Accent else Color.Transparent,
+    val progress = animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
         animationSpec = AppMotion.snappy(),
-        label = "todoFill",
+        label = "todoProgress",
     )
-    val outline by animateColorAsState(
-        targetValue = if (checked) AppColors.Accent else AppColors.BorderHover,
-        animationSpec = AppMotion.snappy(),
-        label = "todoOutline",
-    )
-    val pop = remember { Animatable(1f) }
-    val seen = remember { mutableStateOf(checked) }
-    LaunchedEffect(checked) {
-        if (checked == seen.value) return@LaunchedEffect
-        seen.value = checked
-        if (checked) {
-            pop.snapTo(0.82f)
-            pop.animateTo(1f, AppMotion.playful())
-        }
-    }
-    val scale = pop.value
-    val shape = RoundedCornerShape(4.dp)
+    val uncheckedFill = AppColors.Surface
+    val uncheckedStroke = AppColors.BorderHover
+    val checkedFill = AppColors.Accent
+    val tickColor = AppColors.AccentInk
     Box(
         modifier = Modifier
-            .size(18.dp)
-            .then(if (scale != 1f) Modifier.graphicsLayer { scaleX = scale; scaleY = scale } else Modifier)
-            .clip(shape)
-            .border(width = 1.5.dp, color = outline, shape = shape)
-            .background(color = fill, shape = shape)
-            .clickable(onClick = onToggle),
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedVisibility(
-            visible = checked,
-            enter = scaleIn(AppMotion.playful(), initialScale = 0.6f) + fadeIn(tween(AppMotion.FADE_FAST_MS)),
-            exit = fadeOut(tween(AppMotion.FADE_FAST_MS)),
-        ) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = AppColors.Background,
-                modifier = Modifier.size(13.dp),
-            )
-        }
-    }
+            .size(19.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onToggle)
+            .drawBehind {
+                val p = progress.value.coerceIn(0f, 1f)
+                val pulse = 1f + 0.06f * sin(p * PI).toFloat()
+                val strokePx = 1.5.dp.toPx()
+                val r = ((size.minDimension - strokePx) * 0.5f) * pulse
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val center = Offset(cx, cy)
+
+                // Soft warm stone fill -> solid ElevenLabs Ink fill
+                drawCircle(
+                    color = lerp(uncheckedFill, checkedFill, p),
+                    radius = r,
+                    center = center,
+                )
+                // Crisp ring fades smoothly into the ink fill
+                if (p < 0.98f) {
+                    drawCircle(
+                        color = lerp(uncheckedStroke, checkedFill, p),
+                        radius = r,
+                        center = center,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+                // Rounded-cap geometric check drawn progressively across the second half of the transition
+                val tickP = ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                if (tickP > 0.01f) {
+                    val tickStroke = 1.75.dp.toPx()
+                    val x1 = cx - r * 0.42f
+                    val y1 = cy + r * 0.02f
+                    val x2 = cx - r * 0.10f
+                    val y2 = cy + r * 0.34f
+                    val x3 = cx + r * 0.44f
+                    val y3 = cy - r * 0.28f
+
+                    val seg1 = (tickP / 0.38f).coerceIn(0f, 1f)
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(x1, y1),
+                        end = Offset(x1 + (x2 - x1) * seg1, y1 + (y2 - y1) * seg1),
+                        strokeWidth = tickStroke,
+                        cap = StrokeCap.Round,
+                    )
+                    if (tickP > 0.38f) {
+                        val seg2 = ((tickP - 0.38f) / 0.62f).coerceIn(0f, 1f)
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(x2, y2),
+                            end = Offset(x2 + (x3 - x2) * seg2, y2 + (y3 - y2) * seg2),
+                            strokeWidth = tickStroke,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            },
+    )
 }
