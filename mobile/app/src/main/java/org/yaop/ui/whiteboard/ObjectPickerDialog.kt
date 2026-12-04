@@ -197,7 +197,7 @@ fun ObjectPickerDialog(
                                 text = label,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isChosen) TypePalette.ColorTextPrimary else TypePalette.ColorTextSecondary,
+                                color = if (isChosen) AppColors.AccentInk else TypePalette.ColorTextSecondary,
                             )
                         }
                     }

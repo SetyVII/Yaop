@@ -59,6 +59,7 @@ import androidx.core.graphics.toColorInt
 import org.yaop.R
 import org.yaop.core.model.whiteboard.WhiteboardPalette
 import org.yaop.core.model.whiteboard.WhiteboardTool
+import org.yaop.ui.theme.AppColors
 import org.yaop.ui.theme.TypePalette
 import kotlin.math.roundToInt
 
@@ -314,7 +315,7 @@ private fun ToolbarToolItem(
     onClick: () -> Unit,
 ) {
     val bg = if (isSelected) TypePalette.ColorCobalt else Color.Transparent
-    val tint = if (isSelected) TypePalette.ColorTextPrimary else TypePalette.ColorTextSecondary
+    val tint = if (isSelected) AppColors.AccentInk else TypePalette.ColorTextSecondary
 
     Box(
         modifier = Modifier
@@ -407,7 +408,7 @@ private fun WhiteboardColorSubBar(
                         text = label,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TypePalette.ColorTextPrimary,
+                        color = if (isSelected) AppColors.AccentInk else TypePalette.ColorTextPrimary,
                     )
                 }
             }

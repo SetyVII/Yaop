@@ -575,7 +575,7 @@ private fun WhiteboardPillTab(
     onClick: () -> Unit,
 ) {
     val bg = if (isSelected) TypePalette.ColorCobalt else Color.Transparent
-    val tint = if (isSelected) TypePalette.ColorTextPrimary else TypePalette.ColorTextSecondary
+    val tint = if (isSelected) AppColors.AccentInk else TypePalette.ColorTextSecondary
 
     Row(
         modifier = Modifier

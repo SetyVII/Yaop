@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -204,10 +205,6 @@ fun WhiteboardCanvas(
 
             // Draw active in-progress vector stroke
             if (state.activeStrokePoints.isNotEmpty()) {
-                val screenPoints = state.activeStrokePoints.map { pt ->
-                    WhiteboardMath.canvasToScreen(Offset(pt.x, pt.y), viewport)
-                }
-                val strokePath = WhiteboardMath.buildSmoothStrokePath(screenPoints.map { org.yaop.core.model.whiteboard.StrokePoint(it.x, it.y) })
                 val strokeColor = if (state.isDrawingHighlighter) {
                     runCatching { Color(state.activeInkColor.toColorInt()).copy(alpha = 0.35f) }
                         .getOrDefault(TypePalette.HighlightYellow)
@@ -221,13 +218,19 @@ fun WhiteboardCanvas(
                 }
 
                 if (state.isDrawingHighlighter) {
+                    val strokePath = WhiteboardMath.buildSmoothStrokePath(
+                        state.activeStrokePoints.map { pt ->
+                            val sp = WhiteboardMath.canvasToScreen(Offset(pt.x, pt.y), viewport)
+                            org.yaop.core.model.whiteboard.StrokePoint(sp.x, sp.y)
+                        },
+                    )
                     drawPath(
                         path = strokePath,
                         color = strokeColor,
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 } else {
-                    drawPressureInk(screenPoints, state.activeStrokePoints.map { it.pressure }, strokeColor, strokeWidth)
+                    drawPressureInk(state.activeStrokePoints, viewport, strokeColor, strokeWidth)
                 }
             }
         }
@@ -260,32 +263,42 @@ fun WhiteboardCanvas(
 }
 
 /**
- * Draws the infinite dot grid background with high performance.
+ * Draws the infinite dot grid background in a single batched drawPoints GPU call.
  */
 private fun DrawScope.drawDotGrid(viewport: CanvasViewport, visibleRect: Rect) {
-    val stepCanvas = 36f
-    val dotColor = Color.White.copy(alpha = (0.11f * viewport.zoom.coerceIn(0.5f, 1.2f)).coerceIn(0.04f, 0.18f))
-    val dotRadius = (1.5f * viewport.zoom).coerceIn(1.0f, 2.8f)
+    val stepCanvas = 48f
+    val dotColor = TypePalette.ColorTextPrimary.copy(alpha = (0.12f * viewport.zoom.coerceIn(0.45f, 1.2f)).coerceIn(0.05f, 0.16f))
+    val dotDiameter = (2.8f * viewport.zoom).coerceIn(2.0f, 5.0f)
 
     val startX = floor(visibleRect.left / stepCanvas) * stepCanvas
     val endX = visibleRect.right + stepCanvas
     val startY = floor(visibleRect.top / stepCanvas) * stepCanvas
     val endY = visibleRect.bottom + stepCanvas
 
-    var currentX = startX
-    while (currentX <= endX) {
-        var currentY = startY
-        while (currentY <= endY) {
-            val screenPt = WhiteboardMath.canvasToScreen(Offset(currentX, currentY), viewport)
-            drawCircle(
-                color = dotColor,
-                radius = dotRadius,
-                center = screenPt,
-            )
-            currentY += stepCanvas
+    val cols = (((endX - startX) / stepCanvas).toInt() + 1).coerceAtLeast(0)
+    val rows = (((endY - startY) / stepCanvas).toInt() + 1).coerceAtLeast(0)
+    if (cols == 0 || rows == 0 || cols * rows > 4000) return
+
+    val points = ArrayList<Offset>(cols * rows)
+    val stepScreen = stepCanvas * viewport.zoom
+    var sx = startX * viewport.zoom + viewport.panX
+    val startSy = startY * viewport.zoom + viewport.panY
+    for (c in 0 until cols) {
+        var sy = startSy
+        for (r in 0 until rows) {
+            points.add(Offset(sx, sy))
+            sy += stepScreen
         }
-        currentX += stepCanvas
+        sx += stepScreen
     }
+
+    drawPoints(
+        points = points,
+        pointMode = PointMode.Points,
+        color = dotColor,
+        strokeWidth = dotDiameter,
+        cap = StrokeCap.Round,
+    )
 }
 
 /**
@@ -386,13 +399,28 @@ private fun DrawScope.drawStrokes(
     visibleRect: Rect,
 ) {
     for (stroke in strokes) {
-        if (stroke.points.size < 2) continue
+        val pts = stroke.points
+        if (pts.size < 2) continue
 
-        val screenPoints = stroke.points.map { pt ->
-            WhiteboardMath.canvasToScreen(Offset(pt.x, pt.y), viewport)
+        // Frustum cull strokes completely outside the visible canvas bounds
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (i in pts.indices) {
+            val pt = pts[i]
+            if (pt.x < minX) minX = pt.x
+            if (pt.y < minY) minY = pt.y
+            if (pt.x > maxX) maxX = pt.x
+            if (pt.y > maxY) maxY = pt.y
+        }
+        val pad = stroke.strokeWidth * 2f
+        if (maxX + pad < visibleRect.left || minX - pad > visibleRect.right ||
+            maxY + pad < visibleRect.top || minY - pad > visibleRect.bottom
+        ) {
+            continue
         }
 
-        val strokePath = WhiteboardMath.buildSmoothStrokePath(screenPoints.map { org.yaop.core.model.whiteboard.StrokePoint(it.x, it.y) })
         val strokeColor = if (stroke.isHighlighter) {
             runCatching { Color(stroke.colorHex.toColorInt()).copy(alpha = 0.38f) }
                 .getOrDefault(TypePalette.HighlightYellow)
@@ -403,32 +431,50 @@ private fun DrawScope.drawStrokes(
         val strokeWidth = stroke.strokeWidth * viewport.zoom
 
         if (stroke.isHighlighter) {
+            val strokePath = WhiteboardMath.buildSmoothStrokePath(
+                pts.map { pt ->
+                    val sp = WhiteboardMath.canvasToScreen(Offset(pt.x, pt.y), viewport)
+                    org.yaop.core.model.whiteboard.StrokePoint(sp.x, sp.y)
+                },
+            )
             drawPath(
                 path = strokePath,
                 color = strokeColor,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         } else {
-            drawPressureInk(screenPoints, stroke.points.map { it.pressure }, strokeColor, strokeWidth)
+            drawPressureInk(pts, viewport, strokeColor, strokeWidth)
         }
     }
 }
 
 /** Ink whose width follows the pen pressure of each segment (finger and mouse report 1.0). */
-private fun DrawScope.drawPressureInk(points: List<Offset>, pressures: List<Float>, color: Color, baseWidth: Float) {
+private fun DrawScope.drawPressureInk(
+    points: List<org.yaop.core.model.whiteboard.StrokePoint>,
+    viewport: CanvasViewport,
+    color: Color,
+    baseWidth: Float,
+) {
     if (points.size == 1) {
-        drawCircle(color, radius = baseWidth * 0.5f, center = points[0])
+        val sp = WhiteboardMath.canvasToScreen(Offset(points[0].x, points[0].y), viewport)
+        drawCircle(color, radius = baseWidth * 0.5f, center = sp)
         return
     }
+    var prev = WhiteboardMath.canvasToScreen(Offset(points[0].x, points[0].y), viewport)
+    var prevP = points[0].pressure
     for (i in 1 until points.size) {
-        val p = ((pressures.getOrElse(i - 1) { 1f } + pressures.getOrElse(i) { 1f }) / 2f).coerceIn(0f, 1f)
+        val pt = points[i]
+        val cur = WhiteboardMath.canvasToScreen(Offset(pt.x, pt.y), viewport)
+        val p = ((prevP + pt.pressure) * 0.5f).coerceIn(0f, 1f)
         drawLine(
             color = color,
-            start = points[i - 1],
-            end = points[i],
+            start = prev,
+            end = cur,
             strokeWidth = baseWidth * (0.45f + 0.65f * p),
             cap = StrokeCap.Round,
         )
+        prev = cur
+        prevP = pt.pressure
     }
 }
 

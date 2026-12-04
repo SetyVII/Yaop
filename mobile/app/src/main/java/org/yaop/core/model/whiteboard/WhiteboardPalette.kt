@@ -2,19 +2,19 @@ package org.yaop.core.model.whiteboard
 
 /**
  * Color palette for the Whiteboard canvas elements (Cards, sticky notes, frames, ink).
- * Uses dark surfaces paired with the 10 semantic content & highlight colors.
+ * Uses light paper-tinted surfaces paired with high-contrast dark ink text.
  */
 object WhiteboardPalette {
 
-    // 1. Card & Sticky Note Tints (Calibrated dark surfaces with subtle ~18% color wash)
-    const val STICKY_DARK = "#1C1C1E"   // --color-bg-modal (neutral dark card)
-    const val STICKY_AMBER = "#2E2412"  // warm amber wash
-    const val STICKY_COBALT = "#1B223E" // cobalt wash
-    const val STICKY_ICE = "#162536"    // ice cyan wash
-    const val STICKY_TEAL = "#112927"   // teal wash
-    const val STICKY_LIME = "#192812"   // lime wash
-    const val STICKY_PURPLE = "#261633" // purple wash
-    const val STICKY_RED = "#2C1615"    // red wash
+    // 1. Card & Sticky Note Tints (Calibrated warm light surfaces for crisp dark ink text)
+    const val STICKY_DARK = "#F4F2EE"   // warm stone neutral card
+    const val STICKY_AMBER = "#FEF3C7"  // warm amber paper
+    const val STICKY_COBALT = "#DBEAFE" // soft cobalt wash
+    const val STICKY_ICE = "#E0F2FE"    // soft ice cyan wash
+    const val STICKY_TEAL = "#CCFBF1"   // soft mint teal wash
+    const val STICKY_LIME = "#ECFCCB"   // soft lime wash
+    const val STICKY_PURPLE = "#F3E8FF" // soft lavender wash
+    const val STICKY_RED = "#FFE4E6"    // soft rose wash
 
     // Aliases for compatibility
     const val STICKY_YELLOW = STICKY_AMBER
@@ -34,13 +34,13 @@ object WhiteboardPalette {
         STICKY_RED,
     )
 
-    // 2. Sections / Frames (Dark translucent containers with 1dp subtle rims)
-    const val SECTION_SLATE = "#151518"  // neutral dark frame
-    const val SECTION_COBALT = "#141829" // cobalt frame
-    const val SECTION_TEAL = "#0E2120"   // teal frame
-    const val SECTION_LIME = "#13210F"   // lime frame
-    const val SECTION_AMBER = "#241D0E"  // amber frame
-    const val SECTION_PURPLE = "#1D1129" // purple frame
+    // 2. Sections / Frames (Soft light containers rendered translucent over the canvas)
+    const val SECTION_SLATE = "#E7E5E4"  // warm stone frame
+    const val SECTION_COBALT = "#BFDBFE" // cobalt frame
+    const val SECTION_TEAL = "#99F6E4"   // teal frame
+    const val SECTION_LIME = "#D9F99D"   // lime frame
+    const val SECTION_AMBER = "#FDE68A"  // amber frame
+    const val SECTION_PURPLE = "#E9D5FF" // purple frame
 
     // Aliases for compatibility
     const val SECTION_INDIGO = SECTION_COBALT
@@ -56,8 +56,8 @@ object WhiteboardPalette {
         SECTION_PURPLE,
     )
 
-    // 3. Drawing Ink (10 semantic content colors + grey)
-    const val INK_WHITE = "#F2F2F7"      // ColorTextPrimary
+    // 3. Drawing Ink (High-contrast charcoal + 10 semantic content colors + grey)
+    const val INK_WHITE = "#0C0A09"      // ColorTextPrimary (charcoal ink on light canvas)
     const val INK_COBALT = "#3E58EB"     // ColorCobalt
     const val INK_ICE_BLUE = "#2AA7EE"   // ColorIce
     const val INK_TEAL = "#0FC8BA"       // ColorTeal

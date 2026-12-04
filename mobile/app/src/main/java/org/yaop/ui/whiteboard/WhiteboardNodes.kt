@@ -428,7 +428,9 @@ private fun WhiteboardStickyCard(
     onConvertToNote: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
-    val cardColor = runCatching { Color(colorHex.toColorInt()) }.getOrDefault(TypePalette.ColorBgModal)
+    val cardColor = remember(colorHex) {
+        runCatching { Color(colorHex.toColorInt()) }.getOrDefault(TypePalette.ColorBgModal)
+    }
     val textColor = TypePalette.ColorTextPrimary
     val focusManager = LocalFocusManager.current
 
@@ -607,7 +609,9 @@ fun WhiteboardSectionView(
     val screenWidth = section.width * viewport.zoom
     val screenHeight = section.height * viewport.zoom
     val isSelected = state.selectedSectionId == section.id
-    val sectionColor = runCatching { Color(section.colorHex.toColorInt()) }.getOrDefault(Color(0xFF1E293B))
+    val sectionColor = remember(section.colorHex) {
+        runCatching { Color(section.colorHex.toColorInt()) }.getOrDefault(Color(0xFFE7E5E4))
+    }
 
     Box(
         modifier = modifier
