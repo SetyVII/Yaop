@@ -11,6 +11,7 @@ import type { WireObject } from '../core/model/wireobject';
 import { formatDay } from '../i18n';
 import { useApp, useWorkspace } from '../state/app';
 import { assetUrl } from '../state/assets';
+import { safeHref } from './weblink';
 
 export interface ImageViewerProps {
   object: WireObject;
@@ -182,7 +183,7 @@ export function ImageViewer({ object, assetId, notesOpen, onToggleNotes }: Image
             {sourceUrl !== '' ? (
               <div className="img-info-row">
                 <span className="muted">{t.media.source}</span>
-                <a href={sourceUrl} target="_blank" rel="noreferrer noopener" className="img-info-link">
+                <a href={safeHref(sourceUrl)} target="_blank" rel="noreferrer noopener" className="img-info-link">
                   {sourceUrl}
                 </a>
               </div>

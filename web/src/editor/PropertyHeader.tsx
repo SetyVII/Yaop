@@ -19,6 +19,7 @@ import { typeSlug } from '../core/query/datequery';
 import { asString, type Json } from '../core/model/wire';
 import type { WireObject } from '../core/model/wireobject';
 import { useApp, useWorkspace } from '../state/app';
+import { safeHref } from './weblink';
 
 const QUICK_EMOJIS = ['📝', '📚', '💡', '🎯', '🚀', '🧠', '📌', '🌱', '⚡', '🔖', '👤', '🗓️'];
 
@@ -609,7 +610,7 @@ function InlinePropRow({
             {strVal !== '' && (prop.kind === 'url' || isEmail || isPhone) ? (
               <a
                 className="prop-ext-link"
-                href={isEmail ? `mailto:${strVal}` : isPhone ? `tel:${strVal.replace(/\s+/g, '')}` : strVal}
+                href={isEmail ? `mailto:${strVal}` : isPhone ? `tel:${strVal.replace(/\s+/g, '')}` : safeHref(strVal)}
                 target={prop.kind === 'url' ? '_blank' : undefined}
                 rel={prop.kind === 'url' ? 'noreferrer noopener' : undefined}
                 title={t.actions.open}

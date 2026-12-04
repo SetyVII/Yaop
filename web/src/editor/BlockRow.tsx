@@ -14,7 +14,7 @@ import { useEditor } from './context';
 import { BlockText } from './richText';
 import { anchorOf, ObjectPicker } from './Menus';
 import { WebCard, type WebCardSize } from './WebCard';
-import { WEB_TYPE } from './weblink';
+import { safeHref, WEB_TYPE } from './weblink';
 import { Icon, TypeChip } from '../components/Icon';
 import { AssetImage } from '../components/AssetImage';
 import { Orb, Waveform } from '../components/Primitives';
@@ -943,7 +943,7 @@ function BookmarkBlock({ block }: { block: Block }) {
         <span className="card-meta">{domain || asString(block['description'])}</span>
       </div>
       {url === '' ? null : (
-        <a className="pill" href={url} target="_blank" rel="noreferrer noopener">
+        <a className="pill" href={safeHref(url)} target="_blank" rel="noreferrer noopener">
           {t.editor.bookmarkOpen} <Icon name="open" size={12} />
         </a>
       )}

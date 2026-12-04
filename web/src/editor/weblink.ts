@@ -26,6 +26,22 @@ export type PasteUrlMode = 'link' | 'mention' | 'compact' | 'bookmark' | 'full' 
 
 export const PASTE_URL_MODES: readonly PasteUrlMode[] = ['link', 'mention', 'compact', 'bookmark', 'full', 'remove'];
 
+const SAFE_HREF_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+/**
+ * `raw` as an href only when it is an absolute http(s), mailto or tel URL; `undefined` otherwise.
+ * URLs come from synced objects, and React does not block `javascript:` in `href`.
+ */
+export function safeHref(raw: string | null | undefined): string | undefined {
+  const value = (raw ?? '').trim();
+  if (value === '') return undefined;
+  try {
+    return SAFE_HREF_SCHEMES.has(new URL(value).protocol) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The pasted text when it is exactly one http(s) URL, trimmed; `null` otherwise. */
 export function pastedUrl(text: string): string | null {
   const clean = text.trim();

@@ -15,7 +15,7 @@ import { assetUrl, mediaIdOf } from '../state/assets';
 import { Icon } from '../components/Icon';
 import { Orb } from '../components/Primitives';
 import { useEditor } from './context';
-import { webCard } from './weblink';
+import { safeHref, webCard } from './weblink';
 
 export type WebCardSize = 'compact' | 'wide' | 'full';
 
@@ -46,7 +46,8 @@ export function WebCard({ block, objectId, size }: { block: Block | null; object
   }, [ws, card.coverAsset, media]);
 
   const openExternal = () => {
-    if (card.url !== '') window.open(card.url, '_blank', 'noopener,noreferrer');
+    const href = safeHref(card.url);
+    if (href) window.open(href, '_blank', 'noopener,noreferrer');
   };
 
   const open = () => {
@@ -76,7 +77,7 @@ export function WebCard({ block, objectId, size }: { block: Block | null; object
       {size === 'compact' ? null : (
         <a
           className="web-card-foot"
-          href={card.url || undefined}
+          href={safeHref(card.url)}
           target="_blank"
           rel="noreferrer noopener"
           title={api.t.editor.bookmarkOpen}
@@ -105,7 +106,7 @@ export function WebCard({ block, objectId, size }: { block: Block | null; object
           </button>
           <a
             className="web-card-btn"
-            href={card.url}
+            href={safeHref(card.url)}
             target="_blank"
             rel="noreferrer noopener"
             aria-label={api.t.editor.bookmarkOpen}

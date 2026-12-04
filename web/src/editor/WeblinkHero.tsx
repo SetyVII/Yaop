@@ -12,7 +12,7 @@ import type { WireObject } from '../core/model/wireobject';
 import { useApp, useWorkspace } from '../state/app';
 import { assetIdOfObject } from '../state/assets';
 import { enrichWebLink } from '../state/linkpreview';
-import { bareHost, pathOf } from './weblink';
+import { bareHost, pathOf, safeHref } from './weblink';
 
 /** Returns a privacy-enhanced embed URL for YouTube/Vimeo links, or `null` for standard pages. */
 export function videoEmbedUrl(raw: string): string | null {
@@ -76,7 +76,7 @@ export function WeblinkHero({
 
   return (
     <div className="weblink-hero">
-      <a className="weblink-hero-url" href={url} target="_blank" rel="noreferrer noopener" title={url}>
+      <a className="weblink-hero-url" href={safeHref(url)} target="_blank" rel="noreferrer noopener" title={url}>
         <Icon name="web" size={15} />
         <span className="weblink-hero-host">{host}</span>
         {path !== '' ? <span className="weblink-hero-path">{path}</span> : null}
@@ -88,7 +88,7 @@ export function WeblinkHero({
         </button>
         <a
           className="weblink-hero-btn"
-          href={url}
+          href={safeHref(url)}
           target="_blank"
           rel="noreferrer noopener"
           title={t.editor.bookmarkOpen}
@@ -131,7 +131,7 @@ export function WeblinkSplitPane({ object, onClose }: { object: WireObject; onCl
     <div className="weblink-split-pane">
       <div className="weblink-split-head">
         <span className="mono weblink-split-host">{bareHost(url)}</span>
-        <a className="weblink-hero-btn" href={url} target="_blank" rel="noreferrer noopener">
+        <a className="weblink-hero-btn" href={safeHref(url)} target="_blank" rel="noreferrer noopener">
           <Icon name="external" size={13} />
           <span>{t.editor.bookmarkOpen}</span>
         </a>
@@ -175,7 +175,7 @@ export function WeblinkSplitPane({ object, onClose }: { object: WireObject; onCl
                   <Icon name="play" size={14} /> {t.media.loadVideoPlayer}
                 </button>
               ) : null}
-              <a className="button" href={url} target="_blank" rel="noreferrer noopener">
+              <a className="button" href={safeHref(url)} target="_blank" rel="noreferrer noopener">
                 <Icon name="external" size={14} /> {t.editor.bookmarkOpen}
               </a>
             </div>

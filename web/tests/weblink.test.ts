@@ -12,9 +12,37 @@ import {
   newWebLink,
   pastedUrl,
   pathOf,
+  safeHref,
   placeCard,
   webCard,
 } from '../src/editor/weblink';
+
+describe('safeHref', () => {
+  it('keeps absolute http(s), mailto and tel URLs', () => {
+    for (const url of ['https://example.com/a?b=1', 'http://example.com', 'mailto:a@b.c', 'tel:+34600000000']) {
+      expect(safeHref(url)).toBe(url);
+    }
+    expect(safeHref('  https://example.com  ')).toBe('https://example.com');
+  });
+
+  it('drops script and data schemes, relative and empty values', () => {
+    for (const url of [
+      'javascript:alert(1)',
+      ' JavaScript:alert(1)',
+      'java\tscript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'vbscript:msgbox(1)',
+      'file:///etc/passwd',
+      'example.com',
+      '/relative',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(safeHref(url)).toBeUndefined();
+    }
+  });
+});
 
 describe('pastedUrl', () => {
   it('accepts one http(s) URL, trimmed', () => {
