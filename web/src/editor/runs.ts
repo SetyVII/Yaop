@@ -64,6 +64,11 @@ export function displayOf(run: Run): string {
 }
 
 /** Visible text of a run list: the block's display text (and its `text` shadow). */
+/** Canonical form of a run list: empty text dropped, same-style neighbours merged (spec/text.md). */
+export function mergeRuns(runs: readonly Run[]): Run[] {
+  return normalizeRuns(runs);
+}
+
 export function displayTextOf(runs: readonly Run[]): string {
   let out = '';
   for (const run of runs) out += displayOf(run);
