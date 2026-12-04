@@ -1247,6 +1247,14 @@ static void testLinkPreviewParsing()
     CHECK(decodeHtmlEntities(QStringLiteral("&amp;lt;tag&amp;gt;")) == QLatin1String("&lt;tag&gt;"),
           "linkpreview: single-pass entity decode avoids double decoding");
 
+    // SSRF guard: a saved link never reaches the user's own network.
+    for (const char *h : { "localhost", "printer.local", "metadata.google.internal", "127.0.0.1", "10.1.2.3",
+                           "172.16.0.1", "192.168.1.1", "100.64.0.1", "169.254.169.254", "0.0.0.0",
+                           "224.0.0.1", "::1", "::", "fd00::1", "fe80::1", "::ffff:192.168.1.1" })
+        CHECK(isBlockedHostName(QString::fromLatin1(h)), QStringLiteral("linkpreview: blocks %1").arg(QLatin1String(h)));
+    for (const char *h : { "example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::1111" })
+        CHECK(!isBlockedHostName(QString::fromLatin1(h)), QStringLiteral("linkpreview: allows %1").arg(QLatin1String(h)));
+
     // 4. Blocked title filter, cleaners, slug fallback
     CHECK(isBlockedTitle(QStringLiteral("Attention Required! | Cloudflare"))
               && isBlockedTitle(QStringLiteral("Just a moment..."))

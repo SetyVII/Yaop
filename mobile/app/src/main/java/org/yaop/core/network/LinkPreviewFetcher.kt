@@ -642,7 +642,7 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
                     "Referer" to current,
                 )
                 for (redirect in 0..MAX_REDIRECTS) {
-                    val conn = URL(upgradeToHttps(current)).openConnection() as HttpURLConnection
+                    val conn = HostGuard.openGuardedConnection(upgradeToHttps(current))
                     conn.connectTimeout = CONNECT_TIMEOUT_MS
                     conn.readTimeout = READ_TIMEOUT_MS
                     conn.instanceFollowRedirects = false
@@ -751,7 +751,7 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
         var body = ""
 
         repeat(MAX_REDIRECTS + 1) {
-            val conn = URL(upgradeToHttps(current)).openConnection() as HttpURLConnection
+            val conn = HostGuard.openGuardedConnection(upgradeToHttps(current))
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
             conn.instanceFollowRedirects = false
@@ -782,7 +782,7 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
     private fun resolveRedirectsToFinalUrl(startUrl: String): String {
         var current = startUrl
         repeat(MAX_REDIRECTS) {
-            val conn = runCatching { URL(upgradeToHttps(current)).openConnection() as HttpURLConnection }.getOrNull() ?: return current
+            val conn = runCatching { HostGuard.openGuardedConnection(upgradeToHttps(current)) }.getOrNull() ?: return current
             conn.connectTimeout = 5_000
             conn.readTimeout = 5_000
             conn.instanceFollowRedirects = false
@@ -808,7 +808,7 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
     }
 
     private fun fetchJson(url: String): JSONObject? {
-        val conn = URL(upgradeToHttps(url)).openConnection() as HttpURLConnection
+        val conn = HostGuard.openGuardedConnection(upgradeToHttps(url))
         conn.connectTimeout = CONNECT_TIMEOUT_MS
         conn.readTimeout = READ_TIMEOUT_MS
         conn.setRequestProperty("User-Agent", BOT_USER_AGENT)

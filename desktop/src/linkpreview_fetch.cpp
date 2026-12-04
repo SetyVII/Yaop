@@ -2,6 +2,8 @@
 // Zero Workspace/EditorModel dependencies — takes a URL and delivers LinkPreviewData.
 #include "linkpreview.h"
 
+#include <QHostAddress>
+#include <QHostInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkCookieJar>
 #include <QNetworkReply>
@@ -12,6 +14,38 @@
 #include <memory>
 
 namespace pkm::linkpreview {
+
+bool isBlockedAddress(const QHostAddress &addr)
+{
+    if (addr.isNull())
+        return true;
+    bool isV4 = false;
+    const quint32 v4 = addr.toIPv4Address(&isV4); // also unwraps ::ffff:a.b.c.d
+    if (isV4) {
+        const quint8 a = quint8(v4 >> 24), b = quint8(v4 >> 16);
+        return a == 0 || a == 10 || a == 127 || a >= 224          // this-net, private, loopback, multicast/reserved
+            || (a == 100 && b >= 64 && b <= 127)                  // CGNAT
+            || (a == 169 && b == 254)                             // link-local (cloud metadata)
+            || (a == 172 && b >= 16 && b <= 31)
+            || (a == 192 && b == 168);
+    }
+    const Q_IPV6ADDR v6 = addr.toIPv6Address();
+    return addr.isLoopback() || addr == QHostAddress(QHostAddress::AnyIPv6)
+        || (v6[0] & 0xfe) == 0xfc                                 // fc00::/7 unique local
+        || (v6[0] == 0xfe && (v6[1] & 0xc0) == 0x80)              // fe80::/10 link-local
+        || (v6[0] == 0xfe && (v6[1] & 0xc0) == 0xc0)              // fec0::/10 old site-local
+        || v6[0] == 0xff;                                         // multicast
+}
+
+bool isBlockedHostName(const QString &host)
+{
+    const QString h = host.trimmed().toLower();
+    if (h.isEmpty() || h == QLatin1String("localhost") || h.endsWith(QLatin1String(".localhost"))
+        || h.endsWith(QLatin1String(".local")) || h.endsWith(QLatin1String(".internal")))
+        return true;
+    const QHostAddress literal(h);
+    return !literal.isNull() && isBlockedAddress(literal);
+}
 
 namespace {
 
@@ -60,6 +94,130 @@ QString firstNonEmpty(std::initializer_list<QString> candidates)
     return {};
 }
 
+bool isFetchableScheme(const QUrl &url)
+{
+    const QString scheme = url.scheme().toLower();
+    return scheme == QLatin1String("http") || scheme == QLatin1String("https");
+}
+
+// Resolves the host and allows it only if no address it maps to is blocked.
+void checkHost(QObject *ctx, const QUrl &url, std::function<void(bool)> cb)
+{
+    const QString host = url.host();
+    if (isBlockedHostName(host)) {
+        cb(false);
+        return;
+    }
+    if (!QHostAddress(host).isNull()) { // an IP literal, already vetted above
+        cb(true);
+        return;
+    }
+    QHostInfo::lookupHost(host, ctx, [cb = std::move(cb)](const QHostInfo &info) {
+        if (info.error() != QHostInfo::NoError || info.addresses().isEmpty()) {
+            cb(false);
+            return;
+        }
+        for (const QHostAddress &a : info.addresses()) {
+            if (isBlockedAddress(a)) {
+                cb(false);
+                return;
+            }
+        }
+        cb(true);
+    });
+}
+
+// Sends an already-vetted request; every redirect hop is vetted again before Qt follows it.
+void sendRequest(QNetworkAccessManager *nam, QObject *ctx, const HttpRequest &req,
+                 std::function<void(HttpResponse)> done)
+{
+    QNetworkRequest netReq(req.url);
+    for (auto it = req.headers.constBegin(); it != req.headers.constEnd(); ++it)
+        netReq.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
+    netReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                        req.followRedirects ? QNetworkRequest::UserVerifiedRedirectPolicy
+                                            : QNetworkRequest::ManualRedirectPolicy);
+    if (req.followRedirects)
+        netReq.setMaximumRedirectsAllowed(req.maxRedirects);
+    netReq.setTransferTimeout(req.timeoutMs);
+
+    QNetworkReply *reply = nam->get(netReq);
+    if (req.followRedirects) {
+        QObject::connect(reply, &QNetworkReply::redirected, ctx, [ctx, reply](const QUrl &target) {
+            QPointer<QNetworkReply> guard(reply);
+            // NoLessSafe semantics: never downgrade https -> http.
+            const bool downgrade = reply->url().scheme() == QLatin1String("https")
+                && target.scheme() != QLatin1String("https");
+            if (downgrade || !isFetchableScheme(target)) {
+                reply->abort();
+                return;
+            }
+            checkHost(ctx, target, [guard](bool allowed) {
+                if (!guard)
+                    return;
+                if (allowed)
+                    emit guard->redirectAllowed();
+                else
+                    guard->abort();
+            });
+        });
+    }
+    struct ReadState {
+        QByteArray buffer;
+        bool truncated = false;
+        bool delivered = false;
+        qint64 maxBytes = 0;
+    };
+    auto state = std::make_shared<ReadState>();
+    state->maxBytes = req.maxBytes;
+
+    QObject::connect(reply, &QNetworkReply::readyRead, ctx, [reply, state]() {
+        if (state->truncated)
+            return;
+        const qint64 remaining = state->maxBytes - state->buffer.size();
+        if (remaining <= 0) {
+            state->truncated = true;
+            reply->abort();
+            return;
+        }
+        state->buffer.append(reply->read(remaining));
+        if (state->buffer.size() >= state->maxBytes) {
+            state->truncated = true;
+            reply->abort();
+        }
+    });
+
+    QObject::connect(reply, &QNetworkReply::finished, ctx, [reply, state, req, done = std::move(done)]() {
+        reply->deleteLater();
+        if (state->delivered)
+            return;
+        state->delivered = true;
+
+        if (!state->truncated && reply->bytesAvailable() > 0) {
+            const qint64 remaining = state->maxBytes - state->buffer.size();
+            if (remaining > 0)
+                state->buffer.append(reply->read(remaining));
+        }
+
+        HttpResponse res;
+        res.statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        res.finalUrl = reply->url().isValid() ? reply->url() : req.url;
+        res.contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
+        const QUrl redir = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+        if (redir.isValid())
+            res.redirectLocation = res.finalUrl.resolved(redir).toString();
+        res.body = std::move(state->buffer);
+
+        const bool transportOk = (reply->error() == QNetworkReply::NoError) || state->truncated;
+        if (!req.followRedirects && res.statusCode >= 300 && res.statusCode < 400)
+            res.ok = transportOk;
+        else
+            res.ok = transportOk && (res.statusCode >= 200 && res.statusCode < 300);
+
+        done(std::move(res));
+    });
+}
+
 } // namespace
 
 LinkPreviewFetcher::LinkPreviewFetcher(QObject *parent)
@@ -87,80 +245,16 @@ void LinkPreviewFetcher::initDefaultTransport()
 
     QPointer<LinkPreviewFetcher> self(this);
     m_transport = [self](const HttpRequest &req, std::function<void(HttpResponse)> done) {
-        if (!self || !self->m_nam || !req.url.isValid()) {
+        if (!self || !self->m_nam || !req.url.isValid() || !isFetchableScheme(req.url)) {
             done(HttpResponse{});
             return;
         }
-        const QString scheme = req.url.scheme().toLower();
-        if (scheme != QLatin1String("http") && scheme != QLatin1String("https")) {
-            done(HttpResponse{});
-            return;
-        }
-
-        QNetworkRequest netReq(req.url);
-        for (auto it = req.headers.constBegin(); it != req.headers.constEnd(); ++it)
-            netReq.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
-        netReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                            req.followRedirects ? QNetworkRequest::NoLessSafeRedirectPolicy
-                                                : QNetworkRequest::ManualRedirectPolicy);
-        if (req.followRedirects)
-            netReq.setMaximumRedirectsAllowed(req.maxRedirects);
-        netReq.setTransferTimeout(req.timeoutMs);
-
-        QNetworkReply *reply = self->m_nam->get(netReq);
-        struct ReadState {
-            QByteArray buffer;
-            bool truncated = false;
-            bool delivered = false;
-            qint64 maxBytes = 0;
-        };
-        auto state = std::make_shared<ReadState>();
-        state->maxBytes = req.maxBytes;
-
-        QObject::connect(reply, &QNetworkReply::readyRead, self, [reply, state]() {
-            if (state->truncated)
-                return;
-            const qint64 remaining = state->maxBytes - state->buffer.size();
-            if (remaining <= 0) {
-                state->truncated = true;
-                reply->abort();
+        checkHost(self, req.url, [self, req, done = std::move(done)](bool allowed) mutable {
+            if (!allowed || !self || !self->m_nam) {
+                done(HttpResponse{});
                 return;
             }
-            state->buffer.append(reply->read(remaining));
-            if (state->buffer.size() >= state->maxBytes) {
-                state->truncated = true;
-                reply->abort();
-            }
-        });
-
-        QObject::connect(reply, &QNetworkReply::finished, self, [reply, state, req, done = std::move(done)]() {
-            reply->deleteLater();
-            if (state->delivered)
-                return;
-            state->delivered = true;
-
-            if (!state->truncated && reply->bytesAvailable() > 0) {
-                const qint64 remaining = state->maxBytes - state->buffer.size();
-                if (remaining > 0)
-                    state->buffer.append(reply->read(remaining));
-            }
-
-            HttpResponse res;
-            res.statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            res.finalUrl = reply->url().isValid() ? reply->url() : req.url;
-            res.contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
-            const QUrl redir = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
-            if (redir.isValid())
-                res.redirectLocation = res.finalUrl.resolved(redir).toString();
-            res.body = std::move(state->buffer);
-
-            const bool transportOk = (reply->error() == QNetworkReply::NoError) || state->truncated;
-            if (!req.followRedirects && res.statusCode >= 300 && res.statusCode < 400)
-                res.ok = transportOk;
-            else
-                res.ok = transportOk && (res.statusCode >= 200 && res.statusCode < 300);
-
-            done(std::move(res));
+            sendRequest(self->m_nam, self, req, std::move(done));
         });
     };
 }

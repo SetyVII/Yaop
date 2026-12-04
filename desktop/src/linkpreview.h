@@ -23,6 +23,7 @@
 #include <functional>
 #include <optional>
 
+class QHostAddress;
 class QNetworkAccessManager;
 
 namespace pkm::linkpreview {
@@ -84,6 +85,12 @@ QUrl normalizeUrl(const QString &raw);
 QString bareHost(const QUrl &url);
 QString cleanImageUrl(const QString &url);
 QString decodeHtmlEntities(const QString &text);
+
+// ---- SSRF guard (same rules as server/internal/api/linkpreview_fetch.go) ----
+// Loopback, private, CGNAT, link-local, multicast, unspecified and local-only names
+// are never fetched: a saved link must not make the app read the user's own network.
+bool isBlockedAddress(const QHostAddress &addr);
+bool isBlockedHostName(const QString &host);
 
 // ---- Pure platform detection & URL rewriting ----
 QString extractYouTubeVideoId(const QUrl &url);
