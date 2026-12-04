@@ -193,7 +193,7 @@ private val CODE_LANGUAGES = listOf(
     "shell" to R.string.language_shell,
 )
 
-// Body line spacing as on web and desktop (.bt 15/24): 15sp text on a 24sp line.
+// Line spacing as on web and desktop (.bt 1.6, headings too): 15sp text on a 24sp line.
 private const val BODY_LINE_FACTOR = 1.6f
 private val BodyLineHeight = (15 * BODY_LINE_FACTOR).sp
 
@@ -644,7 +644,7 @@ fun BlockItemView(
                                 fontSize = fontSize,
                                 fontWeight = weight,
                                 color = AppColors.TextPrimary,
-                                lineHeight = (fontSize.value * 1.35f).sp,
+                                lineHeight = (fontSize.value * BODY_LINE_FACTOR).sp,
                             )
                         }
                         is Block.Todo -> TextStyle(

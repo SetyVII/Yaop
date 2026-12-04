@@ -26,11 +26,10 @@ Item {
     readonly property int weight: blockType === "heading" ? Font.DemiBold : Font.Normal
     readonly property bool struck: blockType === "todo" && checked
 
-    // Line spacing as on the web (.bt 15/24 = 1.6, headings --lh-snug 1.35). TextEdit has no
+    // Line spacing as on the web (.bt 1.6 for body and headings: 15/24, H1 24/38). TextEdit has no
     // lineHeight, so the gap rides on the paragraph format; Qt adds it under each line.
     FontMetrics { id: lineMetrics; font: edit.font }
-    readonly property int lineGap: Math.max(0, Math.round(basePx * (blockType === "heading" ? 1.35 : 1.6)
-                                                          - lineMetrics.height))
+    readonly property int lineGap: Math.max(0, Math.round(basePx * 1.6 - lineMetrics.height))
     // A mention pill reaches pillPad px past its text, so the plain spaces around it widen by the
     // same amount (the web chip's padding); word-spacing is a view format, the codec ignores it.
     readonly property int pillPad: 3
