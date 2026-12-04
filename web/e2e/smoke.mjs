@@ -61,6 +61,38 @@ await page.locator('.block [contenteditable="true"]').first().click();
 await page.keyboard.type('La clave nunca sale del navegador');
 await page.waitForTimeout(700);
 await page.screenshot({ path: `${shots}/yaop-light.png`, fullPage: false });
+// Block editing: split, bold, undo / redo, merge back.
+{
+  const texts = async () => (await page.locator('.block [contenteditable="true"]').allInnerTexts()).map((x) => x.trim());
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('segundo bloque');
+  await page.waitForTimeout(700);
+  let now = await texts();
+  check(now.length === 2 && now[1] === 'segundo bloque', 'Enter splits into a second block ' + JSON.stringify(now));
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(500);
+  const bold = await page.locator('.block [contenteditable="true"]').nth(1).locator('strong, b, .run-bold, [data-bold]').count();
+  check(bold > 0, 'Ctrl+B bolds the selection');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(500);
+  const afterUndo = await page.locator('.block [contenteditable="true"]').nth(1).locator('strong, b, .run-bold, [data-bold]').count();
+  check(afterUndo === 0, 'Ctrl+Z undoes the bold');
+  await page.keyboard.press('Control+Shift+z');
+  await page.waitForTimeout(500);
+  const afterRedo = await page.locator('.block [contenteditable="true"]').nth(1).locator('strong, b, .run-bold, [data-bold]').count();
+  check(afterRedo > 0, 'Ctrl+Shift+Z redoes it');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(500);
+  now = await texts();
+  check(now.length === 1 && now[0].endsWith('segundo bloque'), 'Backspace merges back ' + JSON.stringify(now));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(500);
+  check((await texts()).length === 2, 'Ctrl+Z restores the split');
+}
+
 
 // Nothing readable may reach IndexedDB: ask the page for the raw rows.
 const leaked = await page.evaluate(async () => {

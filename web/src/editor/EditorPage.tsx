@@ -443,6 +443,53 @@ export function EditorPage({ objectId }: { objectId: string }) {
       return current.findIndex((block) => idOf(block) === blockId);
     }
 
+    /** One pure operation on the block `blockId`, as a change (null once the block is gone). */
+    function atBlock(blockId: string, op: (current: Block[], index: number) => BlocksResult | null) {
+      return (current: Block[]) => {
+        const index = indexOf(current, blockId);
+        return index < 0 ? null : op(current, index);
+      };
+    }
+
+    /** Commits one pure operation on the block `blockId`. */
+    function onBlock(blockId: string, op: (current: Block[], index: number) => BlocksResult | null) {
+      return commit(atBlock(blockId, op));
+    }
+
+    /** Undo / redo: swaps in the stored blocks and puts the caret back in the block being edited. */
+    function travel(step: (current: Block[]) => Block[] | null): void {
+      if (readOnly) return;
+      const activeRoot = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const activeId = activeRoot?.dataset?.['textRoot'] ?? '';
+      void commit(
+        (current) => {
+          const restored = step(current);
+          if (!restored) return null;
+          const target = restored.find((b) => idOf(b) === activeId) ?? restored[restored.length - 1];
+          return {
+            blocks: restored,
+            focus: target && isTextBlock(target)
+              ? { id: idOf(target), start: displayTextOf(runsOf(target)).length }
+              : undefined,
+          };
+        },
+        { recordUndo: false },
+      ).then((result) => {
+        resync(true);
+        if (result?.focus) focusRequest(result.focus.id, result.focus.start, result.focus.end);
+        if (pendingRef.current.size === 0) setSaving(false);
+      });
+    }
+
+    /** Rewrites the runs of a selection (mark or color) and keeps that selection. */
+    function restyle(blockId: string, start: number, end: number, rewrite: (runs: Run[]) => Run[]): void {
+      const runs = rewrite(readRuns(blockId));
+      void onBlock(blockId, (current, index) => editFields(current, index, { runs })).then(() => {
+        resync();
+        focusRequest(blockId, start, end);
+      });
+    }
+
     function moveFocus(blockId: string, direction: -1 | 1): void {
       const current = liveBlocks();
       const visible = visibleIndices(current);
@@ -488,11 +535,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
         schedule(blockId, { runs });
       },
       saveRuns(blockId, runs, start, end) {
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return editFields(current, index, { runs });
-        }).then((result) => {
+        void onBlock(blockId, (current, index) => editFields(current, index, { runs })).then((result) => {
           resync();
           if (result) focusRequest(blockId, start, end);
         });
@@ -504,61 +547,31 @@ export function EditorPage({ objectId }: { objectId: string }) {
       readRuns,
 
       split(blockId, left, right) {
-        structural((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return splitBlockWith(current, index, left, right);
-        });
+        structural(atBlock(blockId, (current, index) => splitBlockWith(current, index, left, right)));
       },
       mergeBack(blockId) {
-        structural((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return mergeBackward(current, index);
-        });
+        structural(atBlock(blockId, (current, index) => mergeBackward(current, index)));
       },
       indent(blockId, delta) {
-        structural((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return indentBlock(current, index, delta);
-        });
+        structural(atBlock(blockId, (current, index) => indentBlock(current, index, delta)));
       },
       convert(blockId, type, options, overrideRuns) {
-        structural((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
+        structural(atBlock(blockId, (current, index) => {
           const base = overrideRuns ? editFields(current, index, { runs: overrideRuns }).blocks : current;
           return convertBlock(base, index, type, options);
-        });
+        }));
       },
       markdown(blockId, point, runs) {
-        structural((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return applyMarkdownWith(current, index, point, runs);
-        });
+        structural(atBlock(blockId, (current, index) => applyMarkdownWith(current, index, point, runs)));
       },
       toggleField(blockId, key, value) {
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return editFields(current, index, { [key]: value });
-        }).then(applyResult);
+        void onBlock(blockId, (current, index) => editFields(current, index, { [key]: value })).then(applyResult);
       },
       remove(blockId) {
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return removeBlock(current, index);
-        }).then(applyResult);
+        void onBlock(blockId, (current, index) => removeBlock(current, index)).then(applyResult);
       },
       duplicate(blockId) {
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return duplicateBlock(current, index);
-        }).then(applyResult);
+        void onBlock(blockId, (current, index) => duplicateBlock(current, index)).then(applyResult);
       },
       move(blockId, delta) {
         void commit((current) => {
@@ -646,11 +659,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
       },
       setEmbedViewMode(blockId, viewMode) {
         if (readOnly) return;
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return editFields(current, index, { view_mode: viewMode });
-        }).then(applyResult);
+        void onBlock(blockId, (current, index) => editFields(current, index, { view_mode: viewMode })).then(applyResult);
       },
       embedToInline(blockId) {
         if (readOnly) return;
@@ -678,11 +687,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
         void ws.trash(targetId).then(() => appRef.current.toast(t.toast.saved));
       },
       insertAfter(blockId, type) {
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return insertAfter(current, index, type);
-        }).then(applyResult);
+        void onBlock(blockId, (current, index) => insertAfter(current, index, type)).then(applyResult);
       },
       appendBlock(type) {
         void commit((current) => appendBlock(current, type)).then(applyResult);
@@ -767,73 +772,17 @@ export function EditorPage({ objectId }: { objectId: string }) {
       },
 
       undo() {
-        if (readOnly) return;
-        const activeRoot = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const activeId = activeRoot?.dataset?.['textRoot'] ?? '';
-        void commit(
-          (current) => {
-            const previous = undoRef.current.undo(current);
-            if (!previous) return null;
-            const target = previous.find((b) => idOf(b) === activeId) ?? previous[previous.length - 1];
-            return {
-              blocks: previous,
-              focus: target && isTextBlock(target)
-                ? { id: idOf(target), start: displayTextOf(runsOf(target)).length }
-                : undefined,
-            };
-          },
-          { recordUndo: false },
-        ).then((result) => {
-          resync(true);
-          if (result?.focus) focusRequest(result.focus.id, result.focus.start, result.focus.end);
-          if (pendingRef.current.size === 0) setSaving(false);
-        });
+        travel((current) => undoRef.current.undo(current));
       },
       redo() {
-        if (readOnly) return;
-        const activeRoot = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const activeId = activeRoot?.dataset?.['textRoot'] ?? '';
-        void commit(
-          (current) => {
-            const next = undoRef.current.redo(current);
-            if (!next) return null;
-            const target = next.find((b) => idOf(b) === activeId) ?? next[next.length - 1];
-            return {
-              blocks: next,
-              focus: target && isTextBlock(target)
-                ? { id: idOf(target), start: displayTextOf(runsOf(target)).length }
-                : undefined,
-            };
-          },
-          { recordUndo: false },
-        ).then((result) => {
-          resync(true);
-          if (result?.focus) focusRequest(result.focus.id, result.focus.start, result.focus.end);
-          if (pendingRef.current.size === 0) setSaving(false);
-        });
+        travel((current) => undoRef.current.redo(current));
       },
 
       applyMark(blockId, start, end, mark) {
-        const base = readRuns(blockId);
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return editFields(current, index, { runs: applyMarkToRuns(base, start, end, mark) });
-        }).then(() => {
-          resync();
-          focusRequest(blockId, start, end);
-        });
+        restyle(blockId, start, end, (runs) => applyMarkToRuns(runs, start, end, mark));
       },
       applyStyle(blockId, start, end, style) {
-        const base = readRuns(blockId);
-        void commit((current) => {
-          const index = indexOf(current, blockId);
-          if (index < 0) return null;
-          return editFields(current, index, { runs: applyStyleToRuns(base, start, end, style) });
-        }).then(() => {
-          resync();
-          focusRequest(blockId, start, end);
-        });
+        restyle(blockId, start, end, (runs) => applyStyleToRuns(runs, start, end, style));
       },
       focusBlock(blockId, start, end) {
         focusRequest(blockId, start, end);
