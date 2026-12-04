@@ -13,6 +13,7 @@ import org.yaop.core.model.ObjectIcon
 import org.yaop.core.model.ObjectType
 import org.yaop.core.model.PropertyDefinition
 import org.yaop.core.model.SelectOption
+import org.yaop.core.model.TagColors
 import org.yaop.core.model.PropertyValue
 import org.yaop.core.model.RichSpanEngine
 import org.yaop.core.model.TextMark
@@ -229,18 +230,12 @@ object SyncContractCodec {
             if (propLinks.isNotEmpty()) put("property_links", JSONArray(propLinks))
             put("created_at", normalized.createdAt)
             put("updated_at", normalized.updatedAt)
-            put("revision", normalized.revision)
-            put("sync_status", "synced")
+            // revision, sync_status, sync_error and incarnation are local state (spec/object.md
+            // §Fields): they never travel.
             put("hlc", normalized.hlc)
             // schema_version 1 = yaop-doc/1 + block_anchor (spec/object.md): every saved object
             // declares it; the merge takes the maximum.
             put("schema_version", SCHEMA_VERSION)
-            if (!normalized.syncError.isNullOrBlank()) {
-                put("sync_error", normalized.syncError)
-            }
-            if (normalized.incarnation.isNotBlank()) {
-                put("incarnation", normalized.incarnation)
-            }
             if (!normalized.trashedAt.isNullOrBlank()) {
                 put("trashed_at", normalized.trashedAt)
             }
@@ -253,9 +248,6 @@ object SyncContractCodec {
                     anchors.put(id, JSONObject().put("after", a.after).put("hlc", a.hlc))
                 }
                 put("block_anchor", anchors)
-            }
-            if (normalized.customPropertyDefs.isNotEmpty()) {
-                put("custom_property_defs", JSONArray(customPropertyDefsToWire(normalized.customPropertyDefs)))
             }
         }
         json.put("links", JSONArray(MergeContract.deriveLinks(json)))
@@ -357,10 +349,11 @@ object SyncContractCodec {
             createdAt = raw.optString("created_at", existing?.createdAt.orEmpty()),
             updatedAt = if (isLocalPendingAndNewer) existing.updatedAt else remoteUpdatedAt,
             hlc = if (isLocalPendingAndNewer) existing.hlc else remoteHlc,
-            revision = raw.optLong("revision", existing?.revision ?: 0L),
+            // Local state is this device's own (spec/object.md §Fields), never another device's.
+            revision = existing?.revision ?: 0L,
             syncStatus = resolvedSyncStatus,
-            syncError = raw.optString("sync_error").takeIf { it.isNotBlank() },
-            incarnation = raw.optString("incarnation", existing?.incarnation.orEmpty()),
+            syncError = existing?.syncError,
+            incarnation = existing?.incarnation.orEmpty(),
             trashedAt = resolvedTrashedAt,
             fieldHlc = if (isLocalPendingAndNewer) existing.fieldHlc else MergeContract.metaFromJson(raw.optJSONObject("field_hlc")),
             blockHlc = if (isLocalPendingAndNewer) existing.blockHlc else MergeContract.metaFromJson(raw.optJSONObject("block_hlc")),
@@ -805,16 +798,13 @@ object SyncContractCodec {
     }
 
     /**
-     * spec/text.md: pure black/white are editor artifacts (they make text invisible in one theme),
-     * dropped on import exactly like desktop `normalizeColorName`.
+     * spec/text.md §Normalization 2: a run colour is a palette name. Pure black/white are editor
+     * artifacts (invisible in one theme) and dropped; anything else is read like a tag colour.
      */
     fun normalizeWireColor(raw: String?): String? {
         val c = raw?.trim().orEmpty()
-        if (c.isEmpty()) return null
-        return when (c.lowercase()) {
-            "#000000", "#000", "black", "#ffffff", "#fff", "white" -> null
-            else -> c
-        }
+        if (c.lowercase() in setOf("#000000", "#000", "black", "#ffffff", "#fff", "white")) return null
+        return TagColors.nameOf(c).ifEmpty { null }
     }
 
     /** Fractions travel rounded to 4 decimals so Float storage never fakes an edit. */
@@ -1213,7 +1203,8 @@ object SyncContractCodec {
         ) {
             put("options", JSONArray().apply {
                 def.options.forEach { o ->
-                    put(JSONObject().put("id", o.id).put("label", o.label).put("color", o.colorHex))
+                    // spec/types.md rule 6: an option colour is a palette name.
+                    put(JSONObject().put("id", o.id).put("label", o.label).put("color", TagColors.nameOf(o.colorHex).ifEmpty { "gray" }))
                 }
             })
         }
@@ -1231,7 +1222,7 @@ object SyncContractCodec {
                     is JSONObject -> SelectOption(
                         id = el.optString("id").ifBlank { el.optString("label") },
                         label = el.optString("label").ifBlank { el.optString("id") },
-                        colorHex = el.optString("color").takeIf { it.isNotBlank() && !it.startsWith("--") } ?: "#7B91AE",
+                        colorHex = TagColors.hexOf(TagColors.nameOf(el.optString("color"))).ifBlank { "#7B91AE" },
                     )
                     else -> null
                 }
@@ -1248,7 +1239,7 @@ object SyncContractCodec {
         )
     }
 
-    /** custom_property_defs of an object (payload of the encrypted op, kind obj/asset_meta). */
+    /** Property definitions as a type op carries them (spec/types.md rule 6). */
     fun customPropertyDefsToWire(defs: List<PropertyDefinition>): JSONArray = JSONArray().apply {
         defs.forEach { put(propertyDefToWire(it)) }
     }
@@ -1260,6 +1251,20 @@ object SyncContractCodec {
         if (arr == null || arr.length() == 0) return fallback.orEmpty()
         val parsed = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { propertyDefFromWire(it) } }
         return parsed.ifEmpty { fallback.orEmpty() }
+    }
+
+    /**
+     * [type] with one more property, written so the type op carries it (spec/types.md): a type that
+     * arrived from the wire gets the definition appended to its raw op (the rest passes through),
+     * and a standard type without an op gets an op holding only the new key (rule 5 extends it).
+     * A key the type already has changes nothing.
+     */
+    fun addPropertyToType(type: ObjectType, def: PropertyDefinition, isStandard: Boolean): ObjectType {
+        if (type.defaultProperties.any { it.id == def.id }) return type
+        val raw = type.wireRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?: if (isStandard) JSONObject().put("id", type.id).put("name", type.name) else null
+        raw?.put("properties", (raw.optJSONArray("properties") ?: JSONArray()).put(propertyDefToWire(def)))
+        return type.copy(defaultProperties = type.defaultProperties + def, wireRaw = raw?.toString())
     }
 
     /** Wire JSON of a type definition (kind `type`, spec/sync.md). */

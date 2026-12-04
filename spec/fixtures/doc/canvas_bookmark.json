@@ -1,0 +1,56 @@
+{
+  "name": "Drawing block with wb: elements and a bookmark with thumbnail and favicon round-trip unchanged",
+  "blocks": [
+    {
+      "id": "d1",
+      "type": "canvas",
+      "canvas_data": {
+        "wb:n1": {
+          "kind": "note",
+          "x": 10,
+          "y": 20,
+          "w": 120,
+          "h": 80,
+          "z": 0,
+          "runs": [
+            {
+              "text": "idea"
+            }
+          ],
+          "color": "yellow"
+        },
+        "wb:k1": {
+          "kind": "ink",
+          "x": 0,
+          "y": 0,
+          "z": 1,
+          "tool": "pen",
+          "color": "blue",
+          "width": 2,
+          "points": [
+            0,
+            0,
+            0.5,
+            4.5,
+            3,
+            0.8
+          ]
+        }
+      },
+      "text": "Whiteboard Canvas",
+      "runs": []
+    },
+    {
+      "id": "w2",
+      "type": "bookmark",
+      "url": "https://example.org/b",
+      "title": "Otro",
+      "description": "desc",
+      "domain": "example.org",
+      "thumbnail_url": "https://example.org/t.png",
+      "favicon_url": "https://example.org/favicon.ico",
+      "text": "Otro",
+      "runs": []
+    }
+  ]
+}

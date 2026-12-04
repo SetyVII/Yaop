@@ -1,22 +1,41 @@
 {
-  "name": "pure black/white are editor artifacts: dropped on every platform",
+  "name": "run colors are palette names: black/white dropped, any case and #RRGGBB read like tag colours, anything else dropped",
   "input": [
     {
       "id": "c1",
       "type": "paragraph",
       "text": "negro y blanco",
       "runs": [
-        {
-          "text": "negro",
-          "text_color": "#000000"
-        },
-        {
-          "text": " y "
-        },
-        {
-          "text": "blanco",
-          "bg_color": "#FFFFFF"
-        }
+        { "text": "negro", "text_color": "#000000" },
+        { "text": " y " },
+        { "text": "blanco", "bg_color": "#FFFFFF" }
+      ]
+    },
+    {
+      "id": "c2",
+      "type": "paragraph",
+      "text": "rojo",
+      "runs": [ { "text": "rojo", "text_color": " Red ", "bg_color": "WHITE" } ]
+    },
+    {
+      "id": "c3",
+      "type": "paragraph",
+      "text": "hex",
+      "runs": [ { "text": "hex", "text_color": "#FF0000", "bg_color": "#1d4ed8" } ]
+    },
+    {
+      "id": "c4",
+      "type": "paragraph",
+      "text": "gris",
+      "runs": [ { "text": "gris", "text_color": "#888888" } ]
+    },
+    {
+      "id": "c5",
+      "type": "paragraph",
+      "text": "nada",
+      "runs": [
+        { "text": "na", "text_color": "foo", "bg_color": "#000000ff" },
+        { "text": "da", "text_color": "#123", "bg_color": "rgb(1,2,3)" }
       ]
     }
   ],
@@ -25,11 +44,31 @@
       "id": "c1",
       "type": "paragraph",
       "text": "negro y blanco",
-      "runs": [
-        {
-          "text": "negro y blanco"
-        }
-      ]
+      "runs": [ { "text": "negro y blanco" } ]
+    },
+    {
+      "id": "c2",
+      "type": "paragraph",
+      "text": "rojo",
+      "runs": [ { "text": "rojo", "text_color": "red" } ]
+    },
+    {
+      "id": "c3",
+      "type": "paragraph",
+      "text": "hex",
+      "runs": [ { "text": "hex", "text_color": "red", "bg_color": "blue" } ]
+    },
+    {
+      "id": "c4",
+      "type": "paragraph",
+      "text": "gris",
+      "runs": [ { "text": "gris", "text_color": "gray" } ]
+    },
+    {
+      "id": "c5",
+      "type": "paragraph",
+      "text": "nada",
+      "runs": [ { "text": "nada" } ]
     }
   ]
 }

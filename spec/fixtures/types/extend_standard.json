@@ -1,0 +1,56 @@
+{
+  "name": "extend_standard",
+  "note": "spec/types.md rule 5: a synced type op with a standard id extends the standard type. Standard properties first (their kind and options from standard.json), then the synced keys that are new; a standard select gets the synced options whose id is new, after its own. A synced type with a non-standard id is taken as it is.",
+  "cases": [
+    {
+      "name": "book with a new key, a new status option, a repeated option and a standard key of another kind",
+      "type_id": "book",
+      "synced": {
+        "id": "book",
+        "name": "Libro",
+        "properties": [
+          { "key": "isbn", "name": "ISBN", "kind": "text" },
+          { "key": "status", "name": "Estado", "kind": "select", "options": [
+            { "id": "reading", "label": "Leyendo ya", "color": "red" },
+            { "id": "wishlist", "label": "Deseado", "color": "pink" }
+          ] },
+          { "key": "rating", "name": "Nota", "kind": "text" },
+          { "key": "pages", "name": "Páginas", "kind": "number" }
+        ]
+      },
+      "expect": {
+        "keys": ["author", "status", "genre", "medium", "rating", "recommended_by", "tags", "isbn", "pages"],
+        "kinds": { "rating": "number", "isbn": "text", "pages": "number", "status": "select" },
+        "options": { "status": ["to_read", "reading", "finished", "abandoned", "wishlist"] }
+      }
+    },
+    {
+      "name": "a synced copy with only standard keys changes nothing",
+      "type_id": "task",
+      "synced": {
+        "id": "task",
+        "name": "Tarea",
+        "properties": [ { "key": "priority", "name": "Prioridad", "kind": "select", "options": [ { "id": "high", "label": "Alta", "color": "red" } ] } ]
+      },
+      "expect": {
+        "keys": ["status", "due_date", "priority", "tags"],
+        "kinds": { "priority": "select" },
+        "options": { "priority": ["low", "medium", "high"] }
+      }
+    },
+    {
+      "name": "a custom type is taken as it is",
+      "type_id": "custom_trip",
+      "synced": {
+        "id": "custom_trip",
+        "name": "Viaje",
+        "properties": [ { "key": "country", "name": "País", "kind": "text" }, { "key": "when", "name": "Cuándo", "kind": "date" } ]
+      },
+      "expect": {
+        "keys": ["country", "when"],
+        "kinds": { "country": "text", "when": "date" },
+        "options": {}
+      }
+    }
+  ]
+}

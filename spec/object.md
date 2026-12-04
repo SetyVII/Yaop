@@ -28,6 +28,18 @@ Go, Kotlin and C++ (`tools/check.sh`).
 | `trashed_at` | ISO-8601 UTC time the object went to the trash; **absent** = alive. It is the object's tombstone (there is no delete action). Restoring = removing the field. Merged by stamp (`field_hlc.trashed_at`, `spec/merge.md`), so a later restore beats an earlier trash and vice versa. Retention (product §3.4): each client deletes the object **locally** when `trashed_at + 30 days <= now` and its tombstone has already travelled (`sync_status = synced`, no queued op); it emits no op. When a remote state merges into an expired result, it is not stored (and the local copy is deleted if it has no pending changes). Empty or unreadable dates never expire. |
 | `links` | **derived** from content; never edited by hand nor unioned between devices |
 | `property_links` | targets of properties (relations, tags, dates) still present in `properties` |
+| `id` | stable object id (`daily-YYYY-MM-DD`, `tag_<key>`, `media_<asset>` or a random id) |
+| `created_at`, `updated_at` | ISO-8601 UTC. `created_at` merges to the smallest; `updated_at` is presentation (`spec/merge.md` §6) |
+| `hlc`, `field_hlc`, `block_hlc`, `deleted_blocks`, `block_anchor` | merge metadata (`spec/merge.md`) |
+
+**Local state never travels**: `revision`, `sync_status`, `sync_error` and `incarnation` describe
+one device's copy (its save counter, its push state, its last push error). Writers never put them
+in the wire JSON; a reader that finds them in an older op ignores them and keeps its own values.
+So a push error on one device never shows up on another.
+
+The fields above are the whole object root: data a platform adds goes in `properties`, where
+every client keeps it as passthrough. A root field outside this table is not guaranteed to
+survive another client's save.
 
 `content` (markdown per object) **is not part of the contract**: search is local and built from
 the blocks. If it arrives, it is kept as passthrough and nothing else.

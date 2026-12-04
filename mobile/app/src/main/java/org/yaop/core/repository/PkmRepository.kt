@@ -21,6 +21,7 @@ import org.yaop.core.model.InlineSpan
 import org.yaop.core.model.CanonicalTypeIds
 import org.yaop.core.model.ObjectIcon
 import org.yaop.core.model.ObjectType
+import org.yaop.core.model.PropertyDefinition
 import org.yaop.core.model.PropertyValue
 import org.yaop.core.model.TagPalette
 import org.yaop.core.model.toPlainText
@@ -553,6 +554,17 @@ class PkmRepository(
         )
     }
 
+    /**
+     * Adds a property to an object's type (spec/types.md): properties belong to types, so every
+     * object of the type and every device sees it. Saving the type queues its type op.
+     */
+    suspend fun addPropertyToType(typeId: String, def: PropertyDefinition) {
+        val type = withContext(Dispatchers.IO) { dao.getTypeById(typeId)?.let { deserializeType(it.payloadJson) } }
+            ?: cachedTypesList.firstOrNull { it.id == typeId } ?: return
+        val next = SyncContractCodec.addPropertyToType(type, def, isStandard = DefaultTypes.ALL.any { it.id == typeId })
+        if (next != type) saveType(next)
+    }
+
     override suspend fun syncDefaultTypes() = withContext(Dispatchers.IO) {
         if (defaultsSynced) {
             if (cachedActiveObjectsList.isEmpty()) {
@@ -560,7 +572,13 @@ class PkmRepository(
             }
             return@withContext
         }
-        val typeEntities = DefaultTypes.ALL.map { type ->
+        // A standard type that a type op extended (spec/types.md rule 5) keeps its extra keys.
+        val standardTypes = DefaultTypes.ALL.map { type ->
+            val synced = dao.getTypeById(type.id)?.let { deserializeType(it.payloadJson) }?.wireRaw
+                ?.let { raw -> runCatching { SyncContractCodec.typeFromWireJson(JSONObject(raw)) }.getOrNull() }
+            if (synced != null) org.yaop.core.model.StandardTypes.extendType(type, synced) else type
+        }
+        val typeEntities = standardTypes.map { type ->
             ObjectTypeEntity(
                 id = type.id,
                 name = type.name,
@@ -568,7 +586,7 @@ class PkmRepository(
             )
         }
         dao.upsertTypes(typeEntities)
-        cachedTypesList = DefaultTypes.ALL
+        cachedTypesList = standardTypes
 
         // Populate objectCache in a single pass
         val snapshot = dao.getAllActiveObjectsSnapshot()
@@ -582,6 +600,17 @@ class PkmRepository(
                 objectCache[normalized.id] = normalized
             }
             allDecoded.add(normalized)
+        }
+
+        // Older builds kept property definitions on the object (custom_property_defs); they belong to
+        // the type (spec/types.md). Move them there once; the values stay in properties.
+        for (i in allDecoded.indices) {
+            val owner = allDecoded[i]
+            if (owner.customPropertyDefs.isEmpty()) continue
+            owner.customPropertyDefs.forEach { addPropertyToType(owner.typeId, it) }
+            val migrated = owner.copy(customPropertyDefs = emptyList())
+            persistNormalizedObject(migrated, notifyListener = false)
+            allDecoded[i] = migrated
         }
 
         val existingMediaAssetIds = allDecoded
@@ -832,8 +861,10 @@ class PkmRepository(
         if (existing != null && existing == merged) {
             return existing
         }
-        persistNormalizedObject(merged, notifyListener = false)
-        return merged
+        // A remote change is a new local revision, so revision-keyed UI refreshes.
+        val next = merged.copy(revision = (existing?.revision ?: 0L) + 1L)
+        persistNormalizedObject(next, notifyListener = false)
+        return next
     }
 
     // ------------------------------------------------------------------
@@ -908,7 +939,7 @@ class PkmRepository(
         val nextStatus = if (matchesRemote) "synced" else existing?.syncStatus ?: "synced"
         val next = if (applied.syncStatus == nextStatus) applied else applied.copy(syncStatus = nextStatus)
         if (existing == null || existing != next) {
-            persistNormalizedObject(next, notifyListener = false)
+            persistNormalizedObject(next.copy(revision = (existing?.revision ?: 0L) + 1L), notifyListener = false)
         }
         return ApplyMergedResult(matchedRemote = matchesRemote, needsPush = !matchesRemote)
     }
@@ -928,7 +959,9 @@ class PkmRepository(
         val normalizedId = type.id
         if (dirtyTypeIds.containsKey(normalizedId)) return
         withContext(Dispatchers.IO) {
-            val normalized = type.copy(id = normalizedId)
+            // spec/types.md rule 5: an op for a standard id extends it, never replaces it.
+            val normalized = DefaultTypes.ALL.firstOrNull { it.id == normalizedId }
+                ?.let { org.yaop.core.model.StandardTypes.extendType(it, type) } ?: type
             dao.upsertType(
                 ObjectTypeEntity(
                     id = normalized.id,

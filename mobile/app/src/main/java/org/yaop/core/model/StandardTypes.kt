@@ -60,4 +60,30 @@ object StandardTypes {
             )
         }
     }
+
+    /**
+     * spec/types.md rule 5: a synced type with a standard id extends it. Standard properties first
+     * (their kind and options from the file), then the synced ones whose key is new; a standard
+     * select also gets the synced options whose id is new. A custom type is returned as it is.
+     */
+    fun extend(typeId: String, synced: List<PropertyDefinition>): List<PropertyDefinition> {
+        val out = properties(typeId).toMutableList()
+        if (out.isEmpty()) return synced
+        for (p in synced) {
+            val i = out.indexOfFirst { it.id == p.id }
+            if (i < 0) {
+                out += p
+                continue
+            }
+            val std = out[i]
+            if (std.kind != PropertyKind.SELECT && std.kind != PropertyKind.MULTI_SELECT) continue
+            val ids = std.options.map { it.id }.toSet()
+            out[i] = std.copy(options = std.options + p.options.filter { it.id !in ids }.distinctBy { it.id })
+        }
+        return out
+    }
+
+    /** [base] (a standard type) extended by a synced type op of the same id; keeps the op for passthrough. */
+    fun extendType(base: ObjectType, synced: ObjectType): ObjectType =
+        base.copy(defaultProperties = extend(base.id, synced.defaultProperties), wireRaw = synced.wireRaw)
 }

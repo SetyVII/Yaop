@@ -13,16 +13,19 @@ import org.junit.Test
 class SyncContractCodecTest {
 
     @Test
-    fun toServerJson_emitsSyncedStatusAndHlc() {
+    fun toServerJson_emitsHlcButNoLocalState() {
         val obj = PkmObject(
             id = "note-1",
             typeId = "note",
             title = "Test Note".toTextSpan(),
             syncStatus = "pending",
+            syncError = "push failed",
+            revision = 7,
+            incarnation = "inc-1",
         )
 
         val json = SyncContractCodec.toServerJson(obj)
-        assertEquals("synced", json.optString("sync_status"))
+        for (k in listOf("sync_status", "sync_error", "revision", "incarnation")) assertTrue(k, !json.has(k))
         assertTrue(json.has("hlc"))
         assertEquals(obj.hlc, json.optString("hlc"))
     }
@@ -38,6 +41,24 @@ class SyncContractCodecTest {
 
         val parsed = SyncContractCodec.fromServerJson(raw, existing = null)
         assertEquals("synced", parsed.syncStatus)
+    }
+
+    @Test
+    fun fromServerJson_ignoresAnotherDevicesLocalState() {
+        val raw = JSONObject().apply {
+            put("id", "note-3")
+            put("type_id", "note")
+            put("title", "Remote")
+            put("sync_error", "their push failed")
+            put("revision", 99)
+            put("incarnation", "theirs")
+        }
+        val existing = PkmObject(id = "note-3", typeId = "note", title = "Local".toTextSpan(), revision = 4, incarnation = "mine")
+
+        val parsed = SyncContractCodec.fromServerJson(raw, existing = existing)
+        assertEquals(null, parsed.syncError)
+        assertEquals(4L, parsed.revision)
+        assertEquals("mine", parsed.incarnation)
     }
 
     @Test

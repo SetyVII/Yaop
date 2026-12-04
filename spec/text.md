@@ -50,9 +50,15 @@ export (looked up by `id` in the received blocks), even if the block is edited.
 
 1. **Derived `text`**: the runs concatenated, with a mention as `@label`, a tag as `#name`, a
    date as `iso` (no `@`) and a formula as `￼`. `todo` prepends `○ ` or `✔ `, and `toggle`
-   prepends `▶ ` or `▼ `.
-2. **Artifact colors**: `#000000`, `#000`, `black`, `#ffffff`, `#fff` and `white` are dropped on
-   import (editor leftovers that make text invisible in one of the two themes).
+   prepends `▶ ` or `▼ `. Fixed shadows: `math` and `divider` are `￼`, `table` is `""` and
+   `canvas` is `Whiteboard Canvas` (a constant, never translated: it is data, not UI).
+2. **Run colors** (`text_color`, `bg_color`) are palette names, like `block_color`: writers write a
+   name; readers turn what arrives into a name, so every theme draws its own shade:
+   - `#000000`, `#000`, `black`, `#ffffff`, `#fff` and `white` (any case) are dropped (editor
+     leftovers that make text invisible in one of the two themes);
+   - anything else is read like a tag colour (`spec/object.md` §Tag colours, steps 1–3): a
+     palette name (any case) is that name, a `#RRGGBB` is the nearest name, and any other value
+     has no colour and is dropped. There is no default colour.
 3. **Fractions** (`width_percent`): rounded to 4 decimals, so storing them as `Float` does not
    look like an edit.
 4. Adjacent runs with the same marks are merged.

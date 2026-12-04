@@ -53,8 +53,13 @@ with the rules below (`tools/check.sh`).
    standard key. The standard definitions themselves always come from this file. For a standard
    `select` / `multi_select` key, the synced copy may add options: the standard options come
    first (label and color from this file), then the synced ones whose `id` is not a standard id.
-   Standard options cannot be removed.
-6. Custom types carry their property definitions in the type op (`{id, key, name, kind,
+   Standard options cannot be removed. The kind of a standard key and its standard options come from
+   this file, whatever the synced copy says. Fixture: `fixtures/types/extend_standard.json`.
+6. Properties belong to a type, never to one object: adding a property on any client adds it to
+   the type op (for a standard type, an op with the new key, which rule 5 extends). Older Android
+   builds kept definitions on the object (`custom_property_defs` at the object root); readers move
+   them to the type once and no client writes them.
+   Custom types carry their property definitions in the type op (`{id, key, name, kind,
    options?: [{id, label, color}]}`), with the same value rules.
 7. The type op (kind `type`) is `{id, name, labels?, icon?, color?, properties, default_template_id?}`:
    - `name` is the display name every client reads; `labels` (`{en, es}`) is optional and, when a

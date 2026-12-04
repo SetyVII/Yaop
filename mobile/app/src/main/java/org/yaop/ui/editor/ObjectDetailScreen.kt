@@ -399,10 +399,8 @@ fun ObjectDetailScreen(
                                         }
                                     },
                                     onAddCustomProperty = { newDef ->
-                                        coroutineScope.launch {
-                                            val updatedCustom = (obj.customPropertyDefs + newDef).distinctBy { it.id }
-                                            repository.saveObject(obj.copy(customPropertyDefs = updatedCustom))
-                                        }
+                                        // Properties belong to the type (spec/types.md), not to one object.
+                                        coroutineScope.launch { repository.addPropertyToType(obj.typeId, newDef) }
                                     },
                                 )
                             }

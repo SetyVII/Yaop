@@ -789,6 +789,38 @@ static void testConformanceCustomTypeOps()
     }
 }
 
+// spec/fixtures/types/extend_standard.json: a synced type extends a standard one (spec/types.md rule 5).
+static void testConformanceExtendStandard()
+{
+    QFile f(specDir() + QStringLiteral("/types/extend_standard.json"));
+    CHECK(f.open(QIODevice::ReadOnly), "extend_standard fixture present");
+    for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String("cases")).toArray()) {
+        const QJsonObject c = v.toObject();
+        const QString name = c.value(QLatin1String("name")).toString();
+        const QJsonObject want = c.value(QLatin1String("expect")).toObject();
+        const QJsonArray got = mergeStandardPropertyDefs(
+            standardPropertyDefs(c.value(QLatin1String("type_id")).toString(), QStringLiteral("en")),
+            c.value(QLatin1String("synced")).toObject().value(QLatin1String("properties")).toArray());
+        QJsonArray keys;
+        for (const QJsonValue &pv : got) {
+            const QJsonObject p = pv.toObject();
+            const QString key = p.value(QLatin1String("key")).toString();
+            keys.append(key);
+            const QJsonValue kind = want.value(QLatin1String("kinds")).toObject().value(key);
+            if (!kind.isUndefined())
+                CHECK(p.value(QLatin1String("kind")) == kind, qPrintable(QStringLiteral("extend kind ") + key + QLatin1Char(' ') + name));
+            const QJsonValue opts = want.value(QLatin1String("options")).toObject().value(key);
+            if (!opts.isUndefined()) {
+                QJsonArray ids;
+                for (const QJsonValue &o : p.value(QLatin1String("options")).toArray())
+                    ids.append(o.toObject().value(QLatin1String("id")));
+                CHECK(ids == opts.toArray(), qPrintable(QStringLiteral("extend options ") + key + QLatin1Char(' ') + name));
+            }
+        }
+        CHECK(keys == want.value(QLatin1String("keys")).toArray(), qPrintable(QStringLiteral("extend keys ") + name));
+    }
+}
+
 // spec/fixtures/journal/day_start.json: the same journal day on every client.
 static void testConformanceDayStart()
 {
@@ -1552,6 +1584,7 @@ int runEditorTests()
     testConformanceDayStart();
     testConformanceWhiteboard();
     testConformanceCustomTypeOps();
+    testConformanceExtendStandard();
     testConformanceObjectRoundTrip();
     testConformanceStamp();
     testConformanceMerge();

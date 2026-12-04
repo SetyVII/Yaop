@@ -15,6 +15,7 @@
 //   math     {text: "￼", type: "math", latex?, display?}
 
 import { asString, isJsonObject, type Json, type JsonObject } from "./wire";
+import { tagColorName } from "./tagcolor";
 
 /** One normalized span (`spec/text.md` §Spans). */
 export type Run = JsonObject;
@@ -45,29 +46,13 @@ const STYLE_KEYS = [
 const ARTIFACT_COLORS = new Set(["#000000", "#000", "black", "#ffffff", "#fff", "white"]);
 
 /**
- * A color that survives the round trip, or `undefined` when it must be dropped. Palette names
- * (`blue`, `red`, …) and any other color pass through untouched; black and white go away in every
- * notation: `#000`, `#000000`, `black`, `#fff`, `#ffffff`, `white`, and the alpha variants
- * (`#000000ff`, `#ffffffff`).
+ * A run colour as a palette name, or `undefined` when it must be dropped (`spec/text.md`
+ * §Normalization 2): black and white go away, anything else is read like a tag colour.
  */
 export function normalizeColor(raw: Json | undefined): string | undefined {
   const color = asString(raw).trim();
-  if (color === "") return undefined;
-  const lower = color.toLowerCase();
-  if (ARTIFACT_COLORS.has(lower)) return undefined;
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(lower);
-  if (hex !== null && isBlackOrWhite(hex[1] ?? "")) return undefined;
-  return color;
-}
-
-function isBlackOrWhite(digits: string): boolean {
-  // #rgb / #rgba expand by doubling each digit, so 3→6 and 4→8 characters.
-  const expanded =
-    digits.length === 3 || digits.length === 4 ? Array.from(digits, (d) => d + d).join("") : digits;
-  const rgb = expanded.slice(0, 6);
-  const alpha = expanded.slice(6);
-  if (alpha !== "" && alpha !== "ff") return false;
-  return rgb === "000000" || rgb === "ffffff";
+  if (ARTIFACT_COLORS.has(color.toLowerCase())) return undefined;
+  return tagColorName(color) || undefined;
 }
 
 /** Stable tag id derived from a name, like the desktop `tagKey` (`spec/text.md` §Spans). */

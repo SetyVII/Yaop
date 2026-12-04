@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import blockRef from "../../spec/fixtures/doc/block_ref.json";
+import canvasBookmark from "../../spec/fixtures/doc/canvas_bookmark.json";
 import codeMathStructure from "../../spec/fixtures/doc/code_math_structure.json";
 import colorArtifacts from "../../spec/fixtures/doc/color_artifacts.json";
 import group from "../../spec/fixtures/doc/group.json";
@@ -27,6 +28,7 @@ interface DocFixture {
 
 const FIXTURES: Record<string, DocFixture> = {
   block_ref: blockRef,
+  canvas_bookmark: canvasBookmark,
   code_math_structure: codeMathStructure,
   color_artifacts: colorArtifacts,
   group,
@@ -61,6 +63,7 @@ describe("spec/fixtures/doc", () => {
   it("covers every document fixture", () => {
     expect(Object.keys(FIXTURES).sort()).toEqual([
       "block_ref",
+      "canvas_bookmark",
       "code_math_structure",
       "color_artifacts",
       "group",
@@ -117,9 +120,9 @@ describe("normalizeRuns", () => {
     }
   });
 
-  it("keeps palette names and colors that are not artifacts", () => {
-    expect(normalizeRuns([{ text: "a", text_color: " blue ", bg_color: "#123456" }])).toEqual([
-      { text: "a", text_color: "blue", bg_color: "#123456" },
+  it("reads run colors as palette names", () => {
+    expect(normalizeRuns([{ text: "a", text_color: " Blue ", bg_color: "#123456" }])).toEqual([
+      { text: "a", text_color: "blue", bg_color: "blue" },
     ]);
   });
 

@@ -150,13 +150,16 @@ QJsonObject Object::toJson(bool forWire) const
     o.insert("links", QJsonArray::fromStringList(links));
     o.insert("created_at", createdAt);
     o.insert("updated_at", updatedAt);
-    o.insert("revision", double(revision));
-    o.insert("sync_status", QStringLiteral("synced"));
     o.insert("hlc", hlc);
-    if (!syncError.isEmpty())
-        o.insert("sync_error", syncError);
-    if (!incarnation.isEmpty())
-        o.insert("incarnation", incarnation);
+    // Local state (spec/object.md §Fields): kept in the local store, never on the wire.
+    if (!forWire) {
+        o.insert("revision", double(revision));
+        o.insert("sync_status", QStringLiteral("synced"));
+        if (!syncError.isEmpty())
+            o.insert("sync_error", syncError);
+        if (!incarnation.isEmpty())
+            o.insert("incarnation", incarnation);
+    }
     if (!trashedAt.isEmpty())
         o.insert("trashed_at", trashedAt);
     if (!fieldHlc.isEmpty())

@@ -1,7 +1,7 @@
 #include "model.h"
+#include "tagcolor.h"
 #include <QCryptographicHash>
 
-#include <QColor>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -52,23 +52,15 @@ QString newUuid()
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
-// Normalizes incoming inline colors: palette names pass through; raw hex is
-// mapped to the nearest palette name. Theme artifacts (pure black/white) are
-// cleared so each client renders with its own base text color.
+// Run colours (spec/text.md §Normalization 2) are palette names: pure black/white are
+// theme artifacts and dropped; anything else is read like a tag colour.
 static QString normalizeColorName(const QString &raw)
 {
+    static const QStringList artifacts{ "#000000", "#000", "black", "#ffffff", "#fff", "white" };
     const QString c = raw.trimmed();
-    if (c.isEmpty())
+    if (artifacts.contains(c.toLower()))
         return {};
-    if (Palette::isNamedColor(c))
-        return c;
-    const QColor col(c);
-    if (!col.isValid())
-        return {};
-    if (col == QColor("#000000") || col == QColor("#ffffff") || col == QColor("black")
-        || col == QColor("white") || col == QColor("#fff") || col == QColor("#000"))
-        return {};
-    return col.name();
+    return tagcolor::nameOf(c);
 }
 
 // ---------------------------------------------------------------------------
