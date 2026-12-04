@@ -198,14 +198,9 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 
-		// Bearer Authentication
+		// Bearer Authentication: header only. A token in the URL (?token=) is never read,
+		// because proxies and access logs keep URLs (spec/sync.md §Endpoints).
 		authHeader := r.Header.Get("Authorization")
-		if !strings.HasPrefix(authHeader, "Bearer ") {
-			// URL query param fallback (WebSocket clients cannot set headers)
-			if tokenParam := r.URL.Query().Get("token"); tokenParam != "" {
-				authHeader = "Bearer " + tokenParam
-			}
-		}
 
 		ip := clientIP(r)
 		token := strings.TrimPrefix(authHeader, "Bearer ")

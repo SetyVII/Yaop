@@ -191,7 +191,13 @@ func TestAuthProtection(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("pull without token: %d", rec.Code)
 	}
-	_ = device
+	// A valid token in the URL is ignored: URLs end up in proxy and access logs.
+	if rec = doRequest(t, h, "GET", "/v1/sync/status?token="+device, "", nil, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("token in query: %d", rec.Code)
+	}
+	if rec = doRequest(t, h, "GET", "/v1/sync/status", device, nil, ""); rec.Code != http.StatusOK {
+		t.Fatalf("same token in header: %d", rec.Code)
+	}
 
 	// A revoked device token stops working.
 	rec = doRequest(t, h, "DELETE", "/v1/devices/dev-a", master, nil, "")

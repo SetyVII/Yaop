@@ -518,7 +518,7 @@ func TestE2E3_StreamSSEAndResume(t *testing.T) {
 		t.Fatal(cerr)
 	}
 
-	resp := mustSSE(t, w.ts.URL+"/v1/sync/stream?device_id=dev_observer&token="+observer.Client().Token, "")
+	resp := mustSSE(t, w.ts.URL+"/v1/sync/stream", observer.Client().Token, "")
 	scanner := bufio.NewScanner(resp.Body)
 	frame := readSSEFrame(t, scanner)
 	if frame["event"] != "hello" {
@@ -556,7 +556,7 @@ func TestE2E3_StreamSSEAndResume(t *testing.T) {
 	if _, cerr := phone.Client().Push([]simclient.Op{third}); cerr != nil {
 		t.Fatal(cerr)
 	}
-	resp = mustSSE(t, w.ts.URL+"/v1/sync/stream?device_id=dev_observer&token="+observer.Client().Token, "1")
+	resp = mustSSE(t, w.ts.URL+"/v1/sync/stream", observer.Client().Token, "1")
 	defer resp.Body.Close()
 	scanner = bufio.NewScanner(resp.Body)
 	frame = readSSEFrame(t, scanner) // hello again
@@ -598,13 +598,14 @@ func makeSeedOp(t *testing.T, d *simclient.Device) simclient.Op {
 	return op
 }
 
-func mustSSE(t *testing.T, url, lastEventID string) *http.Response {
+func mustSSE(t *testing.T, url, token, lastEventID string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Accept", "text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+token)
 	if lastEventID != "" {
 		req.Header.Set("Last-Event-ID", lastEventID)
 	}

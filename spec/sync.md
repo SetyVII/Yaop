@@ -67,7 +67,8 @@ payload (JSON inside the envelope, domain derived):
 
 ## Endpoints
 
-Authentication: `Authorization: Bearer <device token>` on all of them.
+Authentication: `Authorization: Bearer <device token>` on all of them, never in the URL (`?token=` is
+ignored: proxies and access logs keep URLs).
 
 ### POST /v1/sync/push
 
