@@ -18,8 +18,8 @@ RestartSec=2
 UMask=0077
 MemoryHigh=50%
 MemoryMax=65%
-IPAddressAllow=localhost
-IPAddressDeny=any
+# Outbound DNS + HTTPS is required for POST /v1/link-preview (SSRF-guarded in safeDialContext).
+# Do not set IPAddressDeny=any, which blocks both DNS (e.g. 169.254.169.254 on GCE) and OG fetches.
 
 NoNewPrivileges=yes
 ProtectSystem=strict
