@@ -437,7 +437,7 @@ async function init() {
 
   await refreshQueueView();
 
-  // 1. Check for an active YAOP Web session in browser cookies / open tabs first.
+  // 1. Check for an active YAOP Web session in open tabs first.
   const webSession = await detectBrowserWebSession(state.cfg.webUrl);
   state.webSession = webSession;
 

@@ -1,56 +1,10 @@
-// Web session detection (via `yaop_web_session` cookie and open YAOP Web tabs) + login/capture
-// bridge for the browser extension.
+// Web session detection (open YAOP Web tabs) + login/capture bridge for the browser extension.
 //
-// When YAOP Web is open and signed in in the browser, the extension detects the non-secret
-// `yaop_web_session` cookie (or tab bridge) and connects automatically ("Connected · @user").
+// When YAOP Web is open and signed in in the browser, the extension finds that tab, asks it over
+// the postMessage bridge who is signed in and connects automatically ("Connected · @user").
 // When not signed in, the extension popup lets the user sign in with username + password
 // directly against a YAOP Web tab or configure a different context.
-
-export const WEB_SESSION_COOKIE = "yaop_web_session";
-
-function cookieOrigin(cookie) {
-  if (!cookie || !cookie.domain) return "";
-  const host = String(cookie.domain).replace(/^\./, "");
-  const proto = cookie.secure ? "https" : "http";
-  return `${proto}://${host}`;
-}
-
-/**
- * Pure detector: matches `yaop_web_session` cookies against open browser tabs.
- * Returns `{ connected, source, username, tabId, origin }`.
- */
-export function detectWebSessionFromCookies(cookies = [], tabs = []) {
-  const valid = (Array.isArray(cookies) ? cookies : []).filter(
-    (c) => c && c.name === WEB_SESSION_COOKIE && typeof c.value === "string" && c.value.trim() !== "",
-  );
-  if (valid.length === 0) {
-    return { connected: false, source: "none", username: "", tabId: null, origin: "" };
-  }
-  const primary = valid[0];
-  let username = primary.value.trim();
-  try {
-    username = decodeURIComponent(username);
-  } catch {
-    /* keep raw */
-  }
-  const host = String(primary.domain || "").replace(/^\./, "").toLowerCase();
-  const matchedTab = (Array.isArray(tabs) ? tabs : []).find((tab) => {
-    if (!tab || typeof tab.url !== "string") return false;
-    try {
-      const u = new URL(tab.url);
-      return u.hostname.toLowerCase() === host || (host && u.hostname.toLowerCase().endsWith(`.${host}`));
-    } catch {
-      return false;
-    }
-  });
-  return {
-    connected: true,
-    source: "web",
-    username,
-    tabId: matchedTab && typeof matchedTab.id === "number" ? matchedTab.id : null,
-    origin: matchedTab && matchedTab.url ? new URL(matchedTab.url).origin : cookieOrigin(primary),
-  };
-}
+// No `cookies` permission: the tab itself is the only source of truth.
 
 /** Sends a one-shot message into a YAOP Web tab via same-window postMessage and waits for reply. */
 async function callWebTab(tabId, message, replyType, timeoutMs = 4000) {
@@ -126,19 +80,11 @@ export async function deliverToWebTab(tabId, kind, payload) {
 }
 
 /**
- * Inspects browser cookies (`yaop_web_session`) and open tabs to detect an active or locked
- * YAOP Web session. Never throws if permissions or APIs are unavailable.
+ * Looks through open tabs for a signed-in or locked YAOP Web session.
+ * Never throws if permissions or APIs are unavailable.
  */
 export async function detectBrowserWebSession(configuredWebUrl = "") {
-  let cookies = [];
   let tabs = [];
-  try {
-    if (typeof chrome !== "undefined" && chrome.cookies && chrome.cookies.getAll) {
-      cookies = await chrome.cookies.getAll({ name: WEB_SESSION_COOKIE });
-    }
-  } catch {
-    cookies = [];
-  }
   try {
     if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query) {
       tabs = await chrome.tabs.query({});
@@ -147,12 +93,7 @@ export async function detectBrowserWebSession(configuredWebUrl = "") {
     tabs = [];
   }
 
-  const fromCookie = detectWebSessionFromCookies(cookies, tabs);
-  if (fromCookie.connected) {
-    return { ...fromCookie, lockedTabId: null };
-  }
-
-  // No active cookie yet: see if a locked YAOP Web tab is open so the popup can sign into it.
+  // A signed-in tab connects; a locked one lets the popup sign into it.
   const candidates = tabs.filter((tab) => {
     if (!tab || typeof tab.id !== "number" || typeof tab.url !== "string") return false;
     if (!tab.url.startsWith("http://") && !tab.url.startsWith("https://")) return false;

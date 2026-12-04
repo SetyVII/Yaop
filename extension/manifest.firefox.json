@@ -39,7 +39,6 @@
   "permissions": [
     "activeTab",
     "tabs",
-    "cookies",
     "scripting",
     "contextMenus",
     "storage",
@@ -48,8 +47,8 @@
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
-    "https://*/*",
-    "http://*/*"
+    "http://localhost/*",
+    "https://*/*"
   ],
   "commands": {
     "_execute_action": {

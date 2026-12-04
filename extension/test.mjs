@@ -29,8 +29,6 @@ import {
   pingDesktop,
 } from "./src/api.js";
 import {
-  WEB_SESSION_COOKIE,
-  detectWebSessionFromCookies,
 } from "./src/session.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -210,21 +208,3 @@ test("endpoint mapping and offline queue deliver when desktop comes online", asy
   }
 });
 
-test("web session cookie detection matches open YAOP Web tabs and decodes usernames", () => {
-  const empty = detectWebSessionFromCookies([], []);
-  assert.equal(empty.connected, false);
-  assert.equal(empty.source, "none");
-
-  const session = detectWebSessionFromCookies(
-    [{ name: WEB_SESSION_COOKIE, value: "sety%20vii", domain: "yaop.local", secure: true }],
-    [
-      { id: 7, url: "https://example.com/" },
-      { id: 42, url: "https://yaop.local/today" },
-    ],
-  );
-  assert.equal(session.connected, true);
-  assert.equal(session.source, "web");
-  assert.equal(session.username, "sety vii");
-  assert.equal(session.tabId, 42);
-  assert.equal(session.origin, "https://yaop.local");
-});
