@@ -69,6 +69,14 @@ func (s *Server) handlePairingCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSONMessage(w, http.StatusBadRequest, "bad_request", "eph_pub must be a 32-byte X25519 public key in base64url without padding")
 		return
 	}
+	// Public endpoint: every create counts, success or not (spec/crypto.md §Pairing).
+	ip := clientIP(r)
+	if s.pairingIPLimit.blocked(ip) {
+		w.Header().Set("Retry-After", "900")
+		writeJSONMessage(w, http.StatusTooManyRequests, "rate_limited", "too many pairings from this address, try again later")
+		return
+	}
+	s.pairingIPLimit.fail(ip)
 	s.purgeStalePairings()
 	now := nowUTC()
 	if err := s.store.UpsertPairing(req.PairingID, req.EphPub, now.Format(timeFormat)); err != nil {

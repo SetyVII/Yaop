@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -299,5 +300,32 @@ func TestPairingEnrollGivesTheNewDeviceAToken(t *testing.T) {
 	_ = doRequestRaw(t, h, "POST", transfer, a.Token, env, "X-YAOP-Enroll-Key: "+key)
 	if rec := enroll("dev-c", key); rec.Code != http.StatusConflict {
 		t.Fatalf("redeem after a retried transfer: %d", rec.Code)
+	}
+}
+
+// POST /v1/pairing is public: one IP gets 20 creates per window, then 429 with Retry-After.
+func TestPairingCreateIsRateLimitedPerIP(t *testing.T) {
+	server, _, _, cleanup := setupTestServer(t)
+	defer cleanup()
+	h := server.Handler()
+
+	create := func(i int) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{
+			"pairing_id": fmt.Sprintf("%032x", i+1),
+			"eph_pub":    simclient.EncodePub(make([]byte, 32)),
+		})
+		return doRequest(t, h, "POST", "/v1/pairing", "", body, "application/json")
+	}
+	for i := 0; i < 20; i++ {
+		if rec := create(i); rec.Code != http.StatusCreated {
+			t.Fatalf("create %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	rec := create(20)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("21st create: %d retry-after=%q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if code := errorBody(t, rec)["code"]; code != "rate_limited" {
+		t.Fatalf("21st create code: %v", code)
 	}
 }

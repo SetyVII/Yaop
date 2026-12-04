@@ -129,6 +129,8 @@ An enrolled device (A) adds another (B) without the VK ever travelling in clear 
      the server's TLS certificate: the new device checks nobody is impersonating it. `eph_pub` =
      A's ephemeral public key. `pairing_id` = 16 random bytes in hex (32 chars) identifying the
      transaction.
+   - A registers it with `POST /v1/pairing {pairing_id, eph_pub}`. The endpoint is public, so
+     the server accepts at most 20 creates per IP per 15 minutes, then `429` with `Retry-After`.
 3. **B scans and generates its own ephemeral pair** `(b, B_pub)` and sends `B_pub` to A through
    the server (pairing endpoints in `server/README.md`).
 4. **Both derive the secret**: `shared = X25519(own_priv, other_pub)` (32 bytes, never leaves

@@ -40,6 +40,7 @@ type Server struct {
 	logins           *loginBook
 	loginUserLimit   *authLimiter
 	loginIPLimit     *authLimiter
+	pairingIPLimit   *authLimiter // POST /v1/pairing is public: bound how fast one IP adds rows
 }
 
 func NewServer(
@@ -71,6 +72,7 @@ func NewServer(
 		logins:         &loginBook{m: map[string]*pendingLogin{}},
 		loginUserLimit: newLimiter(15*time.Minute, 5),
 		loginIPLimit:   newLimiter(15*time.Minute, 20),
+		pairingIPLimit: newLimiter(15*time.Minute, 20),
 	}
 	s.pepper = make([]byte, 32) // replaced by SetLoginPepper from the data dir
 	_, _ = rand.Read(s.pepper)
