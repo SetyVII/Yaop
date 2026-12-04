@@ -37,7 +37,8 @@ Item {
         const skip = hideWebHeaderProps
                    ? ["tags", "url", "description", "thumbnail_url", "favicon_url", "cover_image", "is_bookmark"]
                    : (objectTypeId === "collection" ? ["tags", "items"] : ["tags"]) // items: CollectionView
-        const filtered = raw.filter(e => skip.indexOf(e.key) < 0)
+        // Board elements (wb:, spec/whiteboard.md) belong to BoardView, never to this table.
+        const filtered = raw.filter(e => skip.indexOf(e.key) < 0 && String(e.key).indexOf("wb:") !== 0)
         entries = filtered
         definedEntries = filtered.filter(e => !e.loose)
         looseEntries = filtered.filter(e => !!e.loose)

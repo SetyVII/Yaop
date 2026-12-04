@@ -1632,6 +1632,17 @@ Item {
                         appWindow: editPage.appWindow
                     }
 
+                    BoardView {
+                        visible: !!editPage.session && editPage.session.typeId === "whiteboard"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: editPage.colMargin
+                        Layout.rightMargin: editPage.colMargin
+                        Layout.bottomMargin: visible ? 16 : 0
+                        Layout.preferredHeight: visible ? 560 : 0
+                        objectId: visible ? editPage.session.objectId : ""
+                        appWindow: editPage.appWindow
+                    }
+
                     HabitPanel {
                         Layout.fillWidth: true
                         Layout.leftMargin: editPage.colMargin

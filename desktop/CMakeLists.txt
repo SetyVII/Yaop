@@ -53,6 +53,7 @@ qt_add_executable(yaop-desktop
     src/workspace_weblinks.cpp
     src/workspace_history.cpp
     src/workspace_collections.cpp
+    src/workspace_board.cpp
     src/workspace_media.cpp
     src/workspace_sync.cpp
     src/workspace_backup.cpp

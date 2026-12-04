@@ -2881,15 +2881,19 @@ button.embed-card:hover {
   border-color: var(--ink-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-primary) 18%, transparent);
 }
+.wb-node.is-color-yellow,
 .wb-node.is-color-amber { background: #fef9e7; border-color: #f3d17c; }
 .wb-node.is-color-blue { background: #eef6ff; border-color: #a9cdf8; }
 .wb-node.is-color-green { background: #eefaf2; border-color: #a6dfb8; }
 .wb-node.is-color-purple { background: #f5f0ff; border-color: #cbb5f6; }
+.wb-node.is-color-pink,
 .wb-node.is-color-rose { background: #fff0f3; border-color: #f5b3c1; }
+:root[data-theme='dark'] .wb-node.is-color-yellow,
 :root[data-theme='dark'] .wb-node.is-color-amber { background: #2c2516; border-color: #6b5626; }
 :root[data-theme='dark'] .wb-node.is-color-blue { background: #172335; border-color: #2f517a; }
 :root[data-theme='dark'] .wb-node.is-color-green { background: #16291e; border-color: #2c5e3f; }
 :root[data-theme='dark'] .wb-node.is-color-purple { background: #241b33; border-color: #523b7a; }
+:root[data-theme='dark'] .wb-node.is-color-pink,
 :root[data-theme='dark'] .wb-node.is-color-rose { background: #301a20; border-color: #753445; }
 .wb-node-head {
   display: flex;
@@ -2915,10 +2919,12 @@ button.embed-card:hover {
   border: 1px solid var(--border-strong);
   background: var(--bg-canvas);
 }
+.wb-swatch.is-color-yellow,
 .wb-swatch.is-color-amber { background: #f3d17c; }
 .wb-swatch.is-color-blue { background: #a9cdf8; }
 .wb-swatch.is-color-green { background: #a6dfb8; }
 .wb-swatch.is-color-purple { background: #cbb5f6; }
+.wb-swatch.is-color-pink,
 .wb-swatch.is-color-rose { background: #f5b3c1; }
 .wb-swatch.is-active {
   outline: 1.5px solid var(--ink-primary);
@@ -2984,4 +2990,41 @@ button.embed-card:hover {
   color: var(--ink-muted);
   padding: var(--sp-4);
   text-align: center;
+}
+
+/* Whiteboard: arrow labels (the relation between two cards) and their editor. */
+.wb-edge-label {
+  font-size: 12px;
+  fill: var(--text-2, currentColor);
+  paint-order: stroke;
+  stroke: var(--bg, #fff);
+  stroke-width: 4px;
+}
+.wb-edge.is-selected line:first-child {
+  stroke-width: 3;
+}
+.wb-edge-editor {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, #e7e5e4);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+.wb-edge-editor input {
+  min-width: 240px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+}
+.wb-stage.is-tool-draw,
+.wb-stage.is-tool-erase {
+  cursor: crosshair;
 }

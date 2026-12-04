@@ -309,7 +309,8 @@ Rectangle {
                 case "image": case "audio": case "pdf": return mediaComp
                 case "embed": return embedComp
                 case "bookmark": return bookmarkComp
-                case "canvas": return canvasComp
+                // On a whiteboard object the board view shows (and migrates) it.
+                case "canvas": return (view.session && view.session.typeId === "whiteboard") ? null : canvasComp
                 case "divider": return dividerComp
                 default: return textComp
                 }

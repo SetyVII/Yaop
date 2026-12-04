@@ -201,6 +201,10 @@ public:
     // their manual order as summaries; add / remove / move (indexes of collectionItems).
     Q_INVOKABLE QVariantList collections() const;
     Q_INVOKABLE QVariantList collectionItems(const QString &collectionId) const;
+    // Whiteboards (spec/whiteboard.md): elements as maps {id, kind, …} in screen order; an old
+    // `canvas` block is read through board::fromLegacy. changes: id -> map, or null to remove.
+    Q_INVOKABLE QVariantList boardElements(const QString &objectId) const;
+    Q_INVOKABLE void writeBoardElements(const QString &objectId, const QVariantMap &changes);
     Q_INVOKABLE bool addToCollection(const QString &collectionId, const QString &objectId);
     Q_INVOKABLE bool removeFromCollection(const QString &collectionId, const QString &objectId);
     Q_INVOKABLE bool moveInCollection(const QString &collectionId, int from, int to);

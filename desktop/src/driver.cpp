@@ -1791,6 +1791,27 @@ QString seedShowcase(Workspace *ws)
         col.updatedAt = nowIso;
         col.properties.insert(QStringLiteral("items"), QJsonArray{ bookId, personId, QStringLiteral("web-showcase-2") });
         ws->saveObject(col);
+
+        // A whiteboard (spec/whiteboard.md): two objects related by a labelled arrow, a note,
+        // a frame and a pen stroke. Open it with --open board-showcase.
+        Object boardObj;
+        boardObj.id = QStringLiteral("board-showcase");
+        boardObj.typeId = QStringLiteral("whiteboard");
+        boardObj.title = QStringLiteral("Electromecánica");
+        boardObj.createdAt = nowIso;
+        boardObj.updatedAt = nowIso;
+        auto el = [&](const char *id, const QJsonObject &e) { boardObj.properties.insert(QStringLiteral("wb:") + QLatin1String(id), e); };
+        el("f1", QJsonObject{ { "kind", "frame" }, { "x", 20 }, { "y", 10 }, { "w", 640 }, { "h", 330 }, { "z", 0 }, { "title", "Fusión" }, { "color", "gray" } });
+        el("o1", QJsonObject{ { "kind", "object" }, { "x", 50 }, { "y", 60 }, { "w", 220 }, { "h", 90 }, { "z", 1 }, { "object_id", bookId }, { "view", "card" } });
+        el("o2", QJsonObject{ { "kind", "object" }, { "x", 400 }, { "y", 60 }, { "w", 220 }, { "h", 90 }, { "z", 2 }, { "object_id", personId }, { "view", "card" } });
+        el("n1", QJsonObject{ { "kind", "note" }, { "x", 220 }, { "y", 210 }, { "w", 200 }, { "h", 100 }, { "z", 3 }, { "color", "yellow" },
+                              { "runs", QJsonArray{ QJsonObject{ { "text", "Su fusión es la electromecánica" } } } } });
+        el("e1", QJsonObject{ { "kind", "edge" }, { "from", "o1" }, { "to", "o2" }, { "label", "se fusiona con" }, { "style", "solid" }, { "directed", true }, { "color", "gray" } });
+        QJsonArray pts;
+        for (int i = 0; i <= 24; ++i)
+            pts << i * 6.0 << std::round(18 * std::sin(i / 3.0) * 10) / 10 + 20 << std::round((0.3 + i / 40.0) * 10) / 10;
+        el("k1", QJsonObject{ { "kind", "ink" }, { "x", 470 }, { "y", 220 }, { "z", 4 }, { "tool", "pen" }, { "color", "blue" }, { "width", 3 }, { "points", pts } });
+        ws->saveObject(boardObj);
     }
 
     {

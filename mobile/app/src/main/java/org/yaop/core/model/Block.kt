@@ -350,6 +350,8 @@ sealed interface Block {
     data class Canvas(
         override val id: String,
         val data: WhiteboardData = WhiteboardData(),
+        /** `canvas_data` as it arrived (spec/whiteboard.md): what the screen does not model survives. */
+        val rawCanvas: String? = null,
         override val indentLevel: Int = 0,
         override val groupId: String? = null,
         override val blockColor: String? = null,

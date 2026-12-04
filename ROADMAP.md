@@ -98,7 +98,9 @@ mobile and desktop, then a test that both pass.
       C++ and Kotlin. Phase 2 done: the Android board reads and writes `wb:` keys (BoardModel),
       migrates old boards on first save, pan/zoom kept per device. Phase 3 done: pen draws / finger
       moves, palm rejection, S Pen eraser end and side button erase, pressure width, Drawing block.
-      Next: web and desktop; Jetpack Ink front-buffered rendering for lower latency.
+      Phase 4 done: web and desktop open and edit the same boards (notes, objects, frames,
+      labelled arrows, pen ink) and Drawing blocks share the wb: format. Next: note → object,
+      frame → collection; Jetpack Ink front-buffered rendering for lower latency.
 - [x] Document-level undo/redo (desktop: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Android still to do).
 - [ ] Translation catalogs (`.ts`, es/en).
 - [ ] Trusted node (§23): thumbnails, video posters, PDF text, compaction, integrity checks;

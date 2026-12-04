@@ -99,6 +99,7 @@ import { ImageViewer } from './ImageViewer';
 import { AudioHero } from './AudioHero';
 import { WeblinkHero, WeblinkSplitPane } from './WeblinkHero';
 import { CollectionView } from './CollectionView';
+import { BoardView } from './WhiteboardCanvas';
 import { VoiceNoteButton } from './VoiceNote';
 import { enrichWebLink, ensureAndEnrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
 import './editor.css';
@@ -1551,6 +1552,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
             </header>
 
             {object.type_id === 'collection' ? <CollectionView object={object} readOnly={readOnly} /> : null}
+            {object.type_id === 'whiteboard' ? <BoardView object={object} readOnly={readOnly} /> : null}
 
             <div
               className="block-list"

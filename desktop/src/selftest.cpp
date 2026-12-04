@@ -1501,6 +1501,7 @@ struct WorkspaceTestAccess {
     {
         ws.applyRemoteObject(remote, kind);
     }
+    static Object *object(Workspace &ws, const QString &id) { return ws.objectPtr(id); }
 };
 
 static void testWorkspaceWebLinkEnrichment()
@@ -1687,6 +1688,55 @@ static void testWorkspaceWebLinkEnrichment()
     restoreEnv();
 }
 
+// Whiteboards (spec/whiteboard.md): an old canvas board reads through the contract, the first
+// edit moves every element to wb: keys and drops the canvas block, removing is removing a key.
+static void testWhiteboardBoard()
+{
+    QTemporaryDir tmp;
+    const QByteArray oldData = qgetenv("XDG_DATA_HOME"), oldCfg = qgetenv("XDG_CONFIG_HOME"),
+                     oldSvc = qgetenv("YAOP_KEYCHAIN_SERVICE"), oldPass = qgetenv("YAOP_VAULT_PASSPHRASE");
+    struct Restore {
+        std::function<void()> f;
+        ~Restore() { f(); }
+    } restore{ [&] {
+        auto put = [](const char *k, const QByteArray &v) { if (v.isEmpty()) qunsetenv(k); else qputenv(k, v); };
+        put("XDG_DATA_HOME", oldData); put("XDG_CONFIG_HOME", oldCfg);
+        put("YAOP_KEYCHAIN_SERVICE", oldSvc); put("YAOP_VAULT_PASSPHRASE", oldPass);
+    } };
+    qputenv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    qputenv("XDG_CONFIG_HOME", tmp.filePath(QStringLiteral("cfg")).toUtf8());
+    qputenv("YAOP_KEYCHAIN_SERVICE", "YAOP-selftest-board");
+    qputenv("YAOP_VAULT_PASSPHRASE", "selftest-passphrase");
+    Workspace ws;
+    ws.initialize();
+    const QString id = ws.createObject(QStringLiteral("whiteboard"), QStringLiteral("Board"));
+    Object o = *WorkspaceTestAccess::object(ws, id);
+    Block canvas;
+    canvas.id = QStringLiteral("c1");
+    canvas.type = BlockType::Canvas;
+    canvas.canvasData = QJsonObject{
+        { "nodes", QJsonArray{ QJsonObject{ { "id", "w1" }, { "kind", "note" }, { "x", 40 }, { "y", 40 }, { "text", "Idea" } },
+                               QJsonObject{ { "id", "w2" }, { "kind", "note" }, { "x", 300 }, { "y", 40 } } } },
+        { "edges", QJsonArray{ QJsonObject{ { "id", "e1" }, { "from", "w1" }, { "to", "w2" } } } } };
+    o.blocks = { canvas };
+    ws.saveObject(o);
+    const QVariantList els = ws.boardElements(id);
+    CHECK(els.size() == 3 && els.last().toMap().value(QStringLiteral("kind")).toString() == QLatin1String("edge"),
+          "board: an old canvas reads as elements, edges last");
+    ws.writeBoardElements(id, { { QStringLiteral("w2"), QVariantMap{ { "kind", "note" }, { "x", 333 }, { "y", 40 }, { "w", 200 }, { "h", 110 }, { "z", 1 }, { "runs", QVariantList{} }, { "color", "yellow" } } } });
+    const Object *after = WorkspaceTestAccess::object(ws, id);
+    CHECK(after->properties.contains(QStringLiteral("wb:w1")) && after->properties.contains(QStringLiteral("wb:e1"))
+              && after->properties.value(QStringLiteral("wb:w2")).toObject().value(QStringLiteral("x")).toDouble() == 333,
+          "board: the first edit writes every element as a wb: key");
+    bool hasCanvas = false;
+    for (const Block &b : after->blocks)
+        hasCanvas = hasCanvas || b.type == BlockType::Canvas;
+    CHECK(!hasCanvas, "board: the old canvas block goes after migrating");
+    ws.writeBoardElements(id, { { QStringLiteral("e1"), QVariant() } });
+    CHECK(!WorkspaceTestAccess::object(ws, id)->properties.contains(QStringLiteral("wb:e1")) && ws.boardElements(id).size() == 2,
+          "board: removing an element removes its key");
+}
+
 // Lists read from the object hash come out in a fixed order: tasks by due date (undated last),
 // objects of a type oldest first. A QHash's order changes from run to run.
 static void testStableListOrder()
@@ -1761,6 +1811,7 @@ int runAll()
     testLinkPreviewPipelines();
     testWorkspaceWebLinkEnrichment();
     testStableListOrder();
+    testWhiteboardBoard();
     if (failures == 0)
         std::printf("SELFTEST OK (0 failures)\n");
     else

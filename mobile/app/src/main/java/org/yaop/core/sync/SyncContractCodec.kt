@@ -594,7 +594,11 @@ object SyncContractCodec {
             }
             is Block.Canvas -> {
                 put("type", "canvas")
-                put("canvas_data", Json.encodeToJsonElement(org.yaop.core.model.whiteboard.WhiteboardData.serializer(), block.data))
+                // spec/whiteboard.md: the same wb:<id> elements as a board; only changed ones are rewritten.
+                val previous = block.rawCanvas?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+                    ?.takeIf { raw -> raw.keys().asSequence().any { it.startsWith(org.yaop.core.model.whiteboard.Board.PREFIX) } }
+                    ?: org.json.JSONObject()
+                put("canvas_data", Json.parseToJsonElement(org.yaop.core.model.whiteboard.BoardModel.applyData(previous, block.data).toString()))
                 put("text", "Whiteboard Canvas")
                 put("runs", buildJsonArray {})
             }
@@ -760,10 +764,19 @@ object SyncContractCodec {
                 blockColor = blockColor,
             )
             "canvas" -> {
-                val canvasData = obj["canvas_data"]?.let {
-                    runCatching { Json.decodeFromJsonElement(org.yaop.core.model.whiteboard.WhiteboardData.serializer(), it) }.getOrNull()
-                } ?: org.yaop.core.model.whiteboard.WhiteboardData(id = id)
-                Block.Canvas(id = id, data = canvasData, indentLevel = indentLevel, groupId = groupId, blockColor = blockColor)
+                val raw = obj["canvas_data"]?.toString()
+                val json = raw?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+                val canvasData = when {
+                    json == null -> org.yaop.core.model.whiteboard.WhiteboardData(id = id)
+                    json.keys().asSequence().any { it.startsWith(org.yaop.core.model.whiteboard.Board.PREFIX) } ->
+                        org.yaop.core.model.whiteboard.BoardModel.toData(json, id)
+                    // Older shapes: Android's own, else the web's (spec/whiteboard.md §Old boards).
+                    else -> obj["canvas_data"]?.let {
+                        runCatching { Json.decodeFromJsonElement(org.yaop.core.model.whiteboard.WhiteboardData.serializer(), it) }.getOrNull()
+                    }?.takeIf { it.nodes.isNotEmpty() || it.strokes.isNotEmpty() || it.sections.isNotEmpty() }
+                        ?: org.yaop.core.model.whiteboard.BoardModel.toData(org.yaop.core.model.whiteboard.Board.fromLegacy(json), id)
+                }
+                Block.Canvas(id = id, data = canvasData, rawCanvas = raw, indentLevel = indentLevel, groupId = groupId, blockColor = blockColor)
             }
             else -> Block.Paragraph(id = id, spans = spans, indentLevel = indentLevel, groupId = groupId, blockColor = blockColor)
         }

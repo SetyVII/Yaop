@@ -240,7 +240,8 @@ function BlockBody({ block, placeholder, hidden = 0 }: { block: Block; placehold
     case 'bookmark':
       return <BookmarkBlock block={block} />;
     case 'canvas':
-      return <WhiteboardCanvas block={block} />;
+      // On a whiteboard object the board view shows (and migrates) it; here it would be drawn twice.
+      return <CanvasBlock block={block} objectId={api.objectId} />;
     default:
       return <BlockText block={block} placeholder={placeholder} label={t.blocks.paragraph} />;
   }
@@ -972,4 +973,11 @@ function webCardSize(viewMode: string): WebCardSize {
 
 function orbOfType(typeId: string) {
   return ORB_BY_TYPE[typeId] ?? 'note';
+}
+
+function CanvasBlock({ block, objectId }: { block: Block; objectId: string }) {
+  const ws = useWorkspace();
+  // On a whiteboard object the board view shows (and migrates) it; here it would be drawn twice.
+  if (ws.get(objectId)?.type_id === 'whiteboard') return null;
+  return <WhiteboardCanvas block={block} />;
 }

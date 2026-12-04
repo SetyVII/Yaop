@@ -30,6 +30,12 @@ HLC, and deleting an element is removing its key. The board keeps no list of its
   object with a string `kind` is not an element (and is kept too).
 - The viewport (pan, zoom) is local to each device and never synced.
 
+## Drawing blocks
+
+A `canvas` block (the **Drawing** block of a note) holds the same elements in its `canvas_data`:
+an object whose `wb:<id>` keys follow the table above. The whole block merges as one value (one
+person's quick sketch). An older `canvas_data` in one of the shapes below is read the same way.
+
 ## Links
 
 A board's `links` (`spec/object.md`) also add the `object_id` of each `object` element and the
