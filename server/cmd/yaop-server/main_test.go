@@ -27,7 +27,7 @@ func TestFlagsOfTheBlindBinary(t *testing.T) {
 	if cfg.dataDir != "/tmp/f0-2" {
 		t.Fatalf("data dir: %q", cfg.dataDir)
 	}
-	if cfg.runFsck || cfg.runHealth || !cfg.enableMDNS {
+	if cfg.runFsck || cfg.runHealth || cfg.accountInfo || cfg.deleteAccount || !cfg.enableMDNS {
 		t.Fatalf("defaults changed: %+v", cfg)
 	}
 

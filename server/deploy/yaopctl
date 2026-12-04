@@ -1,0 +1,335 @@
+#!/usr/bin/env bash
+# yaopctl — CLI for managing a YAOP blind sync server.
+# Installed by server/deploy/install.sh to /usr/local/bin/yaopctl.
+
+set -euo pipefail
+
+ENV_FILE="${YAOP_ENV_FILE:-/etc/yaop-server.env}"
+if [[ -f "$ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
+
+YAOP_BIN="${YAOP_BIN:-/usr/local/bin/yaop-server}"
+YAOP_SERVICE="${YAOP_SERVICE:-yaop-server}"
+YAOP_USER="${YAOP_USER:-yaop}"
+YAOP_DATA_DIR="${YAOP_DATA_DIR:-/var/lib/yaop-server}"
+YAOP_PORT="${YAOP_PORT:-8765}"
+YAOP_PUBLIC_URL="${YAOP_PUBLIC_URL:-}"
+YAOP_MODE="${YAOP_MODE:-lan}"
+YAOP_LOCAL_URL="http://127.0.0.1:${YAOP_PORT}"
+
+die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+note() { printf '==> %s\n' "$*"; }
+
+require_root() {
+  if [[ $EUID -ne 0 ]]; then
+    die "this command requires root privileges (try: sudo yaopctl $*)"
+  fi
+}
+
+run_as_service_user() {
+  require_root "$@"
+  if id -u "$YAOP_USER" >/dev/null 2>&1; then
+    su -s /bin/sh "$YAOP_USER" -c "$1"
+  else
+    sh -c "$1"
+  fi
+}
+
+read_master_token() {
+  local token_file="${YAOP_DATA_DIR}/bearer.token"
+  [[ -r "$token_file" ]] || die "cannot read ${token_file} (run with sudo)"
+  tr -d '[:space:]' < "$token_file"
+}
+
+detect_public_url() {
+  if [[ -n "$YAOP_PUBLIC_URL" ]]; then
+    printf '%s' "$YAOP_PUBLIC_URL"
+    return 0
+  fi
+  local ip
+  ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' \
+    || hostname -I 2>/dev/null | awk '{print $1}' \
+    || echo "127.0.0.1")"
+  printf 'http://%s:%s' "$ip" "$YAOP_PORT"
+}
+
+pretty_json() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -m json.tool 2>/dev/null || cat
+  else
+    cat
+  fi
+}
+
+api_call() {
+  local method="$1" path="$2" body="${3:-}"
+  local token
+  token="$(read_master_token)"
+  if [[ -n "$body" ]]; then
+    curl -fsS -X "$method" \
+      -H "Authorization: Bearer ${token}" \
+      -H "Content-Type: application/json" \
+      -d "$body" \
+      "${YAOP_LOCAL_URL}${path}"
+  else
+    curl -fsS -X "$method" \
+      -H "Authorization: Bearer ${token}" \
+      "${YAOP_LOCAL_URL}${path}"
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+yaopctl — YAOP blind sync server CLI
+
+Usage: yaopctl <command> [arguments]
+
+Service:
+  status                        Show systemd state, /health, and sync status
+  start | stop | restart        Control the yaop-server systemd service
+  logs [-f] [-n <lines>]        Show server logs (journalctl)
+  health                        Check local /health endpoint (exit 0/1)
+
+Pairing & devices:
+  pair [--url <url>] [--raw]    Print first-device setup QR (or raw payload with --raw)
+  devices list                  List enrolled devices
+  devices enroll <id> [name]    Enroll a device and print its bearer token
+  devices revoke <id>           Revoke an enrolled device's access
+
+Account & maintenance:
+  account info                  Show configured password sign-in username
+  account delete [--yes]        Delete the password sign-in account (keeps encrypted vault)
+  backup <file.tar.gz>          Back up server data, database, and keys
+  fsck                          Verify cryptographic integrity of admin records
+  token                         Print master enrollment bearer token (keep private)
+  wipe [--yes]                  Stop server and permanently erase all server data & secrets
+
+Other:
+  version                       Show paths, mode, and URL configuration
+  help                          Show this help
+EOF
+}
+
+cmd_status() {
+  local state="unknown"
+  if command -v systemctl >/dev/null 2>&1; then
+    state="$(systemctl is-active "$YAOP_SERVICE" 2>/dev/null || true)"
+  fi
+  echo "Service:    ${YAOP_SERVICE} (${state})"
+  echo "Mode:       ${YAOP_MODE}"
+  echo "Public URL: $(detect_public_url)"
+  echo "Data dir:   ${YAOP_DATA_DIR}"
+  echo ""
+  if curl -fsS "${YAOP_LOCAL_URL}/health" >/tmp/yaopctl_health.$$ 2>/dev/null; then
+    echo "Health (${YAOP_LOCAL_URL}/health):"
+    pretty_json < /tmp/yaopctl_health.$$
+    rm -f /tmp/yaopctl_health.$$
+  else
+    rm -f /tmp/yaopctl_health.$$
+    echo "Health:     UNREACHABLE (${YAOP_LOCAL_URL}/health)"
+  fi
+  if [[ -r "${YAOP_DATA_DIR}/bearer.token" ]]; then
+    echo ""
+    echo "Sync status:"
+    api_call GET /v1/sync/status 2>/dev/null | pretty_json || echo "  (unavailable)"
+  fi
+}
+
+cmd_service() {
+  local action="$1"
+  require_root "$action"
+  systemctl "$action" "$YAOP_SERVICE"
+  note "${YAOP_SERVICE}: ${action} ok ($(systemctl is-active "$YAOP_SERVICE" 2>/dev/null || true))"
+}
+
+cmd_logs() {
+  local follow=0 lines=100
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -f|--follow) follow=1; shift ;;
+      -n|--lines)  lines="${2:?--lines requires a number}"; shift 2 ;;
+      *)           die "unknown logs option: $1" ;;
+    esac
+  done
+  if [[ "$follow" -eq 1 ]]; then
+    exec journalctl -u "$YAOP_SERVICE" -n "$lines" -f
+  else
+    exec journalctl -u "$YAOP_SERVICE" -n "$lines" --no-pager
+  fi
+}
+
+cmd_health() {
+  if curl -fsS "${YAOP_LOCAL_URL}/health" | pretty_json; then
+    return 0
+  fi
+  die "server is not healthy at ${YAOP_LOCAL_URL}/health"
+}
+
+cmd_pair() {
+  require_root pair
+  local url="" raw=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --url) url="${2:?--url requires a value}"; shift 2 ;;
+      --raw) raw=1; shift ;;
+      *)     die "unknown pair option: $1" ;;
+    esac
+  done
+  [[ -n "$url" ]] || url="$(detect_public_url)"
+
+  local payload
+  payload="$(run_as_service_user "'${YAOP_BIN}' -data-dir '${YAOP_DATA_DIR}' -print-setup -public-url '${url}'")"
+  [[ -n "$payload" ]] || die "could not generate setup payload"
+
+  if [[ "$raw" -eq 1 ]]; then
+    printf '%s\n' "$payload"
+    return 0
+  fi
+  echo "Server URL: ${url}"
+  echo "Scan from YAOP onboarding -> Connect a server (keep private; carries master token):"
+  echo ""
+  if command -v qrencode >/dev/null 2>&1; then
+    printf '%s' "$payload" | qrencode -t ansiutf8
+  else
+    echo "$payload"
+    echo ""
+    echo "(Install 'qrencode' to render this payload as a terminal QR code.)"
+  fi
+}
+
+cmd_devices() {
+  local sub="${1:-list}"
+  shift || true
+  case "$sub" in
+    list|ls)
+      require_root devices list
+      api_call GET /v1/devices | pretty_json
+      ;;
+    enroll)
+      require_root devices enroll
+      local dev_id="${1:-}" dev_name="${2:-}"
+      [[ -n "$dev_id" ]] || die "usage: yaopctl devices enroll <device_id> [name]"
+      [[ -n "$dev_name" ]] || dev_name="$dev_id"
+      local body
+      body="$(printf '{"device_id":"%s","name":"%s"}' "${dev_id//\"/}" "${dev_name//\"/}")"
+      api_call POST /v1/devices/enroll "$body" | pretty_json
+      ;;
+    revoke|rm|delete)
+      require_root devices revoke
+      local dev_id="${1:-}"
+      [[ -n "$dev_id" ]] || die "usage: yaopctl devices revoke <device_id>"
+      api_call DELETE "/v1/devices/${dev_id}" >/dev/null
+      note "Revoked device '${dev_id}'."
+      ;;
+    *)
+      die "unknown devices subcommand: ${sub} (use: list | enroll | revoke)"
+      ;;
+  esac
+}
+
+cmd_account() {
+  local sub="${1:-info}"
+  shift || true
+  case "$sub" in
+    info|show|status)
+      require_root account info
+      run_as_service_user "'${YAOP_BIN}' -data-dir '${YAOP_DATA_DIR}' -account-info"
+      ;;
+    delete|rm|remove)
+      require_root account delete
+      local yes=0
+      [[ "${1:-}" == "--yes" || "${1:-}" == "-y" ]] && yes=1
+      if [[ "$yes" -eq 0 ]]; then
+        printf 'Delete the server password sign-in account (encrypted vault data is kept)? [y/N] '
+        local ans
+        read -r ans
+        [[ "$ans" =~ ^[Yy]$ ]] || { echo "Cancelled."; return 0; }
+      fi
+      run_as_service_user "'${YAOP_BIN}' -data-dir '${YAOP_DATA_DIR}' -delete-account"
+      if systemctl is-active --quiet "$YAOP_SERVICE" 2>/dev/null; then
+        systemctl restart "$YAOP_SERVICE"
+      fi
+      note "Password sign-in account removed and server reloaded."
+      ;;
+    *)
+      die "unknown account subcommand: ${sub} (use: info | delete)"
+      ;;
+  esac
+}
+
+cmd_backup() {
+  require_root backup
+  local out="${1:-yaop-server-backup-$(date -u +%Y%m%d-%H%M%S).tar.gz}"
+  local was_active=0
+  if systemctl is-active --quiet "$YAOP_SERVICE" 2>/dev/null; then
+    was_active=1
+    note "Pausing ${YAOP_SERVICE} briefly for a consistent SQLite snapshot..."
+    systemctl stop "$YAOP_SERVICE"
+  fi
+  tar -C "$YAOP_DATA_DIR" -czf "$out" .
+  chmod 0600 "$out"
+  if [[ "$was_active" -eq 1 ]]; then
+    systemctl start "$YAOP_SERVICE"
+  fi
+  note "Backup written to ${out} (mode 0600; includes master.key and bearer.token — store safely)."
+}
+
+cmd_fsck() {
+  require_root fsck
+  run_as_service_user "'${YAOP_BIN}' -data-dir '${YAOP_DATA_DIR}' -fsck"
+}
+
+cmd_token() {
+  require_root token
+  read_master_token
+  echo ""
+}
+
+cmd_wipe() {
+  require_root wipe
+  local yes=0
+  [[ "${1:-}" == "--yes" ]] && yes=1
+  if [[ "$yes" -eq 0 ]]; then
+    echo "WARNING: This permanently deletes ALL encrypted sync logs, blobs, devices, sign-in account, and secrets in:"
+    echo "  ${YAOP_DATA_DIR}"
+    printf 'Type WIPE to confirm: '
+    local ans
+    read -r ans
+    [[ "$ans" == "WIPE" ]] || { echo "Cancelled."; return 0; }
+  fi
+  systemctl stop "$YAOP_SERVICE" 2>/dev/null || true
+  rm -rf "${YAOP_DATA_DIR:?}"/*
+  run_as_service_user "'${YAOP_BIN}' -data-dir '${YAOP_DATA_DIR}' -init-secrets"
+  systemctl start "$YAOP_SERVICE" 2>/dev/null || true
+  note "Server data wiped and fresh secrets initialized. Run 'sudo yaopctl pair' to enroll your first device."
+}
+
+cmd_version() {
+  echo "yaopctl (YAOP blind sync server CLI)"
+  echo "  binary:     ${YAOP_BIN}"
+  echo "  service:    ${YAOP_SERVICE}"
+  echo "  mode:       ${YAOP_MODE}"
+  echo "  public_url: $(detect_public_url)"
+  echo "  data_dir:   ${YAOP_DATA_DIR}"
+}
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+  status)               cmd_status "$@" ;;
+  start|stop|restart)   cmd_service "$cmd" ;;
+  logs)                 cmd_logs "$@" ;;
+  health)               cmd_health "$@" ;;
+  pair|qr)              cmd_pair "$@" ;;
+  devices|device)       cmd_devices "$@" ;;
+  account)              cmd_account "$@" ;;
+  backup)               cmd_backup "$@" ;;
+  fsck)                 cmd_fsck "$@" ;;
+  token)                cmd_token "$@" ;;
+  wipe|reset)           cmd_wipe "$@" ;;
+  version|--version|-v) cmd_version ;;
+  help|--help|-h)       usage ;;
+  *)                    echo "Unknown command: $cmd" >&2; usage >&2; exit 1 ;;
+esac

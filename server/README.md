@@ -190,15 +190,35 @@ Environment variables: `YAOP_LISTEN`, `YAOP_DATA_DIR`, `YAOP_ALLOWED_ORIGINS`, `
 `YAOP_BEARER_TOKEN`. Maintenance (purging snapshots and pairings) runs every 15 minutes and also
 when a bootstrap is promoted.
 
-## Deploying (systemd + Caddy)
+## Deploying (Linux installer + `yaopctl` CLI)
 
-Examples in `deploy/`:
+One-shot installer for Ubuntu, Debian, Fedora, RHEL, Arch and openSUSE (installs dependencies, Go ≥ 1.24, builds `yaop-server`, sets up systemd, optional Caddy HTTPS, optional web client, and installs the `yaopctl` admin CLI):
 
-- `yaop-server.service`: user `yaop`, listens only on `127.0.0.1:8765`, data in
-  `/var/lib/yaop-server`, systemd hardening.
-- `Caddyfile`: automatic HTTPS + `flush_interval -1` for the SSE stream.
+```bash
+# Home PC / LAN (0.0.0.0:8765 + mDNS)
+sudo ./server/deploy/install.sh
 
-Or `docker compose up -d --build` with `compose.yaml`.
+# VPS with automatic HTTPS via Caddy (custom domain or auto <ip>.sslip.io)
+sudo ./server/deploy/install.sh --domain yaop.example.com
+sudo ./server/deploy/install.sh --vps --domain auto --with-web
+```
+
+Manage the installed server with `yaopctl` (`yaopctl help`):
+
+```bash
+yaopctl status                    # service state, /health and sync status
+sudo yaopctl pair                 # show first-device setup QR
+sudo yaopctl devices list         # list enrolled devices
+sudo yaopctl devices revoke <id>  # revoke a device
+sudo yaopctl account info         # show sign-in username
+sudo yaopctl account delete       # delete password sign-in account
+sudo yaopctl backup backup.tar.gz # consistent backup of DB + keys
+sudo yaopctl fsck                 # verify AES-GCM integrity
+yaopctl logs -f                   # follow server logs
+sudo yaopctl wipe                 # reset server data and re-init secrets
+```
+
+Manual systemd + Caddy examples also live in `deploy/` (`yaop-server.service`, `Caddyfile`), or run `docker compose up -d --build` with `compose.yaml`.
 
 ## Internal packages
 

@@ -37,6 +37,8 @@ type cliConfig struct {
 	printSetup     bool
 	publicURL      string
 	webDir         string
+	accountInfo    bool
+	deleteAccount  bool
 }
 
 // registerFlags declares the command line of the BLIND server: everything the
@@ -54,12 +56,19 @@ func registerFlags(fs *flag.FlagSet) *cliConfig {
 	fs.BoolVar(&c.printSetup, "print-setup", false, "Print the first-device setup QR payload (pipe it to qrencode -t ansiutf8) and exit")
 	fs.StringVar(&c.publicURL, "public-url", envString("YAOP_PUBLIC_URL", ""), "URL devices use to reach this server (for -print-setup)")
 	fs.StringVar(&c.webDir, "serve-web", envString("YAOP_SERVE_WEB", ""), "Serve the web client from this directory (empty: disabled). Intended for LAN or VPN")
+	fs.BoolVar(&c.accountInfo, "account-info", false, "Print the configured password sign-in account username and exit")
+	fs.BoolVar(&c.deleteAccount, "delete-account", false, "Delete the password sign-in account record and exit")
 	return c
 }
 
 func main() {
 	fs := flag.NewFlagSet("yaop-server", flag.ExitOnError)
 	cfg := registerFlags(fs)
+	fs.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: yaop-server [flags]\n\n")
+		fmt.Fprintf(os.Stderr, "For service management (pair, devices, account, backup, logs), use: yaopctl --help\n\nFlags:\n")
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		log.Fatalf("Fatal: %v", err)
 	}
@@ -113,13 +122,31 @@ func main() {
 	}
 	defer st.Close()
 
-	// 4. Offline fsck mode
+	// 4. Offline admin modes (fsck / account management)
 	if cfg.runFsck {
 		log.Printf("Running cryptographic fsck on %s ...", dbPath)
 		if err := st.Fsck(); err != nil {
 			log.Fatalf("Fsck failed: %v", err)
 		}
 		log.Printf("Fsck completed: 100%% of records decrypted and authenticated with GCM tag.")
+		return
+	}
+	if cfg.accountInfo {
+		var acc struct {
+			Username string `json:"username"`
+		}
+		if err := st.Get("system", "account", &acc); err != nil || acc.Username == "" {
+			fmt.Println("No password sign-in account configured.")
+			return
+		}
+		fmt.Printf("Username: %s\n", acc.Username)
+		return
+	}
+	if cfg.deleteAccount {
+		if err := st.Delete("system", "account"); err != nil {
+			log.Fatalf("Fatal deleting account: %v", err)
+		}
+		fmt.Println("Sign-in account deleted.")
 		return
 	}
 
