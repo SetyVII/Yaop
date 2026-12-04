@@ -502,6 +502,7 @@ void Workspace::saveObject(const Object &object, EditorModel *editor)
     // keep the derived links current (spec/object.md) so graph and queries read them, instead
     // of re-deriving every object's links from its wire on each graph build
     local.links = deriveLinks(local.toJson(true));
+    local.propertyLinks = derivePropertyLinks(local.id, local.properties);
     m_objects.insert(local.id, local);
     m_store->putObject(local);
 

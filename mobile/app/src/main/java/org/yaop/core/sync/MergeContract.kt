@@ -774,6 +774,36 @@ object MergeContract {
         return out.toList()
     }
 
+    private val LEADING_DATE = Regex("""^\d{4}-\d{2}-\d{2}""")
+    private val PROPERTY_LINK_SKIP = setOf("blocks", "aliases", "summary", "icon", "cover", "pinned", "is_template")
+
+    /**
+     * `property_links` a client writes on save (spec/object.md §property_links): from the wire
+     * properties alone, same as Go DerivePropertyLinks, C++ derivePropertyLinks and web.
+     */
+    fun derivePropertyLinks(id: String, props: JSONObject): List<String> {
+        val out = sortedSetOf<String>()
+        fun dateOrNull(s: String): String? = if (LEADING_DATE.containsMatchIn(s)) "daily-" + s.substring(0, 10) else null
+        for (key in props.keys()) {
+            if (key in PROPERTY_LINK_SKIP) continue
+            when (val v = props.opt(key)) {
+                is String -> dateOrNull(v)?.let { out += it }
+                is JSONArray -> for (i in 0 until v.length()) {
+                    val s = v.opt(i) as? String ?: continue
+                    if (key == "tags") {
+                        val name = s.trim()
+                        if (name.removePrefix("#").isBlank()) continue
+                        out += if (name.startsWith("tag_")) name else tagKey(name)
+                    } else if (s.isNotEmpty()) {
+                        out += dateOrNull(s) ?: s
+                    }
+                }
+            }
+        }
+        out.remove(id)
+        return out.toList()
+    }
+
     /** Canonical tag object id for a tag name (spec/object.md); same as Go TagKey and C++ tagKey. */
     fun tagKey(name: String): String {
         val n = name.trim().removePrefix("#").trim().lowercase().replace(" ", "_")

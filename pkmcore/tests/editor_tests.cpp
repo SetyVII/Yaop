@@ -821,6 +821,25 @@ static void testConformanceExtendStandard()
     }
 }
 
+// spec/fixtures/property_links/derive.json: the property_links a client writes on save.
+static void testConformancePropertyLinks()
+{
+    QFile f(specDir() + QStringLiteral("/property_links/derive.json"));
+    CHECK(f.open(QIODevice::ReadOnly), "property_links fixture present");
+    for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String("cases")).toArray()) {
+        const QJsonObject c = v.toObject();
+        QStringList want;
+        for (const QJsonValue &e : c.value(QLatin1String("expect")).toArray())
+            want.append(e.toString());
+        const QStringList got = derivePropertyLinks(c.value(QLatin1String("id")).toString(),
+                                                    c.value(QLatin1String("properties")).toObject());
+        if (got != want)
+            std::printf("  property_links %s\n    want %s\n    got  %s\n", qPrintable(c.value(QLatin1String("name")).toString()),
+                        qPrintable(want.join(QLatin1Char(','))), qPrintable(got.join(QLatin1Char(','))));
+        CHECK(got == want, qPrintable(QStringLiteral("property_links ") + c.value(QLatin1String("name")).toString()));
+    }
+}
+
 // spec/fixtures/journal/day_start.json: the same journal day on every client.
 static void testConformanceDayStart()
 {
@@ -1585,6 +1604,7 @@ int runEditorTests()
     testConformanceWhiteboard();
     testConformanceCustomTypeOps();
     testConformanceExtendStandard();
+    testConformancePropertyLinks();
     testConformanceObjectRoundTrip();
     testConformanceStamp();
     testConformanceMerge();

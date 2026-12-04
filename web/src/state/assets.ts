@@ -147,7 +147,9 @@ export async function uploadImageBytes(
       asset_id: assetId,
       mime,
       file_name: cleanName || `${assetId}.${ext}`,
+      size: bytes.length,
       chunks,
+      chunk_size: CHUNK_BYTES,
       total_plain_size: bytes.length,
     },
   });
@@ -272,7 +274,9 @@ export async function uploadBinaryAsset(
       asset_id: assetId,
       mime,
       file_name: file.name || `${assetId}.${typeId === 'pdf' ? 'pdf' : 'mp3'}`,
+      size: bytes.length,
       chunks,
+      chunk_size: CHUNK_BYTES,
       total_plain_size: bytes.length,
     },
   });

@@ -134,6 +134,38 @@ export function tagKey(name: string): string {
   return 'tag_' + key;
 }
 
+const LEADING_DATE = /^\d{4}-\d{2}-\d{2}/;
+const PROPERTY_LINK_SKIP = new Set(['blocks', 'aliases', 'summary', 'icon', 'cover', 'pinned', 'is_template']);
+
+/**
+ * The `property_links` a client writes on save (`spec/object.md` §property_links): from the
+ * properties alone, same as Go `DerivePropertyLinks`, Kotlin and C++.
+ */
+export function derivePropertyLinks(id: string, props: JsonObject): string[] {
+  const out = new Set<string>();
+  const dateOf = (s: string): string | null => (LEADING_DATE.test(s) ? `daily-${s.slice(0, 10)}` : null);
+  for (const [key, value] of Object.entries(props)) {
+    if (PROPERTY_LINK_SKIP.has(key)) continue;
+    if (typeof value === 'string') {
+      const d = dateOf(value);
+      if (d !== null) out.add(d);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item !== 'string') continue;
+        if (key === 'tags') {
+          const name = item.trim();
+          if (name.replace(/^#/, '').trim() === '') continue;
+          out.add(name.startsWith('tag_') ? name : tagKey(name));
+        } else if (item !== '') {
+          out.add(dateOf(item) ?? item);
+        }
+      }
+    }
+  }
+  out.delete(id);
+  return [...out].sort(compareCodePoints);
+}
+
 /**
  * `property_links` of `spec/object.md`: keeps the ids that still appear as a property value, as
  * `tagKey(value)` or as `daily-<value>` (`spec/merge.md` §Merge 6).

@@ -9,6 +9,15 @@ import org.junit.Test
 class DomainModelTest {
 
     @Test
+    fun unknownTaskOptionsAreKept() {
+        assertEquals("done", DefaultTypes.normalizeStatusOption("opt_done"))
+        assertEquals("waiting", DefaultTypes.normalizeStatusOption("waiting"))
+        assertEquals("high", DefaultTypes.normalizePriorityOption("alta"))
+        assertEquals("urgent", DefaultTypes.normalizePriorityOption("urgent"))
+        assertNull(DefaultTypes.normalizePriorityOption(null))
+    }
+
+    @Test
     fun taskStatus_fromId_normalizesCorrectly() {
         assertEquals(TaskStatus.DONE, TaskStatus.fromId("done"))
         assertEquals(TaskStatus.DONE, TaskStatus.fromId("DONE"))

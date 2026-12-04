@@ -6,7 +6,7 @@
 import { HybridLogicalClock, compareHlc, hlcNodeFor } from '../core/merge/hlc';
 import { stamp } from '../core/merge/stamp';
 import { merge } from '../core/merge/merge';
-import { deriveLinks, tagKey } from '../core/merge/blocks';
+import { deriveLinks, derivePropertyLinks, tagKey } from '../core/merge/blocks';
 import { tagColorHex, tagColorName, tagDefaultColor } from '../core/model/tagcolor';
 import { changeType, isFixedType } from '../core/merge/merge';
 import { metaOf, readWireObject, wireObjectJson, type WireObject } from '../core/model/wireobject';
@@ -494,7 +494,7 @@ export class Workspace {
       blocks: normalizeBlocks(Array.isArray(rawBlocks) ? rawBlocks : []),
     };
     saved.links = deriveLinks(saved);
-    saved.property_links = this.derivePropertyLinks(saved);
+    saved.property_links = derivePropertyLinks(saved.id, saved.properties);
     this.objects.set(saved.id, saved);
     // Avoid rebuilding vault-wide backlink/tag caches on ordinary text edits.
     if (

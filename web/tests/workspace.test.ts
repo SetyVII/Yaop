@@ -298,7 +298,7 @@ describe('workspace: indexes', () => {
     expect(ws.backlinks(target.id)).toContain(source.id);
 
     const author = await ws.create({ typeId: 'person', title: 'Carlos Ruiz Zafón' });
-    const book = await ws.create({ typeId: 'book', title: 'La sombra del Viento', properties: { author: author.id } });
+    const book = await ws.create({ typeId: 'book', title: 'La sombra del Viento', properties: { author: [author.id] } });
     expect(book.property_links).toContain(author.id);
     expect(ws.backlinks(author.id)).toContain(book.id);
     ws.lock();

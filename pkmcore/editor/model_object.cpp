@@ -1,5 +1,7 @@
 #include "model.h"
+#include <QRegularExpression>
 #include <QSet>
+#include <algorithm>
 #include <functional>
 
 #include <QJsonArray>
@@ -145,8 +147,9 @@ QJsonObject Object::toJson(bool forWire) const
         o.insert("title_runs", titleRuns);
     o.insert("content", forWire ? blocksToMarkdown(blocks) : content);
     o.insert("properties", props);
-    if (!propertyLinks.isEmpty())
-        o.insert("property_links", QJsonArray::fromStringList(propertyLinks));
+    const QStringList propLinks = forWire ? derivePropertyLinks(id, props) : propertyLinks;
+    if (!propLinks.isEmpty())
+        o.insert("property_links", QJsonArray::fromStringList(propLinks));
     o.insert("links", QJsonArray::fromStringList(links));
     o.insert("created_at", createdAt);
     o.insert("updated_at", updatedAt);
@@ -358,6 +361,47 @@ QString tagKey(const QString &name)
         if (ch.isLetter() || ch.isDigit() || ch == QLatin1Char('_'))
             out += ch;
     return out;
+}
+
+QStringList derivePropertyLinks(const QString &id, const QJsonObject &properties)
+{
+    static const QSet<QString> skip{ "blocks", "aliases", "summary", "icon", "cover", "pinned", "is_template" };
+    static const QRegularExpression leadingDate(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}"));
+    const auto dateOf = [](const QString &s) {
+        return leadingDate.match(s).hasMatch() ? QStringLiteral("daily-") + s.left(10) : QString();
+    };
+    QSet<QString> out;
+    for (auto it = properties.begin(); it != properties.end(); ++it) {
+        if (skip.contains(it.key()))
+            continue;
+        if (it.value().isString()) {
+            const QString d = dateOf(it.value().toString());
+            if (!d.isEmpty())
+                out.insert(d);
+            continue;
+        }
+        for (const QJsonValue &item : it.value().toArray()) {
+            if (!item.isString())
+                continue;
+            const QString s = item.toString();
+            if (it.key() == QLatin1String("tags")) {
+                const QString name = s.trimmed();
+                QString bare = name;
+                if (bare.startsWith(QLatin1Char('#')))
+                    bare = bare.mid(1);
+                if (bare.trimmed().isEmpty())
+                    continue;
+                out.insert(name.startsWith(QLatin1String("tag_")) ? name : tagKey(name));
+            } else if (!s.isEmpty()) {
+                const QString d = dateOf(s);
+                out.insert(d.isEmpty() ? s : d);
+            }
+        }
+    }
+    out.remove(id);
+    QStringList list(out.begin(), out.end());
+    std::sort(list.begin(), list.end());
+    return list;
 }
 
 QStringList deriveLinks(const QJsonObject &wire)

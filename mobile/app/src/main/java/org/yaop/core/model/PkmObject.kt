@@ -214,11 +214,27 @@ data class AssetMeta(
  * Built-in default types (spec/object.md).
  */
 object DefaultTypes {
-    fun normalizeStatusOption(optionId: String?): String =
-        TaskStatus.fromId(optionId).id
+    /**
+     * Older aliases (`opt_done`, `hecho`…) become the canonical id; any other id is kept as it
+     * arrived (spec/types.md: an option this client does not know is never rewritten).
+     */
+    fun normalizeStatusOption(optionId: String?): String? {
+        val raw = optionId?.trim()
+        if (raw.isNullOrEmpty()) return optionId
+        return if (raw.lowercase() in STATUS_ALIASES) TaskStatus.fromId(raw).id else optionId
+    }
 
-    fun normalizePriorityOption(optionId: String?): String? =
-        TaskPriority.fromId(optionId)?.id
+    fun normalizePriorityOption(optionId: String?): String? {
+        val raw = optionId?.trim()
+        if (raw.isNullOrEmpty()) return optionId
+        return TaskPriority.fromId(raw)?.id ?: optionId
+    }
+
+    private val STATUS_ALIASES = setOf(
+        "opt_done", "done", "hecho", "completada", "completed",
+        "opt_in_progress", "in_progress", "doing", "en_progreso",
+        "opt_todo", "todo",
+    )
 
     fun normalizeObject(obj: PkmObject): PkmObject {
         val canonicalTypeId = obj.typeId

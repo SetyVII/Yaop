@@ -185,6 +185,21 @@ decrypt and apply (below) → `pull(since_seq=covered_seq)`.
 - The `media_<asset>` object (kind `asset_meta`) declares, encrypted:
   `{ "asset_wire_id": …, "chunks": N, "chunk_size": 4194304, "total_plain_size": … }` — plus
   the MIME type and file name, which **never** go in the upload session (only here, encrypted).
+- **The media object** (`media_<asset id>`, type `image`, `audio` or `pdf`) carries in
+  `properties`, on every client that creates it:
+
+  | key | value |
+  |---|---|
+  | `asset_id` | the asset id (without `media_`) |
+  | `file_name` | original file name |
+  | `mime` | MIME type |
+  | `size` | plaintext bytes (what the user sees as the file size) |
+  | `duration` | seconds, audio only, when known |
+  | `chunks` | number of encrypted chunks, ≥ 1; without it the asset cannot be downloaded |
+  | `chunk_size` | plaintext bytes per chunk (`4194304`) |
+  | `total_plain_size` | plaintext bytes of the whole file |
+  | `asset_wire_id` | optional; blind id the chunks live under (default: blind id of the media object) |
+
 - On-demand download chunk by chunk (the server serves chunk n with its size metadata; clients
   ask for the chunk map first); server dedup by hash of the chunk **ciphertext** (product §15.4).
 - Thumbnails: same mechanism, domain `thumbs`, always downloaded (15–30 KB, product §17.3).

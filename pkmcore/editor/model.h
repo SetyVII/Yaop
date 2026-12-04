@@ -256,6 +256,8 @@ QStringList deriveLinks(const QJsonObject &wire);
 inline QString normalizeTypeId(const QString &raw) { return raw.trimmed().toLower(); }
 // Canonical tag object id for a tag name (spec/object.md): tag_ + lowercase, spaces→_, letters/digits/_.
 QString tagKey(const QString &name);
+// `property_links` written on save (spec/object.md §property_links): from the properties alone.
+QStringList derivePropertyLinks(const QString &id, const QJsonObject &properties);
 
 // ---------------------------------------------------------------------------
 // Object + ObjectType

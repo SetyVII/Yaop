@@ -142,10 +142,19 @@ Ordered set without duplicates, without the object's own id, of:
 
 ## `property_links`
 
-Clients emit the targets of their properties:
-- a relation adds its ids;
-- `tags` adds `tagKey(name)`;
-- a date adds `daily-<date>`.
+Every client writes them on save from `properties` alone, with the same rule (no type
+definitions, no look-up of which objects exist), so they never depend on the device:
+
+- `blocks`, `aliases`, `summary`, `icon`, `cover`, `pinned` and `is_template` add nothing;
+- `tags`: each non-blank name adds `tagKey(name)` (a value already starting with `tag_` is kept);
+- any other key holding a **list**: each non-empty string adds `daily-<first 10 chars>` when it
+  starts with `YYYY-MM-DD`, otherwise the string itself (a relation id);
+- any other key holding a **string**: it adds `daily-<first 10 chars>` when it starts with
+  `YYYY-MM-DD`, otherwise nothing;
+- objects, numbers and booleans add nothing;
+- the object's own id is left out; the result is sorted (code points) without duplicates.
+
+Fixture: `fixtures/property_links/derive.json`.
 
 The merge and the server keep only the ids still present in `properties`, comparing by value,
 by `tagKey(value)` and by `daily-<value>`.

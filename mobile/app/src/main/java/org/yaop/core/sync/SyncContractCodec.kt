@@ -159,25 +159,6 @@ object SyncContractCodec {
     }
 
     /** Object-ref / tag / date-property targets, the property half of spec/object.md links. */
-    private fun propertyLinks(obj: PkmObject): List<String> {
-        val out = sortedSetOf<String>()
-        for ((rawKey, value) in obj.properties) {
-            val key = rawKey
-            when (value) {
-                is PropertyValue.ObjectRelation -> value.targetObjectIds.filter { it.isNotBlank() }.forEach { out += it }
-                is PropertyValue.MultiSelect -> if (key == "tags") value.selectedOptionIds.forEach { raw ->
-                    val clean = raw.trim().removePrefix("#")
-                    if (clean.isNotBlank()) out += if (clean.startsWith("tag_")) clean else MergeContract.tagKey(clean)
-                }
-                is PropertyValue.DateRange -> value.startDate.removePrefix("@").trim().take(10)
-                    .takeIf { Regex("""\d{4}-\d{2}-\d{2}""").matches(it) }?.let { out += "daily-$it" }
-                else -> Unit
-            }
-        }
-        out.remove(obj.id)
-        return out.toList()
-    }
-
     fun toServerJson(obj: PkmObject): JSONObject {
         val normalized = DefaultTypes.normalizeObject(obj)
         val raw = normalized.wireProps?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
@@ -226,7 +207,7 @@ object SyncContractCodec {
             // `content` (markdown per object) is not part of the contract (spec/object.md):
             // it is never emitted or rebuilt; if it arrives, it travels as passthrough.
             put("properties", propsJson)
-            val propLinks = propertyLinks(normalized)
+            val propLinks = MergeContract.derivePropertyLinks(normalized.id, propsJson)
             if (propLinks.isNotEmpty()) put("property_links", JSONArray(propLinks))
             put("created_at", normalized.createdAt)
             put("updated_at", normalized.updatedAt)
