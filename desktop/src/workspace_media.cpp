@@ -50,14 +50,11 @@ using namespace detail;
 // ---------------------------------------------------------------------------
 void Workspace::storeToken(const QString &token)
 {
-    QSettings settings;
     if (writeSecret(QStringLiteral("device-token:") + m_secretScope,
-                    m_deviceId + QLatin1Char('\n') + token)) {
-        settings.remove(QStringLiteral("server/token"));
-    } else {
-        qWarning() << "no keychain: device token kept in the settings file";
-        settings.setValue(QStringLiteral("server/token"), token);
-    }
+                    m_deviceId + QLatin1Char('\n') + token))
+        QSettings().remove(QStringLiteral("server/token"));
+    else
+        storeSecretSetting(QStringLiteral("server/token"), token);
 }
 
 // The keychain secret is "<device_id>\n<token>": it only serves THIS device;

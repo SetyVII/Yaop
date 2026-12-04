@@ -56,13 +56,17 @@ void CaptureBridge::loadOrCreateToken()
 {
     const QString scope = m_workspace ? m_workspace->secretScope() : QStringLiteral("default");
     QString tok = readSecret(QStringLiteral("capture-token:") + scope).trimmed();
+    bool fromSettings = false;
     if (tok.isEmpty()) {
         QSettings s;
         tok = s.value(QStringLiteral("capture/token")).toString().trimmed();
+        fromSettings = !tok.isEmpty();
     }
     if (tok.size() < 32) {
         tok = QString::fromLatin1(vault::randomBytes(32).toHex());
         saveToken(tok);
+    } else if (fromSettings) {
+        saveToken(tok); // an older build kept it in clear: move it to the keychain, or make the file 0600
     }
     m_token = tok;
 }
@@ -70,12 +74,10 @@ void CaptureBridge::loadOrCreateToken()
 void CaptureBridge::saveToken(const QString &tok)
 {
     const QString scope = m_workspace ? m_workspace->secretScope() : QStringLiteral("default");
-    QSettings s;
-    if (writeSecret(QStringLiteral("capture-token:") + scope, tok)) {
-        s.remove(QStringLiteral("capture/token"));
-    } else {
-        s.setValue(QStringLiteral("capture/token"), tok);
-    }
+    if (writeSecret(QStringLiteral("capture-token:") + scope, tok))
+        QSettings().remove(QStringLiteral("capture/token"));
+    else
+        storeSecretSetting(QStringLiteral("capture/token"), tok);
 }
 
 void CaptureBridge::regenerateToken()

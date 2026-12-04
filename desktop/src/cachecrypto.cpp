@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QSettings>
 
 #include <qt6keychain/keychain.h>
 #include <sodium.h>
@@ -206,6 +207,16 @@ QString readSecret(const QString &account, bool *available)
 bool writeSecret(const QString &account, const QString &value)
 {
     return runWrite(account, value.toUtf8()).error == QKeychain::NoError;
+}
+
+void storeSecretSetting(const QString &key, const QString &value)
+{
+    QSettings settings;
+    settings.setValue(key, value);
+    settings.sync();
+    if (!QFile::setPermissions(settings.fileName(), QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+        qWarning().noquote() << "could not restrict" << settings.fileName() << "to its owner";
+    qWarning().noquote() << "no keychain:" << key << "kept in the 0600 settings file — weaker protection";
 }
 
 vault::SecretStore keychainSecrets()

@@ -42,6 +42,9 @@ QByteArray loadOrCreateCacheKey(const QString &account, const QString &keyFileFa
 // Small secrets (the device token) kept in the keychain; empty string when absent/unavailable.
 QString readSecret(const QString &account, bool *available = nullptr);
 bool writeSecret(const QString &account, const QString &value);
+// No keychain: keep `value` under `key` in the app's settings file and make that file 0600,
+// the same protection as the cache key file. Weaker than the keychain; logs a warning.
+void storeSecretSetting(const QString &key, const QString &value);
 // Binary variants (: the VaultKey blob travels as raw bytes).
 QByteArray readBinarySecret(const QString &account, bool *available = nullptr);
 bool writeBinarySecret(const QString &account, const QByteArray &data);

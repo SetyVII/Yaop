@@ -1031,6 +1031,23 @@ static void testCaptureBridge()
         if (oldPass.isEmpty()) qunsetenv("YAOP_VAULT_PASSPHRASE"); else qputenv("YAOP_VAULT_PASSPHRASE", oldPass);
     };
 
+    // No keychain: a secret kept in the settings file leaves that file readable by its owner only.
+    // QSettings caches its default path, so point it at the temp profile for this check only.
+    const QString realSettingsRoot = QFileInfo(QFileInfo(QSettings().fileName()).absolutePath()).absolutePath();
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, tmp.filePath(QStringLiteral("cfg")));
+    if (QSettings().fileName().startsWith(tmp.path())) {
+        storeSecretSetting(QStringLiteral("selftest/secret"), QStringLiteral("s3cret"));
+        const QString file = QSettings().fileName();
+        CHECK(QSettings().value(QStringLiteral("selftest/secret")).toString() == QLatin1String("s3cret")
+                  && QFile::permissions(file) == (QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                                  | QFileDevice::ReadUser | QFileDevice::WriteUser),
+              "secrets without keychain: settings file is 0600");
+        QSettings().remove(QStringLiteral("selftest/secret"));
+    } else {
+        CHECK(false, "secrets without keychain: settings path not redirected to the temp profile");
+    }
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, realSettingsRoot);
+
     {
         Workspace ws;
         CaptureBridge bridge(&ws);
