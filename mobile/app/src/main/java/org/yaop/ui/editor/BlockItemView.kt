@@ -193,6 +193,10 @@ private val CODE_LANGUAGES = listOf(
     "shell" to R.string.language_shell,
 )
 
+// Body line spacing as on web and desktop (--lh-body 1.65): 15sp text on a 24.75sp line.
+private const val BODY_LINE_FACTOR = 1.65f
+private val BodyLineHeight = (15 * BODY_LINE_FACTOR).sp
+
 private val CALLOUT_EMOJIS = listOf("💡", "⚠️", "❗", "✅", "📌", "🔥", "ℹ️")
 
 // Shared empty render for plain unstyled text. Avoids allocating an AnnotatedString copy of the
@@ -647,17 +651,17 @@ fun BlockItemView(
                             fontSize = 15.sp,
                             color = if (block.checked) AppColors.TextTertiary else AppColors.TextPrimary,
                             textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
-                            lineHeight = 22.sp,
+                            lineHeight = BodyLineHeight,
                         )
                         is Block.Callout -> TextStyle(
                             fontSize = 14.sp,
                             color = AppColors.TextPrimary,
-                            lineHeight = 21.sp,
+                            lineHeight = (14 * BODY_LINE_FACTOR).sp,
                         )
                         else -> TextStyle(
                             fontSize = 15.sp,
                             color = AppColors.TextPrimary,
-                            lineHeight = 22.sp,
+                            lineHeight = BodyLineHeight,
                         )
                     }
 

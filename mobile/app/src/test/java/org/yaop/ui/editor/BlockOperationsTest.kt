@@ -1,5 +1,6 @@
 package org.yaop.ui.editor
 
+import androidx.compose.ui.unit.isSpecified
 import org.yaop.core.model.Block
 import org.yaop.core.model.HeadingLevel
 import org.yaop.core.model.InlineSpan
@@ -295,6 +296,11 @@ class BlockOperationsTest {
         assertEquals(1, renderedWithFallback.pills.size)
         assertEquals("8899aabb-1122-3344-5566-778899aabbcc", renderedWithFallback.pills[0].target)
         assertEquals("Nota de reunión", renderedWithFallback.pills[0].label)
+        // The plain spaces beside the pill widen (web chip padding); the text itself is unchanged.
+        val widened = renderedWithFallback.text.spanStyles
+            .filter { it.item.letterSpacing.isSpecified }
+            .map { it.start }
+        assertEquals(listOf(10, 27), widened)
 
         // 3. Ensure RichSpanVisualTransformation handles mention without throwing OutOfBoundsException
         val transformation = RichSpanVisualTransformation(listOf(mentionWithFallback))

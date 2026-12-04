@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import org.yaop.core.model.InlineSpan
 import org.yaop.core.model.RichSpanEngine
 import org.yaop.core.model.SpanColorPalette
@@ -375,12 +376,31 @@ object MarkdownRenderer {
             }
         }
 
+        widenSpacesBesidePills(builder, pills)
         return MarkdownRender(
             text = builder.toAnnotatedString(),
             offsetMapping = OffsetMapping.Identity,
             pills = pills,
         )
     }
+
+    /**
+     * Pills are drawn a few dp past their text, which ate the plain space beside them. Widen that
+     * space by the same amount, like the web chip's padding (view-only: the text is unchanged).
+     */
+    private fun widenSpacesBesidePills(builder: AnnotatedString.Builder, pills: List<MarkdownPill>) {
+        val text = builder.toAnnotatedString().text
+        val gap = SpanStyle(letterSpacing = PILL_SIDE_GAP)
+        for (pill in pills) {
+            if (pill.kind == MarkdownPillKind.LINK) continue
+            val before = pill.transformedRange.first - 1
+            val after = pill.transformedRange.last + 1
+            if (before >= 0 && text[before] == ' ') builder.addStyle(gap, before, before + 1)
+            if (after < text.length && text[after] == ' ') builder.addStyle(gap, after, after + 1)
+        }
+    }
+
+    private val PILL_SIDE_GAP = 4.sp
 
     /**
      * Renders a raw string by parsing any inline Markdown into structured spans.
