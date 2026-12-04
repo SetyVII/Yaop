@@ -143,6 +143,7 @@ struct Run {
                strike == o.strike && code == o.code && highlight == o.highlight &&
                href == o.href && textColor == o.textColor && bgColor == o.bgColor;
     }
+    bool operator==(const Run &) const = default;
 };
 
 QVector<Run> normalizeRuns(const QVector<Run> &in);
@@ -221,6 +222,7 @@ struct Block {
                                int indent = 0, const QString &groupId = QString(),
                                const QString &color = QString());
     static Block newBlockIdFor(Block b);
+    bool operator==(const Block &) const = default;
 };
 
 using Blocks = QVector<Block>;
@@ -254,6 +256,8 @@ void setHlcNode(const QString &deviceId);
 QStringList deriveLinks(const QJsonObject &wire);
 // Type ids are compared trimmed and lowercase.
 inline QString normalizeTypeId(const QString &raw) { return raw.trimmed().toLower(); }
+// Legacy task status aliases -> canonical id (spec/types.md); unknown values stay untouched.
+QString normalizeTaskStatus(const QString &raw);
 // Canonical tag object id for a tag name (spec/object.md): tag_ + lowercase, spaces→_, letters/digits/_.
 QString tagKey(const QString &name);
 // `property_links` written on save (spec/object.md §property_links): from the properties alone.

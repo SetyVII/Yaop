@@ -1,0 +1,23 @@
+{
+  "name": "task_status_aliases",
+  "note": "spec/types.md §Values on the wire: legacy task status aliases normalize to todo / in_progress / done on task objects only; unknown custom options and non-task types stay untouched.",
+  "cases": [
+    { "type_id": "task", "raw": "opt_done", "expect": "done" },
+    { "type_id": "task", "raw": "done", "expect": "done" },
+    { "type_id": "task", "raw": "hecho", "expect": "done" },
+    { "type_id": "task", "raw": "  Hecho ", "expect": "done" },
+    { "type_id": "task", "raw": "completada", "expect": "done" },
+    { "type_id": "task", "raw": "COMPLETED", "expect": "done" },
+    { "type_id": "task", "raw": "opt_in_progress", "expect": "in_progress" },
+    { "type_id": "task", "raw": "in_progress", "expect": "in_progress" },
+    { "type_id": "task", "raw": "doing", "expect": "in_progress" },
+    { "type_id": "task", "raw": "en_progreso", "expect": "in_progress" },
+    { "type_id": "task", "raw": "opt_todo", "expect": "todo" },
+    { "type_id": "task", "raw": "todo", "expect": "todo" },
+    { "type_id": "task", "raw": "waiting", "expect": "waiting" },
+    { "type_id": "task", "raw": "not_started", "expect": "not_started" },
+    { "type_id": "task", "raw": "", "expect": "" },
+    { "type_id": "project", "raw": "completed", "expect": "completed" },
+    { "type_id": "book", "raw": "opt_done", "expect": "opt_done" }
+  ]
+}

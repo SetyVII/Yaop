@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"yaop-server/internal/simclient/model"
 )
 
 // spec/fixtures/types/extend_standard.json: a synced type extends a standard one the same way on
@@ -53,6 +55,25 @@ func TestConformance_ExtendStandard(t *testing.T) {
 		}
 		if !reflect.DeepEqual(keys, c.Expect.Keys) {
 			t.Errorf("%s: keys = %v, want %v", c.Name, keys, c.Expect.Keys)
+		}
+	}
+}
+
+func TestConformance_TaskStatusAliases(t *testing.T) {
+	fxs := readFixtures(t, "types")
+	type tcase struct {
+		TypeID string `json:"type_id"`
+		Raw    string `json:"raw"`
+		Expect string `json:"expect"`
+	}
+	for _, c := range decode[[]tcase](t, fxs["task_status_aliases.json"]["cases"]) {
+		obj := NormalizeObject(model.Object{
+			ID:         "o1",
+			TypeID:     c.TypeID,
+			Properties: map[string]any{"status": c.Raw},
+		})
+		if got, _ := obj.Properties["status"].(string); got != c.Expect {
+			t.Errorf("type=%s raw=%q: got %q, want %q", c.TypeID, c.Raw, got, c.Expect)
 		}
 	}
 }

@@ -90,7 +90,6 @@ export function mergeTypeDef(standardDef: TypeDef | undefined, synced: TypeDef |
     if (!extraDef) return property;
     let next: PropertyDef = { ...property };
     if (extraDef.target_type !== undefined) next = { ...next, target_type: extraDef.target_type };
-    if (extraDef.kind === 'object' && property.kind === 'text') next = { ...next, kind: 'object' };
     if (property.options) {
       const optionIds = new Set(property.options.map((o) => o.id));
       const options = [...property.options, ...(extraDef.options ?? []).filter((o) => !optionIds.has(o.id))];

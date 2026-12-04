@@ -9,6 +9,7 @@
         "id": "book",
         "name": "Libro",
         "properties": [
+          { "key": "author", "name": "Autor", "kind": "object", "target_type": "person" },
           { "key": "isbn", "name": "ISBN", "kind": "text" },
           { "key": "status", "name": "Estado", "kind": "select", "options": [
             { "id": "reading", "label": "Leyendo ya", "color": "red" },
@@ -20,7 +21,7 @@
       },
       "expect": {
         "keys": ["author", "status", "genre", "medium", "rating", "recommended_by", "tags", "isbn", "pages"],
-        "kinds": { "rating": "number", "isbn": "text", "pages": "number", "status": "select" },
+        "kinds": { "author": "text", "rating": "number", "isbn": "text", "pages": "number", "status": "select" },
         "options": { "status": ["to_read", "reading", "finished", "abandoned", "wishlist"] }
       }
     },

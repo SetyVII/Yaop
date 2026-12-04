@@ -2,7 +2,9 @@
 // every client (spec/types.md rule 5).
 import { describe, expect, it } from 'vitest';
 import fixture from '../../spec/fixtures/types/extend_standard.json';
+import statusAliases from '../../spec/fixtures/types/task_status_aliases.json';
 import { mergeTypeDef, readTypeDef, standardType } from '../src/core/model/typedef';
+import { readWireObject } from '../src/core/model/wireobject';
 
 interface Expect {
   keys: string[];
@@ -22,6 +24,15 @@ describe('spec/fixtures/types/extend_standard', () => {
           expect([p.key, (p.options ?? []).map((o) => o.id)]).toEqual([p.key, want.options[p.key]]);
         }
       }
+    });
+  }
+});
+
+describe('spec/fixtures/types/task_status_aliases', () => {
+  for (const c of statusAliases.cases) {
+    it(`${c.type_id}:${c.raw} -> ${c.expect}`, () => {
+      const obj = readWireObject({ id: 'o1', type_id: c.type_id, properties: { status: c.raw } });
+      expect(obj.properties['status']).toBe(c.expect);
     });
   }
 });

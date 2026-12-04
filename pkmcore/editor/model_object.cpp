@@ -180,6 +180,21 @@ QJsonObject Object::toJson(bool forWire) const
     return o;
 }
 
+QString normalizeTaskStatus(const QString &raw)
+{
+    const QString k = raw.trimmed().toLower();
+    if (k == QLatin1String("opt_done") || k == QLatin1String("done")
+        || k == QLatin1String("hecho") || k == QLatin1String("completada")
+        || k == QLatin1String("completed"))
+        return QStringLiteral("done");
+    if (k == QLatin1String("opt_in_progress") || k == QLatin1String("in_progress")
+        || k == QLatin1String("doing") || k == QLatin1String("en_progreso"))
+        return QStringLiteral("in_progress");
+    if (k == QLatin1String("opt_todo") || k == QLatin1String("todo"))
+        return QStringLiteral("todo");
+    return raw;
+}
+
 Object Object::fromJson(const QJsonObject &o)
 {
     Object obj;
@@ -188,6 +203,14 @@ Object Object::fromJson(const QJsonObject &o)
     obj.title = o.value(QLatin1String("title")).toString();
     obj.content = o.value(QLatin1String("content")).toString();
     obj.properties = o.value(QLatin1String("properties")).toObject();
+    if (obj.typeId == TypeId::Task) {
+        const QJsonValue st = obj.properties.value(QLatin1String("status"));
+        if (st.isString()) {
+            const QString norm = normalizeTaskStatus(st.toString());
+            if (norm != st.toString())
+                obj.properties.insert(QStringLiteral("status"), norm);
+        }
+    }
     const QJsonValue blocksVal = obj.properties.value(QLatin1String("blocks"));
     // Never invent blocks here (a random placeholder id would look like a new block on every
     // save); the editor adds its own empty paragraph when it needs one.

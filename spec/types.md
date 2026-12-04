@@ -33,6 +33,14 @@ with the rules below (`tools/check.sh`).
 - `multi_select` → an array of option ids: `"topics": ["programming", "design"]`.
 - An id the client does not know (a newer option, or one from a custom type) is **kept as it
   arrived** and shown as its raw id. Nothing rewrites it.
+- **Legacy task status aliases** (`type_id == "task"`, `properties.status`): older builds wrote
+  aliases for the three standard task statuses. Readers normalize them (trimmed, case-insensitive)
+  to their canonical id and leave every other value untouched (so custom options like `"waiting"`
+  survive; non-task objects such as `project` with `"completed"` are never rewritten):
+  - `opt_done`, `done`, `hecho`, `completada`, `completed` → `done`
+  - `opt_in_progress`, `in_progress`, `doing`, `en_progreso` → `in_progress`
+  - `opt_todo`, `todo` → `todo`
+  Fixture: `fixtures/types/task_status_aliases.json`.
 - Options are never renamed by id. A new option is a new id; a label may change.
 
 ## Filled by the client

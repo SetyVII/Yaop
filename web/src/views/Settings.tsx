@@ -892,7 +892,6 @@ function TypeCard({
                 const chosen = event.target.value;
                 const updated: PropertyDef = {
                   ...property,
-                  kind: chosen !== '' ? 'object' : property.kind,
                   ...(chosen !== '' ? { target_type: chosen } : { target_type: undefined }),
                 };
                 onSave({

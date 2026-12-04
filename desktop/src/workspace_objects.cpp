@@ -723,9 +723,8 @@ void Workspace::togglePinned(const QString &id)
 bool Workspace::taskDoneFor(const Object &o)
 {
     const QJsonValue status = o.properties.value(QLatin1String("status"));
-    QString s = status.isString() ? status.toString() : QString();
-    return s.compare(QLatin1String("done"), Qt::CaseInsensitive) == 0
-           || s.compare(QLatin1String("completed"), Qt::CaseInsensitive) == 0;
+    const QString s = status.isString() ? status.toString() : QString();
+    return normalizeTaskStatus(s) == QLatin1String("done");
 }
 
 QString Workspace::dueDateFor(const Object &o)

@@ -61,17 +61,43 @@ export function metaOf(o: WireObject): ObjectMeta {
   };
 }
 
+const TASK_STATUS_ALIASES: Record<string, string> = {
+  opt_done: 'done',
+  done: 'done',
+  hecho: 'done',
+  completada: 'done',
+  completed: 'done',
+  opt_in_progress: 'in_progress',
+  in_progress: 'in_progress',
+  doing: 'in_progress',
+  en_progreso: 'in_progress',
+  opt_todo: 'todo',
+  todo: 'todo',
+};
+
+/** Legacy task status aliases → canonical id (`spec/types.md`); unknown values stay untouched. */
+export function normalizeTaskStatus(raw: string): string {
+  const mapped = TASK_STATUS_ALIASES[raw.trim().toLowerCase()];
+  return mapped !== undefined ? mapped : raw;
+}
+
 /** Decodes wire JSON into the total shape the contract uses; unknown fields are ignored. */
 export function readWireObject(v: Json | undefined): WireObject {
   const o: JsonObject = isJsonObject(v) ? v : {};
   const runs = o['title_runs'];
+  const typeId = asString(o['type_id']);
+  let properties: JsonObject = isJsonObject(o['properties']) ? o['properties'] : {};
+  if (typeId.trim().toLowerCase() === 'task' && typeof properties['status'] === 'string') {
+    const norm = normalizeTaskStatus(properties['status']);
+    if (norm !== properties['status']) properties = { ...properties, status: norm };
+  }
   return {
     id: asString(o['id']),
-    type_id: asString(o['type_id']),
+    type_id: typeId,
     title: asString(o['title']),
     title_runs: Array.isArray(runs) ? runs : null,
     content: asString(o['content']),
-    properties: isJsonObject(o['properties']) ? o['properties'] : {},
+    properties,
     links: readStringList(o['links']),
     property_links: readStringList(o['property_links']),
     created_at: asString(o['created_at']),

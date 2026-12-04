@@ -821,6 +821,27 @@ static void testConformanceExtendStandard()
     }
 }
 
+// spec/fixtures/types/task_status_aliases.json: legacy task status aliases normalize the same everywhere.
+static void testConformanceTaskStatusAliases()
+{
+    QFile f(specDir() + QStringLiteral("/types/task_status_aliases.json"));
+    CHECK(f.open(QIODevice::ReadOnly), "task_status_aliases fixture present");
+    for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String("cases")).toArray()) {
+        const QJsonObject c = v.toObject();
+        const QString typeId = c.value(QLatin1String("type_id")).toString();
+        const QString raw = c.value(QLatin1String("raw")).toString();
+        const QString want = c.value(QLatin1String("expect")).toString();
+        const QJsonObject wire{
+            { "id", "o1" },
+            { "type_id", typeId },
+            { "properties", QJsonObject{ { "status", raw } } },
+        };
+        const Object obj = Object::fromJson(wire);
+        CHECK(obj.propertyString(QStringLiteral("status")) == want,
+              qPrintable(QStringLiteral("task status alias ") + typeId + QLatin1Char(':') + raw));
+    }
+}
+
 // spec/fixtures/property_links/derive.json: the property_links a client writes on save.
 static void testConformancePropertyLinks()
 {
@@ -1604,6 +1625,7 @@ int runEditorTests()
     testConformanceWhiteboard();
     testConformanceCustomTypeOps();
     testConformanceExtendStandard();
+    testConformanceTaskStatusAliases();
     testConformancePropertyLinks();
     testConformanceObjectRoundTrip();
     testConformanceStamp();
