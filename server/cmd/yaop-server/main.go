@@ -39,6 +39,7 @@ type cliConfig struct {
 	webDir         string
 	accountInfo    bool
 	deleteAccount  bool
+	minFreeMB      int
 }
 
 // registerFlags declares the command line of the BLIND server: everything the
@@ -58,6 +59,7 @@ func registerFlags(fs *flag.FlagSet) *cliConfig {
 	fs.StringVar(&c.webDir, "serve-web", envString("YAOP_SERVE_WEB", ""), "Serve the web client from this directory (empty: disabled). Intended for LAN or VPN")
 	fs.BoolVar(&c.accountInfo, "account-info", false, "Print the configured password sign-in account username and exit")
 	fs.BoolVar(&c.deleteAccount, "delete-account", false, "Delete the password sign-in account record and exit")
+	fs.IntVar(&c.minFreeMB, "min-free-mb", envInt("YAOP_MIN_FREE_MB", api.DefaultMinFreeBytes>>20), "Refuse pushes and uploads (507) when the data disk has less free space than this, in MiB (0: off)")
 	return c
 }
 
@@ -182,6 +184,9 @@ func main() {
 		log.Fatalf("Fatal: login pepper: %v", err)
 	}
 	srv.SetLoginPepper(pepper)
+	if cfg.minFreeMB > 0 {
+		srv.SetDataDir(cfg.dataDir, uint64(cfg.minFreeMB)<<20)
+	}
 	if cfg.webDir != "" {
 		info, err := os.Stat(cfg.webDir)
 		if err != nil || !info.IsDir() {
@@ -215,7 +220,11 @@ func main() {
 		Addr:              cfg.listenAddr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
+		// Whole-request read deadline: a body dripped byte by byte (slowloris)
+		// is cut after this. 5 min still fits a 64 MiB push at ~220 KB/s.
+		// No WriteTimeout: it would cut the long-lived SSE/WebSocket streams.
+		ReadTimeout: 5 * time.Minute,
+		IdleTimeout: 120 * time.Second,
 	}
 
 	// 9. Startup banner
@@ -390,6 +399,13 @@ func newRandomID() string {
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func envInt(key string, fallback int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return v
+	}
+	return fallback
 }
 
 func envString(key, fallback string) string {

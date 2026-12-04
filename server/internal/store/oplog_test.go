@@ -325,3 +325,25 @@ func TestPairings_TTLTransport(t *testing.T) {
 		t.Fatal("pairing survived its TTL")
 	}
 }
+
+// A byte cap cuts the page early (has_more) but always moves at least one op.
+func TestOplog_PullByteCap(t *testing.T) {
+	s, cleanup := createTestStore(t)
+	defer cleanup()
+	if _, _, err := s.AppendOps([]OpRow{opRow("op1"), opRow("op2"), opRow("op3")}); err != nil {
+		t.Fatal(err)
+	}
+	one := int64(len(opRow("op1").Blob))
+	rows, hasMore, err := s.OpsSinceBytes(0, 100, one*2)
+	if err != nil || len(rows) != 2 || !hasMore {
+		t.Fatalf("cap of 2 blobs: %d rows, hasMore=%v, err=%v", len(rows), hasMore, err)
+	}
+	rows, hasMore, err = s.OpsSinceBytes(0, 100, 1)
+	if err != nil || len(rows) != 1 || !hasMore {
+		t.Fatalf("tiny cap still moves one op: %d rows, hasMore=%v, err=%v", len(rows), hasMore, err)
+	}
+	rows, hasMore, err = s.OpsSinceBytes(2, 100, 1)
+	if err != nil || len(rows) != 1 || hasMore {
+		t.Fatalf("last op: %d rows, hasMore=%v, err=%v", len(rows), hasMore, err)
+	}
+}

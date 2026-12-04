@@ -208,6 +208,9 @@ void Workspace::handlePushFailure(const SyncClient::Response &r)
     if (r.httpStatus == 429 || code == QLatin1String("rate_limited"))
         syncError(QStringLiteral("rate_limited: reintento en %1 s")
                       .arg(err.value(QLatin1String("retry_after")).toInt()));
+    else if (r.httpStatus == 507 || code == QLatin1String("insufficient_storage"))
+        syncError(QStringLiteral("insufficient_storage: el servidor se quedó sin espacio en disco; "
+                                 "los cambios siguen pendientes aquí"));
     else
         syncError(QStringLiteral("push failed (HTTP %1 %2)").arg(r.httpStatus).arg(code));
 }

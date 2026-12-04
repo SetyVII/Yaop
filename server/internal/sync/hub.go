@@ -230,6 +230,9 @@ func (h *Hub) HandleSSE(w http.ResponseWriter, r *http.Request, deviceID string)
 		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
 		return
 	}
+	// The server's ReadTimeout would cancel this long-lived request's context
+	// minutes in; a stream has no body to read, so it lives without one.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -310,6 +313,9 @@ func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request, deviceID s
 
 	st := h.register(deviceID, func() { ws.Close() })
 	defer h.unregister(st)
+
+	// Nothing meaningful comes upstream: a client message over 4 KiB is abuse.
+	ws.SetReadLimit(4 << 10)
 
 	if err := ws.WriteJSON(streamFrame{V: 1, Event: "hello", HeadSeq: h.headSeq()}); err != nil {
 		return

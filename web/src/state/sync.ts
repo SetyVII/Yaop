@@ -122,6 +122,8 @@ export function describeSyncError(error: unknown): string {
         return 'El servidor habla otra versión del protocolo: actualiza servidor o app.';
       case 'rate_limited':
         return 'El servidor pide esperar (demasiadas peticiones). Reintentando…';
+      case 'insufficient_storage':
+        return 'El servidor se quedó sin espacio en disco: tus cambios siguen guardados aquí y se enviarán cuando haya espacio.';
       case 'network':
         return 'No se pudo alcanzar el servidor. Todo sigue funcionando en local.';
       case 'oplog_compacted':

@@ -3,7 +3,7 @@
 sync.example.com {
 	encode zstd gzip
 	request_body {
-		max_size 60MB
+		max_size 64MiB # = the server's push body limit (maxPushRequestBytes)
 	}
 	reverse_proxy 127.0.0.1:8765 {
 		flush_interval -1 # live stream (SSE): do not buffer

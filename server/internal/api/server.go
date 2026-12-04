@@ -41,6 +41,7 @@ type Server struct {
 	loginUserLimit   *authLimiter
 	loginIPLimit     *authLimiter
 	pairingIPLimit   *authLimiter // POST /v1/pairing is public: bound how fast one IP adds rows
+	disk             *diskGuard   // nil until SetDataDir: writes never blocked
 }
 
 func NewServer(
@@ -78,6 +79,12 @@ func NewServer(
 	_, _ = rand.Read(s.pepper)
 	s.loadDevices()
 	return s
+}
+
+// SetDataDir turns on the disk reserve: below minFree bytes free in dir,
+// pushes and asset uploads get 507 insufficient_storage.
+func (s *Server) SetDataDir(dir string, minFree uint64) {
+	s.disk = &diskGuard{dir: dir, minFree: minFree}
 }
 
 // SetRateLimits tightens/relaxes the per-device pacing of spec/sync.md.
@@ -229,6 +236,13 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		r = withAuth(r, role, deviceID)
+
+		if isStorageWrite(r) {
+			if free, ok := s.disk.room(); !ok {
+				writeInsufficientStorage(w, free)
+				return
+			}
+		}
 
 		// Gzip compression for JSON reads (never for streams or asset bytes)
 		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && r.Method == http.MethodGet &&

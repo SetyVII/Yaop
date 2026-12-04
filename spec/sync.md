@@ -103,6 +103,8 @@ ignored: proxies and access logs keep URLs).
   same object was saved 3 times, 3 ops arrive (the client merges each one; the merge is
   idempotent, `spec/merge.md`).
 - `has_more=true` means more ops remain: continue with `since_seq = seq of the last one`.
+- A page may hold fewer than `limit` ops: the server also caps a page at ~16 MiB of blobs
+  (always at least one op). Clients loop on `has_more`, never on the op count.
 - `since_seq` below the compaction floor → error `oplog_compacted` (below): the client then
   starts from the bootstrap snapshot.
 
@@ -166,7 +168,10 @@ decrypt and apply (below) → `pull(since_seq=covered_seq)`.
 
 - Responses: `400` (`bad_request`, `bad_kind`), `401 unauthorized`, `403 forbidden_device`,
   `404 not_found`, `413 too_large`, `429 rate_limited` (+ `"retry_after": 30`),
-  `410 oplog_compacted`.
+  `410 oplog_compacted`, `507 insufficient_storage`.
+- `insufficient_storage`: the server's disk is below its reserve (default 512 MiB free), so pushes,
+  bootstrap uploads and asset uploads are refused; pulls keep working. The client keeps its
+  outbox, tells the user the server has no space, and retries later.
 - `oplog_compacted`: `{ "error": { "code": "oplog_compacted", "message": "sync from seq 5 not
   available; bootstrap first", "compact_floor": 40, "bootstrap": { "covered_seq": 4900, "seq":
   4911 } } }` → the client goes to `/v1/sync/bootstrap` and continues from `covered_seq`.

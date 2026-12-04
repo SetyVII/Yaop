@@ -8,7 +8,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "8765:8765"
+      - "127.0.0.1:8765:8765" # loopback only: put a TLS proxy in front (server/deploy/Caddyfile) or change to "8765:8765" on a trusted LAN
     environment:
       YAOP_LISTEN: "0.0.0.0:8765"
       YAOP_DATA_DIR: "/data/yaop"

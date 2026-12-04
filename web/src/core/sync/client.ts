@@ -64,6 +64,7 @@ export type SyncErrorCode =
   | 'not_found'
   | 'too_large'
   | 'rate_limited'
+  | 'insufficient_storage'
   | 'oplog_compacted'
   | 'protocol_mismatch'
   | 'network'
@@ -287,6 +288,7 @@ export class SyncClient {
     if (response.status === 413) code = 'too_large';
     if (response.status === 429) code = 'rate_limited';
     if (response.status === 410) code = 'oplog_compacted';
+    if (response.status === 507) code = 'insufficient_storage';
     return new SyncError(code, message, response.status, retryAfter, compactFloor, bootstrap);
   }
 }

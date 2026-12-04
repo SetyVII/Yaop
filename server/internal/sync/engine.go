@@ -40,6 +40,7 @@ type Limits struct {
 	MaxSnapshotBlobBytes int64 // 256 MiB when kind=snapshot
 	PullLimitDefault     int   // 200
 	PullLimitMax         int   // 1000
+	PullMaxBytes         int64 // 16 MiB of blobs per pull page (and per stream replay)
 	SnapshotRetention    time.Duration
 }
 
@@ -51,6 +52,7 @@ func DefaultLimits() Limits {
 		MaxSnapshotBlobBytes: 256 << 20,
 		PullLimitDefault:     200,
 		PullLimitMax:         1000,
+		PullMaxBytes:         16 << 20,
 		SnapshotRetention:    30 * 24 * time.Hour,
 	}
 }
@@ -241,6 +243,9 @@ func (e *Engine) Push(fromDevice string, req PushRequest) (*PushResponse, *SyncE
 	defer e.pushMu.Unlock()
 
 	results, head, err := e.store.AppendOps(rows)
+	if store.IsDiskFull(err) {
+		return nil, errAt(507, "insufficient_storage", "the server is out of disk space: free space on the server and sync will resume")
+	}
 	if err != nil {
 		return nil, errAt(500, "internal", "could not append the oplog")
 	}
@@ -293,7 +298,8 @@ func (e *Engine) Pull(sinceSeq uint64, limit int) (*PullResponse, *SyncError) {
 		return nil, serr
 	}
 
-	rows, hasMore, err := e.store.OpsSince(sinceSeq, limit)
+	// Paged by bytes too: 1000 ops of 32 MiB would be tens of GB in RAM.
+	rows, hasMore, err := e.store.OpsSinceBytes(sinceSeq, limit, e.limits.PullMaxBytes)
 	if err != nil {
 		return nil, errAt(500, "internal", "could not read the oplog")
 	}

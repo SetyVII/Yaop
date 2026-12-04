@@ -100,7 +100,7 @@ func (s *Server) handleUploadPart(w http.ResponseWriter, r *http.Request) {
 	}
 	offset, err1 := strconv.Atoi(r.Header.Get("Upload-Offset"))
 	total, err2 := strconv.Atoi(r.Header.Get("Upload-Length"))
-	if err1 != nil || err2 != nil || offset < 0 || total <= 0 || total > 1<<20 {
+	if err1 != nil || err2 != nil || offset < 0 || total <= 0 || total > 1<<20 || offset >= total {
 		writeJSONMessage(w, http.StatusBadRequest, "bad_request",
 			"Upload-Offset (chunk index) and Upload-Length (declared chunk count) are required")
 		return
@@ -127,6 +127,10 @@ func (s *Server) handleUploadPart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hash, deduplicated, err := s.store.PutOpaqueChunk(wireID, offset, data)
+	if store.IsDiskFull(err) {
+		writeInsufficientStorage(w, 0)
+		return
+	}
 	if err != nil {
 		writeJSONMessage(w, http.StatusInternalServerError, "internal", "Could not store the chunk")
 		return

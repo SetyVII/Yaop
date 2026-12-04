@@ -119,6 +119,13 @@ func (s *Store) AppendOps(rows []OpRow) ([]OpAppendResult, uint64, error) {
 // limit rows, never deduplicated — pull semantics of spec/sync.md. The second
 // return value reports whether more ops remain above the returned page.
 func (s *Store) OpsSince(sinceSeq uint64, limit int) (rows []OpRow, hasMore bool, err error) {
+	return s.OpsSinceBytes(sinceSeq, limit, 0)
+}
+
+// OpsSinceBytes is OpsSince that also stops once the page's blobs reach
+// maxBytes (0 = no byte cap). The first row always goes in, so a single big
+// op still moves; hasMore reports any row left out.
+func (s *Store) OpsSinceBytes(sinceSeq uint64, limit int, maxBytes int64) (rows []OpRow, hasMore bool, err error) {
 	if limit <= 0 {
 		limit = 1
 	}
@@ -129,15 +136,17 @@ func (s *Store) OpsSince(sinceSeq uint64, limit int) (rows []OpRow, hasMore bool
 		return nil, false, err
 	}
 	defer q.Close()
+	var total int64
 	for q.Next() {
 		var r OpRow
 		if err := q.Scan(&r.Seq, &r.OpID, &r.DeviceID, &r.Kind, &r.WireID, &r.KeyEpoch, &r.Blob, &r.ReceivedAt); err != nil {
 			return nil, false, err
 		}
-		if len(rows) == limit {
+		if len(rows) == limit || (maxBytes > 0 && len(rows) > 0 && total+int64(len(r.Blob)) > maxBytes) {
 			hasMore = true
 			break
 		}
+		total += int64(len(r.Blob))
 		rows = append(rows, r)
 	}
 	return rows, hasMore, q.Err()
