@@ -9,9 +9,10 @@ RUN go mod download
 # Copy source tree
 COPY . .
 
-# Run unit tests and build optimized static binary with CGO (SQLite)
+# Run server unit tests (cross-repo spec/fixtures tests run via tools/check.sh)
+# and build optimized static binary with CGO (SQLite)
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go test -v ./... && \
+    CGO_ENABLED=1 go test -v -skip '^TestSyncProtoFixturesOverHTTP$' $(go list ./... | grep -v '/internal/simclient$') && \
     CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /yaop-server ./cmd/yaop-server
 
 FROM debian:bookworm-slim
