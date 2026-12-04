@@ -26,6 +26,22 @@ Item {
     readonly property int weight: blockType === "heading" ? Font.DemiBold : Font.Normal
     readonly property bool struck: blockType === "todo" && checked
 
+    // Line spacing as on the web (--lh-body 1.65, headings --lh-snug 1.35). TextEdit has no
+    // lineHeight, so the gap rides on the paragraph format; Qt adds it under each line.
+    FontMetrics { id: lineMetrics; font: edit.font }
+    readonly property int lineGap: Math.max(0, Math.round(basePx * (blockType === "heading" ? 1.35 : 1.65)
+                                                          - lineMetrics.height))
+    // A mention pill reaches pillPad px past its text, so the plain spaces around it widen by the
+    // same amount (the web chip's padding); word-spacing is a view format, the codec ignores it.
+    readonly property int pillPad: 3
+    function spaced(html) {
+        const gap = '<span style="word-spacing:' + pillPad + 'px"> </span>'
+        const body = html.replace(/( ?)(<a href="yaop:\/\/object\/[^>]*>.*?<\/a>)( ?)/g,
+                                  (m, before, chip, after) => (before ? gap : '') + chip + (after ? gap : ''))
+        return '<p style="margin:0; -qt-line-height-type:line-distance; line-height:' + lineGap + 'px">'
+               + body + '</p>'
+    }
+
     implicitHeight: edit.implicitHeight + 2
 
     // ---- keyboard helpers (docs/keyboard.md §4.3)
@@ -120,9 +136,9 @@ Item {
             readonly property rect b: (edit.width, edit.contentHeight,
                                        edit.positionToRectangle(modelData.start + modelData.length))
             visible: a.y === b.y && b.x > a.x // a chip wrapped over two lines gets no pill
-            x: a.x - 4
+            x: a.x - tb.pillPad
             y: a.y
-            width: b.x - a.x + 8
+            width: b.x - a.x + 2 * tb.pillPad
             height: a.height
             radius: height / 2
             color: Theme.mentionPill
@@ -136,12 +152,12 @@ Item {
             return
         // External content refresh: only apply when block is not focused.
         if (!edit.activeFocus)
-            edit.text = content
+            edit.text = tb.spaced(content)
         pillTimer.restart()
     }
 
     Component.onCompleted: {
-        edit.text = content
+        edit.text = tb.spaced(content)
         loading = false
         pillTimer.restart()
         if (!!view.session && view.session.focusBlockId === tb.blockId
@@ -170,7 +186,7 @@ Item {
         function onBlockHtmlReplaced(blockId) {
             if (blockId === tb.blockId) {
                 tb.loading = true
-                edit.text = tb.content
+                edit.text = tb.spaced(tb.content)
                 tb.loading = false
                 pillTimer.restart()
             }
