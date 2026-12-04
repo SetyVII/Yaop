@@ -8,7 +8,7 @@ import type { SyncSettings } from '../state/sync';
 import { newPassphrase, normalizeUsername, passwordOk } from '../core/crypto/login';
 import { BIP39_WORDLIST } from '../core/crypto/wordlist';
 import { LoginFlowError, deleteAccount, getAccount, putAccount } from './loginflow';
-import { Row } from './Settings';
+import { Row } from './settings/shared';
 
 export function ServerAccountRow({ ws, sync, query }: { ws: Workspace; sync: SyncSettings; query: string }) {
   const app = useApp();
