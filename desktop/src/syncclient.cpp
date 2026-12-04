@@ -372,10 +372,6 @@ void SyncClient::startLive(const QString &deviceId)
         scheduleLiveReconnect();
     });
     m_liveWatchdog.start(kLiveWatchdogMs);
-    connect(m_liveReply, &QNetworkReply::sslErrors, this, [this](const QList<QSslError> &) {
-        if (m_liveReply)
-            m_liveReply->ignoreSslErrors();
-    });
 }
 
 void SyncClient::scheduleLiveReconnect()
