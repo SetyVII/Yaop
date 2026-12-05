@@ -1,8 +1,45 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(envKey: String, propKey: String): String? =
+    System.getenv(envKey)?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+
+val releaseStorePath = signingProp("YAOP_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = signingProp("YAOP_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingProp("YAOP_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingProp("YAOP_KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning = listOf(
+    releaseStorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
+if (System.getenv("YAOP_REQUIRE_RELEASE_SIGNING") == "true") {
+    if (!hasReleaseSigning) {
+        throw GradleException(
+            "YAOP_REQUIRE_RELEASE_SIGNING=true but release keystore credentials are missing " +
+                "(set YAOP_KEYSTORE_PATH/PASSWORD/KEY_ALIAS/KEY_PASSWORD or mobile/keystore.properties)"
+        )
+    }
+    val resolvedStore = file(releaseStorePath!!)
+    if (!resolvedStore.isFile) {
+        throw GradleException("Release keystore file not found: ${resolvedStore.absolutePath}")
+    }
 }
 
 android {
@@ -15,10 +52,24 @@ android {
         applicationId = "org.yaop"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = (findProperty("yaopVersionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (findProperty("yaopVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     testBuildType = "stress"
@@ -36,9 +87,14 @@ android {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
-            // Sign release builds with the debug keystore so they install over the debug build
-            // with `adb install -r` (same signature) without wiping local data.
-            signingConfig = signingConfigs.getByName("debug")
+            // Use the real release keystore when configured (env vars or mobile/keystore.properties).
+            // Fall back to the debug keystore for local dev builds so `adb install -r` keeps data;
+            // CI and release scripts set YAOP_REQUIRE_RELEASE_SIGNING=true to forbid that fallback.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {

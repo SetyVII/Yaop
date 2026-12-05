@@ -26,4 +26,8 @@ master.key
 bearer.token
 *.keystore
 *.jks
+*.p12
+*.pkcs12
+keystore.properties
+release-dist/
 .env
