@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import org.yaop.core.model.DateLabel
 import org.yaop.core.model.InlineSpan
 import org.yaop.core.model.RichSpanEngine
 import org.yaop.core.model.SpanColorPalette
@@ -341,8 +342,11 @@ object MarkdownRenderer {
                 }
 
                 is InlineSpan.Date -> {
+                    // Short label (`14:10`, `05/12`) padded with word joiners (zero-width, no line break) to the length of
+                    // the stored text, so the offsets stay identical (spec/text.md, date run).
                     val visible = span.toVisibleString()
-                    builder.append(visible)
+                    val iso = span.isoDate.removePrefix("@").trim()
+                    builder.append(DateLabel.chipTextNow(iso, span.hasTime, visible.length) ?: visible)
                     builder.addStyle(
                         SpanStyle(
                             color = AppColors.Accent,
