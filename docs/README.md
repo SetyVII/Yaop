@@ -7,6 +7,7 @@ Welcome to the technical documentation for **YAOP** (Yet Another Object PKM).
 - **Architecture & cross-platform overview:** [`ARCHITECTURE.md`](../ARCHITECTURE.md)
 - **Product decisions & domain rules:** [`docs/product.md`](product.md) and [`docs/habits.md`](habits.md)
 - **Wire & protocol specifications:** [`spec/`](../spec) (and shared cross-platform vectors in [`spec/fixtures/`](../spec/fixtures))
+- **First-run journey (welcome tour):** [`docs/tutorial.md`](tutorial.md)
 - **Roadmap & open work:** [`ROADMAP.md`](../ROADMAP.md)
 - **Inspirations & third-party credits:** [`CREDITS.md`](../CREDITS.md)
 

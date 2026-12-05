@@ -56,7 +56,8 @@ mobile and desktop, then a test that both pass.
 - [ ] Base types **File** and **Table** (§4.1).
 - [ ] Layout per type (§14). Saved views per type (sets with `type_view_of`, tabs on the type
       page, rename / delete, last view remembered per device): desktop done, mobile missing.
-- [ ] Onboarding tutorial as real, deletable objects, es/en (§21.1).
+- [ ] Onboarding tutorial as real, deletable objects, es/en (§21.1). Design:
+      [docs/tutorial.md](docs/tutorial.md).
 - [ ] Create types and properties from the mobile UI (desktop already can).
 
 ## Object model

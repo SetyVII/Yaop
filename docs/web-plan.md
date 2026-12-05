@@ -29,10 +29,10 @@ Cuando haya duda entre documentos, manda este orden (`AGENTS.md`):
 
 Si el agente tiene conectado el **MCP de FigCraft**:
 1. Abrir `/home/sety/Projects/yaop/docs/design/yaop-elevenlabs.figcraft` con `open_file` (o verificar en `doc.list`).
-2. Inspeccionar estructura con `inspect_document` (2 páginas: **Página 1** con 40 pantallas en 12 filas; **Página 2** `Sistema de Diseño`).
+2. Inspeccionar estructura con `inspect_document` (2 páginas: **Página 1** con 52 pantallas en 15 filas; **Página 2** `Sistema de Diseño`).
 3. Usar `screenshot` y `get_node` sobre las pantallas relevantes de cada fase para copiar proporciones, radios, sombras, tipografía y micro-detalles.
 
-### Mapa de las 40 pantallas en `yaop-elevenlabs.figcraft`
+### Mapa de las 52 pantallas en `yaop-elevenlabs.figcraft`
 - **Página 2 (`Sistema de Diseño`)**: tokens de color, 7 orbes pastel radiales por tipo, escala tipográfica, primitivas y componentes custom PKM.
 - **Fila 1 (`01`–`03`)**: Diario de Hoy, Biblioteca de Objetos/Consultas, Objeto Libro + menú de bloques `/`.
 - **Fila 2 (`04`–`08`)**: Paleta de Comandos `⌘K`, Grafo de Conocimiento, 3 vistas Android.
@@ -46,6 +46,9 @@ Si el agente tiene conectado el **MCP de FigCraft**:
 - **Fila 10 (`32`–`34`)**: Galería de Libros (portadas verticales y extractos de bloques); Galería de Imágenes (mosaico cuadrado) + `Explorar`; Modal Quick-View de Nota con Hover Preview + fade-out (`1 / 7 < >`).
 - **Fila 11 (`35`–`37`)**: Editor avanzado (toggles anidados con guías verticales, encabezados dentro de toggle, LaTeX centrado, chips de fecha y rango fecha-hora); Modal de Configuración completo + Hub de `Tipos de objeto`; **Modo Oscuro ElevenLabs**.
 - **Fila 12 (`38`–`40`)**: Etiquetas en cabecera de nota + etiquetas de bloque (inline y margen) + inspector lateral; Página de etiqueta (`#local-first`: objetos + bloques etiquetados); Índice y gestor de etiquetas (jerarquía, colores pastel, fusión).
+- **Fila 13 (`41`–`46`, móvil `390 × 844`)**: Biblioteca de Objetos en cuadrícula + consultas guardadas y CTA «Crear objeto»; Calendario (segmentado Mes/Semana/Día, rejilla mensual con puntos de actividad y agenda); Grafo de Conocimiento (lienzo con orbes, leyenda por tipo y conexiones más fuertes); Paleta de Búsqueda `⌘K` como hoja inferior con resultados y comandos; Ajustes / Sync E2EE (perfil, estado de sync, seguridad, bloqueo de bóveda); **Modo Oscuro ElevenLabs** del Diario.
+- **Fila 14 (`47`–`49`, tableta `1024 × 768`)**: Diario de Hoy con sidebar de tipos + editor + panel `Explorar` de 288 px; Editor de Bloques con riel de iconos, barra de formato flotante y panel de vista previa/propiedades/enlaces; Biblioteca de Objetos en tarjetas de tipo con inspector de tipo (propiedades y vistas guardadas).
+- **Fila 15 (`50`–`52`, tableta `1024 × 768` / vertical `768 × 1024`)**: Calendario con rejilla, mapa de actividad de 12 semanas, hábitos con barras de progreso y resumen del mes; Objeto Libro vertical con portada, etiquetas, citas, extractos y panel de propiedades; **Modo Oscuro** del editor de tableta con panel `Explorar`.
 
 ### Tokens visuales base (Claro + Oscuro)
 | Token | Claro (`light`) | Oscuro (`dark`, pantalla `37`) | Uso |
@@ -198,7 +201,7 @@ web/
 ---
 
 ### Fase 4 — Galerías, Vistas Especializadas, Etiquetas, Grafo y Configuración
-**Objetivo**: paridad funcional con las 40 pantallas de `yaop-elevenlabs.figcraft`.
+**Objetivo**: paridad funcional con las 40 pantallas de escritorio/Android de `yaop-elevenlabs.figcraft` (y con las filas 13–15 de móvil y tableta para las vistas adaptativas).
 
 **Tareas**:
 1. **Calendario y Diario (`15`, `29`, `34`)**:
