@@ -110,6 +110,7 @@ import org.yaop.ui.common.attachImageCoverToWebLink
 import org.yaop.ui.common.createNewWebLinkObject
 import org.yaop.ui.common.extractUrlFromText
 import org.yaop.ui.common.rememberDecodedThumbnail
+import org.yaop.ui.common.rememberRemoteThumbnail
 import org.yaop.ui.common.updateWebLinkObjectUrl
 import org.yaop.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
@@ -463,12 +464,23 @@ fun CreateWebLinkSheet(
                                         .background(Color.Black.copy(alpha = 0.3f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    AsyncImage(
-                                        model = customImageUri ?: webImageUrl,
-                                        contentDescription = stringResource(R.string.weblink_cover_image),
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().privacyImage(),
-                                    )
+                                    // A picked image is a local Uri (Coil); a web image is downloaded by the fetcher.
+                                    val webThumbnail = if (hasCustomImage) null else rememberRemoteThumbnail(webImageUrl)
+                                    if (hasCustomImage) {
+                                        AsyncImage(
+                                            model = customImageUri,
+                                            contentDescription = stringResource(R.string.weblink_cover_image),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().privacyImage(),
+                                        )
+                                    } else if (webThumbnail != null) {
+                                        Image(
+                                            bitmap = webThumbnail.bitmap.asImageBitmap(),
+                                            contentDescription = stringResource(R.string.weblink_cover_image),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().privacyImage(),
+                                        )
+                                    }
 
                                     // Replace / Reset image chip
                                     Box(

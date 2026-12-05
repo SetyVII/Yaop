@@ -77,6 +77,15 @@ object DemoSeeder {
             put("url", "https://example.org/woodworking/guides/hardwoods/choosing-drying-cutting-and-finishing-oak-beech-and-walnut-for-furniture?utm_source=demo&ref=long")
             put("description", "Every section of this guide goes into detail: grain, moisture content, kiln versus air drying, quarter-sawn boards, joinery that tolerates seasonal movement, oils, waxes and varnishes, and how each choice ages over decades in a heated home.")
         }, listOf(block("wl1", "paragraph", "Notes: " + "Beech moves a lot with humidity; oak is stable when quarter-sawn; walnut darkens with oil. ".repeat(8)))),
+        // A link per paragraph: each one draws a preview card (scroll / jank checks); the last host does not exist.
+        obj("n-enlaces", "note", "Enlaces", { put("icon", JSONObject().put("emoji", "🔗")) }, listOf(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtu.be/jNQXAC9IVRw",
+            "https://en.wikipedia.org/wiki/Woodworking", "https://github.com/android/nowinandroid",
+            "https://www.youtube.com/watch?v=9bZkp7q19f0", "https://developer.android.com/jetpack/compose",
+            "https://en.wikipedia.org/wiki/Oak", "https://www.youtube.com/watch?v=kJQP7kiw5Fk",
+            "https://kotlinlang.org/docs/coroutines-overview.html", "https://en.wikipedia.org/wiki/Beech",
+            "https://www.youtube.com/watch?v=OPf0YbXqDm0", "https://no-such-host.invalid/page",
+        ).mapIndexed { i, url -> block("e$i", "paragraph", url) }),
         obj("t-sierra", "task", "Pedirle la sierra a Marcos", { put("status", "todo"); put("due_date", today) }),
         obj("t-haya", "task", "Comprar la haya", { put("status", "done"); put("due_date", today) }),
         obj("t-leer", "task", "Read 30 pages", { put("status", "in_progress"); put("due_date", today) }),

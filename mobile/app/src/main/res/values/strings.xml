@@ -257,7 +257,6 @@
     <string name="link_preview_open">Open link</string>
     <string name="link_preview_loading">Loading preview…</string>
     <string name="link_preview_image">Link preview image</string>
-    <string name="link_preview_favicon">Site icon</string>
 
     <!-- Media Blocks -->
     <string name="media_loading">Loading media…</string>

@@ -257,7 +257,6 @@
     <string name="link_preview_open">Abrir enlace</string>
     <string name="link_preview_loading">Cargando vista previa…</string>
     <string name="link_preview_image">Imagen de vista previa</string>
-    <string name="link_preview_favicon">Icono del sitio</string>
 
     <!-- Media Blocks -->
     <string name="media_loading">Cargando medio…</string>

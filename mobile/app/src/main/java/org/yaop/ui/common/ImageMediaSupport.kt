@@ -223,6 +223,31 @@ fun rememberDecodedThumbnail(
     }.value
 }
 
+/** Image URLs whose download failed this run: a card scrolled back into view does not retry them. */
+private val failedRemoteThumbnails: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+/**
+ * A link preview's remote image ([imageUrl]), downloaded off the main thread, shrunk to
+ * [targetMaxSidePx] and kept in [thumbnailMemoryCache]. Coil has no network fetcher in this app,
+ * so remote URLs go through [LinkPreviewFetcher.downloadCompressedThumbnail] instead.
+ */
+@Composable
+fun rememberRemoteThumbnail(imageUrl: String?, targetMaxSidePx: Int = 384): DecodedThumbnail? {
+    if (imageUrl.isNullOrBlank() || shouldSkipImageDecode()) return null
+    val cacheKey = "url:$imageUrl-$targetMaxSidePx"
+    return produceState(thumbnailMemoryCache.get(cacheKey), imageUrl, targetMaxSidePx) {
+        if (value != null || imageUrl in failedRemoteThumbnails) return@produceState
+        val decoded = withContext(Dispatchers.IO) {
+            val bytes = LinkPreviewFetcher.downloadCompressedThumbnail(imageUrl, targetMaxSidePx, 75)
+                ?: return@withContext null
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
+            DecodedThumbnail(bitmap, bitmap.width, bitmap.height, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1))
+        }
+        if (decoded != null) thumbnailMemoryCache.put(cacheKey, decoded) else failedRemoteThumbnails.add(imageUrl)
+        value = decoded
+    }.value
+}
+
 /**
  * Creates a brand-new Image object from a picked image URI.
  * Guarantees that:

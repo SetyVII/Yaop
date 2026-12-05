@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,7 +102,7 @@ import java.util.UUID
 @Composable
 fun ShareReceiverSheet(
     incomingShare: IncomingShare,
-    repository: PkmRepository,
+    repository: () -> PkmRepository,
     onDismiss: () -> Unit,
     onSaved: (savedObject: PkmObject, openImmediately: Boolean) -> Unit,
 ) {
@@ -354,11 +355,13 @@ fun ShareReceiverSheet(
                 TextButton(
                     onClick = onDismiss,
                     enabled = !isSaving,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.action_cancel),
                         color = AppColors.TextSecondary,
                         fontSize = 14.sp,
+                        maxLines = 1,
                     )
                 }
 
@@ -372,7 +375,7 @@ fun ShareReceiverSheet(
                             coroutineScope.launch {
                                 val saved = saveSharePayload(
                                     context = context,
-                                    repository = repository,
+                                    repository = repository(),
                                     incomingShare = incomingShare,
                                     title = title,
                                     isBookmark = isBookmark,
@@ -389,8 +392,11 @@ fun ShareReceiverSheet(
                         }
                     },
                     enabled = !isSaving && incomingShare !is IncomingShare.Unsupported,
+                    // Only this button shrinks on a narrow screen: "Guardar" never wraps letter by letter.
+                    modifier = Modifier.weight(1f, fill = false),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, AppColors.BorderHover),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -398,12 +404,14 @@ fun ShareReceiverSheet(
                         modifier = Modifier.size(16.dp),
                         tint = AppColors.TextPrimary,
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.share_save_and_open_button),
                         color = AppColors.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -417,7 +425,7 @@ fun ShareReceiverSheet(
                             coroutineScope.launch {
                                 val saved = saveSharePayload(
                                     context = context,
-                                    repository = repository,
+                                    repository = repository(),
                                     incomingShare = incomingShare,
                                     title = title,
                                     isBookmark = isBookmark,
@@ -451,6 +459,8 @@ fun ShareReceiverSheet(
                             text = stringResource(R.string.share_save_button),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }

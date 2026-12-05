@@ -101,6 +101,9 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
             },
         )
 
+    private const val FAILURE_RETRY_MS = 5 * 60_000L
+    private val failedAt: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
+
     private fun ensureCookieManager() {
         if (CookieHandler.getDefault() == null) {
             val cm = CookieManager()
@@ -116,6 +119,8 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
         val normalizedUrl = normalizeUrl(url) ?: return@withContext null
 
         cache[normalizedUrl]?.let { return@withContext it }
+        // A failed page is not fetched again for a while: cards scrolled back into view stay cheap.
+        failedAt[normalizedUrl]?.let { if (System.currentTimeMillis() - it < FAILURE_RETRY_MS) return@withContext null }
         ensureCookieManager()
 
         val fetched = runCatching {
@@ -156,6 +161,9 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
 
         if (fetched != null) {
             cache[normalizedUrl] = fetched
+            failedAt.remove(normalizedUrl)
+        } else {
+            failedAt[normalizedUrl] = System.currentTimeMillis()
         }
         fetched
     }

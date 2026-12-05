@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.yaop.R
 import org.yaop.core.network.LinkPreviewData
 import org.yaop.core.network.LinkPreviewFetcher
@@ -131,9 +132,10 @@ private fun LoadedCard(
             .clickable { onOpenInBrowser(data.url) }
             .padding(12.dp),
     ) {
-        if (!data.imageUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = data.imageUrl,
+        val thumbnail = rememberRemoteThumbnail(data.imageUrl)
+        if (thumbnail != null) {
+            Image(
+                bitmap = thumbnail.bitmap.asImageBitmap(),
                 contentDescription = stringResource(R.string.link_preview_image),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -168,14 +170,6 @@ private fun LoadedCard(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!data.faviconUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = data.faviconUrl,
-                    contentDescription = stringResource(R.string.link_preview_favicon),
-                    modifier = Modifier.size(16.dp).privacyImage(),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
             Text(
                 text = data.siteName ?: displayUrl(data.url),
                 fontSize = 12.sp,
