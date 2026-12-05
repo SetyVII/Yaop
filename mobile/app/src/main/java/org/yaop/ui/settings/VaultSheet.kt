@@ -34,6 +34,8 @@ import org.yaop.core.pairing.PairingSession
 import org.yaop.core.pairing.TlsFingerprint
 import org.yaop.ui.onboarding.QrImage
 import org.yaop.ui.theme.AppColors
+import org.yaop.ui.tutorial.TourSignal
+import org.yaop.ui.tutorial.TourState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ fun VaultSheet(onDismiss: () -> Unit) {
     val app = LocalContext.current.applicationContext as YaopApp
     var pane by remember { mutableStateOf(VaultPane.MENU) }
     var showSyncDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { TourState.onSignal(TourSignal.SETTINGS) }
     if (showSyncDialog) {
         SyncSettingsDialog(
             sync = app.syncManager,
@@ -76,6 +79,8 @@ fun VaultSheet(onDismiss: () -> Unit) {
                     OutlinedButton({ pane = VaultPane.IMAGES }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.thumb_settings_title)) }
                     OutlinedButton({ pane = VaultPane.BACKUP }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.backup_section)) }
                     OutlinedButton({ pane = VaultPane.LOCK }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.lock_section)) }
+                    // Seeding is idempotent: objects the user deleted come back, edited ones stay.
+                    OutlinedButton({ TourState.requestStart(); onDismiss() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.tour_restart)) }
                 }
                 VaultPane.PHRASE -> PhrasePane()
                 VaultPane.ADD -> AddDevicePane()

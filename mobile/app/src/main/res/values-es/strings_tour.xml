@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Recorrido de bienvenida (coach marks sobre la app real) -->
+    <string name="tour_skip">Saltar</string>
+    <string name="tour_next">Siguiente</string>
+    <string name="tour_did_it">Ya lo hice</string>
+    <string name="tour_start">Empezar</string>
+    <string name="tour_done">Terminar</string>
+    <string name="tour_progress">Paso %1$d de %2$d</string>
+    <string name="tour_restart">Ver el recorrido de bienvenida</string>
+    <string name="tour_welcome_title">Bienvenido a YAOP</string>
+    <string name="tour_welcome_body">Te enseño dónde está cada cosa y cómo se usa. Puedes saltarlo cuando quieras.</string>
+    <string name="tour_journal_title">Aquí está tu diario</string>
+    <string name="tour_journal_body">Cada día tiene su propia nota. Escribe lo que quieras: se guarda solo.</string>
+    <string name="tour_tasks_title">Tus tareas de hoy</string>
+    <string name="tour_tasks_body">Escribe una aquí y aparecerá en la pestaña Tareas. Márcala cuando la termines.</string>
+    <string name="tour_objects_title">Todo lo que creas es un objeto</string>
+    <string name="tour_objects_body">Viven todos en el mismo sitio y puedes enlazarlos entre sí.</string>
+    <string name="tour_objects_text">Esto es un texto.</string>
+    <string name="tour_objects_canvas">Esto es un canvas.</string>
+    <string name="tour_objects_web">Esto es una web.</string>
+    <string name="tour_web_title">Esto es una web</string>
+    <string name="tour_web_body">Guarda la página con su imagen y su dominio. Toca la tarjeta para abrirla; debajo puedes escribir tus notas.</string>
+    <string name="tour_editor_title">Este es el editor de texto</string>
+    <string name="tour_editor_body">Cada párrafo es un bloque. Toca cualquier línea para empezar a escribir.</string>
+    <string name="tour_toolbar_title">Aquí tienes tu barra de herramientas</string>
+    <string name="tour_toolbar_body">Aparece sobre el teclado mientras escribes. Desliza para ver más y toca ⋮ para el resto.</string>
+    <string name="tour_toolbar_hidden">Toca cualquier línea de texto y aparecerá.</string>
+    <string name="tour_plus_title">Prueba a tocar +</string>
+    <string name="tour_plus_body">Despliega todos los tipos de bloque: títulos, listas, tareas, imágenes, tablas…</string>
+    <string name="tour_slash_title">Prueba a escribir /</string>
+    <string name="tour_slash_body">Al principio de una línea abre los mismos bloques en la barra. Sigue escribiendo para filtrar.</string>
+    <string name="tour_mention_title">Prueba a escribir @</string>
+    <string name="tour_mention_body">Enlaza otro objeto: una nota, una persona, una fecha. El enlace sigue su título si lo renombras.</string>
+    <string name="tour_tag_title">Prueba a escribir #</string>
+    <string name="tour_tag_body">Solo es etiqueta si la eliges de la lista o la creas ahí. Un #texto suelto sigue siendo texto.</string>
+    <string name="tour_search_title">Prueba a buscar</string>
+    <string name="tour_search_body">La búsqueda mira tus objetos en este dispositivo: sin servidor y sin IA.</string>
+    <string name="tour_settings_title">Aquí están tus ajustes</string>
+    <string name="tour_settings_body">Se abren desde «Personalizar inicio»: vault, dispositivos, servidor y este recorrido.</string>
+    <string name="tour_pinned_title">Aquí están tus fijados</string>
+    <string name="tour_pinned_body">Lo que fijas se queda aquí, encima de todo, a un toque.</string>
+    <string name="tour_pin_title">Prueba a fijar</string>
+    <string name="tour_pin_body">Abre las opciones de este canvas y toca «Fijar al inicio».</string>
+    <string name="tour_pinned_done_title">Hecho: ya está en Fijados</string>
+    <string name="tour_pinned_done_body">Quítalo desde el mismo menú cuando quieras.</string>
+    <string name="tour_finish_title">Ya sabes moverte</string>
+    <string name="tour_finish_body">Los objetos del recorrido son tuyos: edítalos o bórralos. Puedes volver a verlo desde los ajustes.</string>
+    <!-- Objetos sembrados -->
+    <string name="tour_seed_welcome_title">Bienvenido a YAOP</string>
+    <string name="tour_seed_welcome_p1">Esto es un texto. Escribe aquí lo que quieras: se guarda solo.</string>
+    <string name="tour_seed_welcome_p2">Prueba + en la barra, o escribe /, @ o # en una línea vacía.</string>
+    <string name="tour_seed_canvas_title">Mi primer canvas</string>
+    <string name="tour_seed_web_title">Local-first software</string>
+    <string name="tour_seed_web_desc">Tus datos son tuyos, a pesar de la nube.</string>
+    <!-- Pistas del inicio -->
+    <string name="onb_create_hint">Empiezas de cero. Te daremos 24 palabras para recuperarlo.</string>
+    <string name="onb_restore_hint_short">Ya tienes un vault: escribe tus 24 palabras.</string>
+    <string name="onb_signin_hint">Tu servidor guarda una copia cifrada; entra con tu contraseña.</string>
+    <string name="onb_join_hint_short">Escanea el código que muestra tu otro dispositivo.</string>
+    <string name="onb_mode_local_title">Sin servidor</string>
+    <string name="onb_mode_local_body">Todo en este dispositivo. Funciona sin red.</string>
+    <string name="onb_mode_server_title">Con servidor</string>
+    <string name="onb_mode_server_body">Sincroniza cifrado entre tus dispositivos.</string>
+</resources>

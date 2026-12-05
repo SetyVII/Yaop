@@ -1,5 +1,7 @@
 package org.yaop.ui.editor
 
+import org.yaop.ui.tutorial.TourSignal
+import org.yaop.ui.tutorial.TourState
 import org.yaop.ui.theme.AppMotion
 import androidx.compose.animation.core.tween
 import android.content.ClipData
@@ -1991,6 +1993,7 @@ fun BlockListEditor(
                             slashFilterQuery = newText.removePrefix("/")
                             explicitToolbarMode = EditorToolbarMode.BLOCK_TYPE
                             modeChanged = true
+                            TourState.onSignal(TourSignal.SLASH)
                         } else if (explicitToolbarMode == EditorToolbarMode.BLOCK_TYPE && !newText.startsWith("/")) {
                             slashFilterQuery = ""
                             explicitToolbarMode = null
@@ -2006,6 +2009,7 @@ fun BlockListEditor(
                         if (mentionMatch != null && !mentionMatch.groupValues[1].endsWith("  ")) {
                             liveMentionQuery = mentionMatch.groupValues[1]
                             liveTagQuery = null
+                            TourState.onSignal(TourSignal.MENTION)
                             if (explicitToolbarMode != EditorToolbarMode.CREATE_OBJECT_AS) {
                                 explicitToolbarMode = EditorToolbarMode.RESULTS_MENTION
                             }
@@ -2029,6 +2033,7 @@ fun BlockListEditor(
                         if (tagMatch != null && !newText.startsWith("##")) {
                             liveTagQuery = tagMatch.groupValues[1]
                             liveMentionQuery = null
+                            TourState.onSignal(TourSignal.TAG)
                             explicitToolbarMode = EditorToolbarMode.RESULTS_TAG
                             modeChanged = true
                         } else if (liveTagQuery != null) {
@@ -2739,6 +2744,7 @@ fun BlockListEditor(
                 },
                 onOpenSlash = {
                     activeKeyboardPanel = EditorKeyboardPanelType.BLOCKS
+                    TourState.onSignal(TourSignal.BLOCKS_PANEL)
                     keyboardController?.hide()
                 },
                 onOpenMention = {

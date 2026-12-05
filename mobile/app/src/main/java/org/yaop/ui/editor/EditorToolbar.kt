@@ -1,5 +1,7 @@
 package org.yaop.ui.editor
 
+import org.yaop.ui.tutorial.TourAnchor
+import org.yaop.ui.tutorial.tourAnchor
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.Build
@@ -1113,7 +1115,8 @@ private fun EditorToolbarSurface(
         modifier = Modifier
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .height(50.dp),
+            .height(50.dp)
+            .tourAnchor(TourAnchor.EDITOR_TOOLBAR),
     ) {
         AnimatedContent(
             targetState = currentMode,

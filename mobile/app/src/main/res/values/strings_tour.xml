@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Welcome tour (coach marks over the real app) -->
+    <string name="tour_skip">Skip</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_did_it">I did it</string>
+    <string name="tour_start">Start</string>
+    <string name="tour_done">Finish</string>
+    <string name="tour_progress">Step %1$d of %2$d</string>
+    <string name="tour_restart">Show the welcome tour</string>
+    <string name="tour_welcome_title">Welcome to YAOP</string>
+    <string name="tour_welcome_body">I\'ll show you where everything is and how to use it. You can skip it any time.</string>
+    <string name="tour_journal_title">Here is your journal</string>
+    <string name="tour_journal_body">Every day has its own note. Write whatever you want: it saves itself.</string>
+    <string name="tour_tasks_title">Your tasks for today</string>
+    <string name="tour_tasks_body">Write one here and it shows up in the Tasks tab. Check it off when you finish.</string>
+    <string name="tour_objects_title">Everything you create is an object</string>
+    <string name="tour_objects_body">They all live in the same place and you can link them together.</string>
+    <string name="tour_objects_text">This is a text.</string>
+    <string name="tour_objects_canvas">This is a canvas.</string>
+    <string name="tour_objects_web">This is a web page.</string>
+    <string name="tour_web_title">This is a web page</string>
+    <string name="tour_web_body">It keeps the page with its image and domain. Tap the card to open it; below it you can write your own notes.</string>
+    <string name="tour_editor_title">This is the text editor</string>
+    <string name="tour_editor_body">Every paragraph is a block. Tap any line to start writing.</string>
+    <string name="tour_toolbar_title">Here is your toolbar</string>
+    <string name="tour_toolbar_body">It appears above the keyboard while you write. Swipe it to see more and tap ⋮ for the rest.</string>
+    <string name="tour_toolbar_hidden">Tap any line of text and it shows up.</string>
+    <string name="tour_plus_title">Try tapping +</string>
+    <string name="tour_plus_body">It unfolds every block type: headings, lists, tasks, images, tables…</string>
+    <string name="tour_slash_title">Try typing /</string>
+    <string name="tour_slash_body">At the start of a line it opens the same blocks in the bar. Keep typing to filter.</string>
+    <string name="tour_mention_title">Try typing @</string>
+    <string name="tour_mention_body">It links another object: a note, a person, a date. The link follows its title if you rename it.</string>
+    <string name="tour_tag_title">Try typing #</string>
+    <string name="tour_tag_body">It is a tag only if you pick it from the list or create it there. Plain #text stays text.</string>
+    <string name="tour_search_title">Try searching</string>
+    <string name="tour_search_body">Search looks through your objects on this device: no server and no AI.</string>
+    <string name="tour_settings_title">Here are your settings</string>
+    <string name="tour_settings_body">They open from “Customize home”: vault, devices, server and this tour.</string>
+    <string name="tour_pinned_title">Here are your pinned items</string>
+    <string name="tour_pinned_body">What you pin stays here, on top of everything, always one tap away.</string>
+    <string name="tour_pin_title">Try pinning</string>
+    <string name="tour_pin_body">Open the options of this canvas and tap “Pin to Top”.</string>
+    <string name="tour_pinned_done_title">Done: it is in Pinned</string>
+    <string name="tour_pinned_done_body">Unpin it from the same menu whenever you want.</string>
+    <string name="tour_finish_title">You know your way around</string>
+    <string name="tour_finish_body">The tour objects are yours: edit them or delete them. You can see the tour again from settings.</string>
+    <!-- Seeded objects -->
+    <string name="tour_seed_welcome_title">Welcome to YAOP</string>
+    <string name="tour_seed_welcome_p1">This is a text. Write here whatever you want: it saves itself.</string>
+    <string name="tour_seed_welcome_p2">Try + in the bar, or type /, @ or # on an empty line.</string>
+    <string name="tour_seed_canvas_title">My first canvas</string>
+    <string name="tour_seed_web_title">Local-first software</string>
+    <string name="tour_seed_web_desc">You own your data, in spite of the cloud.</string>
+    <!-- Onboarding hints -->
+    <string name="onb_create_hint">You start from scratch. We will give you 24 words to recover it.</string>
+    <string name="onb_restore_hint_short">You already have a vault: type your 24 words.</string>
+    <string name="onb_signin_hint">Your server keeps an encrypted copy; sign in with your password.</string>
+    <string name="onb_join_hint_short">Scan the code your other device shows.</string>
+    <string name="onb_mode_local_title">Without a server</string>
+    <string name="onb_mode_local_body">Everything stays on this device. Works offline.</string>
+    <string name="onb_mode_server_title">With a server</string>
+    <string name="onb_mode_server_body">Syncs encrypted between your devices.</string>
+</resources>

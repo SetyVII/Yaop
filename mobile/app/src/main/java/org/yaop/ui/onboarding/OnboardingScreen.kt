@@ -4,6 +4,10 @@ import org.yaop.ui.common.ambientGlyphField
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +60,7 @@ import kotlinx.coroutines.withContext
 
 /** First-run flow (spec §21.1). Calls [onDone] once the vault key is stored. */
 @Composable
-fun OnboardingScreen(onDone: () -> Unit) {
+fun OnboardingScreen(onDone: (fresh: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as YaopApp
     val scope = rememberCoroutineScope()
@@ -76,9 +80,13 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 Text(stringResource(R.string.onb_subtitle), color = AppColors.TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 Button({ machine.create(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_create)) }
+                PathHint(R.string.onb_create_hint)
                 OutlinedButton({ machine.restore(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_restore)) }
+                PathHint(R.string.onb_restore_hint_short)
                 OutlinedButton({ machine.signIn(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.signin_path)) }
+                PathHint(R.string.onb_signin_hint)
                 OutlinedButton({ machine.join(); sync() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_join)) }
+                PathHint(R.string.onb_join_hint_short)
             }
 
             is Step.ShowPhrase -> {
@@ -137,7 +145,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 onVk = { vk, ep, url, token ->
                     epoch = ep; qrServer = url; machine.joined(vk)
                     // The pairing gave this device its own token: nothing to type, go straight in.
-                    if (token != null) scope.launch { commit(app, vk, ep, url to token); machine.finish(); onDone() } else sync()
+                    if (token != null) scope.launch { commit(app, vk, ep, url to token); machine.finish(); onDone(false) } else sync()
                 },
                 onBack = { machine.back(); sync() },
             )
@@ -145,7 +153,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             is Step.SignIn -> SignInStep(
                 onVk = { vk, ep, url, token ->
                     epoch = ep; machine.joined(vk)
-                    scope.launch { commit(app, vk, ep, url to token); machine.finish(); onDone() }
+                    scope.launch { commit(app, vk, ep, url to token); machine.finish(); onDone(false) }
                 },
                 onBack = { machine.back(); sync() },
             )
@@ -153,8 +161,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
             is Step.Server -> ServerStep(
                 sync = app.syncManager,
                 initialUrl = qrServer,
-                onSkip = { scope.launch { commit(app, s.vk, epoch, null); machine.finish(); onDone() } },
-                onConnect = { url, token -> scope.launch { commit(app, s.vk, epoch, url to token); machine.finish(); onDone() } },
+                onSkip = { scope.launch { commit(app, s.vk, epoch, null); machine.finish(); onDone(s.fresh) } },
+                onConnect = { url, token -> scope.launch { commit(app, s.vk, epoch, url to token); machine.finish(); onDone(s.fresh) } },
             )
 
             Step.Done -> Unit
@@ -275,6 +283,7 @@ private fun ServerStep(
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<Int?>(null) }
+    var withServer by remember { mutableStateOf(initialUrl.isNotBlank()) }
 
     fun connect(u: String, t: String) {
         busy = true
@@ -301,6 +310,9 @@ private fun ServerStep(
 
     org.yaop.ui.common.ScreenTitle(stringResource(R.string.onb_server_title))
     Text(stringResource(R.string.onb_server_hint), color = AppColors.TextSecondary)
+    ModeCard(R.string.onb_mode_local_title, R.string.onb_mode_local_body, selected = false, enabled = !busy, onClick = onSkip)
+    ModeCard(R.string.onb_mode_server_title, R.string.onb_mode_server_body, selected = withServer, enabled = !busy) { withServer = true }
+    if (!withServer) return
     Button(enabled = !busy, onClick = {
         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false))
     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_server_scan)) }
@@ -320,5 +332,32 @@ private fun ServerStep(
     OutlinedButton(enabled = !busy && url.isNotBlank() && token.isNotBlank(), onClick = { connect(url, token) }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.onb_server_connect))
     }
-    TextButton(onSkip) { Text(stringResource(R.string.onb_server_skip)) }
+}
+
+/** One line under a first-run path saying what it is for. */
+@Composable
+private fun PathHint(text: Int) {
+    Text(
+        stringResource(text), color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp,
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp),
+    )
+}
+
+/** "Without a server" / "With a server": the choice the server step starts with. */
+@Composable
+private fun ModeCard(title: Int, body: Int, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AppColors.SurfaceElevated)
+            .border(if (selected) 2.dp else 1.dp, if (selected) AppColors.TextPrimary else AppColors.BorderSubtle, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(stringResource(title), color = AppColors.TextPrimary, fontWeight = FontWeight.Medium)
+        Text(stringResource(body), color = AppColors.TextSecondary, fontSize = 13.sp)
+    }
 }

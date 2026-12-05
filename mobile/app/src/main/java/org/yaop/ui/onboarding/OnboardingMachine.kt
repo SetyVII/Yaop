@@ -38,8 +38,11 @@ class OnboardingMachine(
         /** Username + password, approved by an enrolled device (spec/auth.md). */
         data object SignIn : Step
 
-        /** Vault key ready to persist; server connection is optional. */
-        data class Server(val vk: ByteArray) : Step
+        /**
+         * Vault key ready to persist; server connection is optional. [fresh] = the vault was just
+         * created here (not restored or joined), so it may get the welcome tour.
+         */
+        data class Server(val vk: ByteArray, val fresh: Boolean = false) : Step
 
         data object Done : Step
     }
@@ -81,7 +84,7 @@ class OnboardingMachine(
         val words = s.phrase.split(' ')
         val ok = answers.size == s.indices.size &&
             s.indices.indices.all { answers[it].trim().lowercase() == words[s.indices[it]] }
-        state = if (ok) Step.Server(s.vk) else s.copy(wrong = true)
+        state = if (ok) Step.Server(s.vk, fresh = true) else s.copy(wrong = true)
     }
 
     /** Back from confirmation to the phrase (the same one — never regenerated). */

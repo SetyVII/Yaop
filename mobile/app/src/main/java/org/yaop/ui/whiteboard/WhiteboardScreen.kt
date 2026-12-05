@@ -1,5 +1,7 @@
 package org.yaop.ui.whiteboard
 
+import org.yaop.ui.tutorial.TourAnchor
+import org.yaop.ui.tutorial.tourAnchor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -507,6 +509,7 @@ private fun WhiteboardTopBar(
             if (onOpenOptions != null) {
                 Box(
                     modifier = Modifier
+                        .tourAnchor(TourAnchor.WHITEBOARD_OPTIONS)
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(TypePalette.ColorBgSecondary)

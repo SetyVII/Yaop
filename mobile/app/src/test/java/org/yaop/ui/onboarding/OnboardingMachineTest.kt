@@ -6,6 +6,7 @@ import org.yaop.ui.onboarding.OnboardingMachine.RestoreError
 import org.yaop.ui.onboarding.OnboardingMachine.Step
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -36,6 +37,7 @@ class OnboardingMachineTest {
         m.confirm(c.indices.map { words[it] })
         val server = m.state as Step.Server
         assertArrayEquals(show.vk, server.vk)
+        assertTrue(server.fresh)
         m.finish()
         assertTrue(m.state is Step.Done)
     }
@@ -80,6 +82,7 @@ class OnboardingMachineTest {
         assertEquals(RestoreError.CHECKSUM, (m.state as Step.Restore).error)
         m.submitRestore("  " + phrase.uppercase().replace(' ', '\n') + " ")
         assertArrayEquals(entropy, (m.state as Step.Server).vk)
+        assertFalse((m.state as Step.Server).fresh)
     }
 
     @Test
