@@ -72,6 +72,11 @@ object DemoSeeder {
         obj("b-viento", "book", "El nombre del viento", { put("author", JSONArray(listOf("Patrick Rothfuss"))); put("rating", 5) },
             listOf(block("bv1", "paragraph", "Chapter 4: music and the names of things."))),
         obj("w-roble", "weblink", "Oak guide for furniture", { put("url", "https://example.org/oak") }),
+        // Long title, URL, description and body: previews must clip, not grow.
+        obj("w-largo", "weblink", "A very long guide to choosing, drying, cutting and finishing hardwoods for furniture that lasts generations", {
+            put("url", "https://example.org/woodworking/guides/hardwoods/choosing-drying-cutting-and-finishing-oak-beech-and-walnut-for-furniture?utm_source=demo&ref=long")
+            put("description", "Every section of this guide goes into detail: grain, moisture content, kiln versus air drying, quarter-sawn boards, joinery that tolerates seasonal movement, oils, waxes and varnishes, and how each choice ages over decades in a heated home.")
+        }, listOf(block("wl1", "paragraph", "Notes: " + "Beech moves a lot with humidity; oak is stable when quarter-sawn; walnut darkens with oil. ".repeat(8)))),
         obj("t-sierra", "task", "Pedirle la sierra a Marcos", { put("status", "todo"); put("due_date", today) }),
         obj("t-haya", "task", "Comprar la haya", { put("status", "done"); put("due_date", today) }),
         obj("t-leer", "task", "Read 30 pages", { put("status", "in_progress"); put("due_date", today) }),

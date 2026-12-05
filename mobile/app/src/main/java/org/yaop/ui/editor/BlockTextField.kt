@@ -496,7 +496,9 @@ fun BlockTextField(
                 .drawBehind {
                     val layout = textLayoutResult ?: return@drawBehind
                     if (render.pills.isEmpty()) return@drawBehind
-                    val textLen = layout.layoutInput.text.length
+                    val layoutText = layout.layoutInput.text.text
+                    val textLen = layoutText.length
+                    val sideGapHalfPx = MarkdownRenderer.PILL_SIDE_GAP.toPx() / 2f
                     if (textLen == 0) return@drawBehind
 
                     val defaultCornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
@@ -522,7 +524,11 @@ fun BlockTextField(
 
                         for (line in lineStart..lineEnd) {
                             val left = if (line == lineStart) {
-                                layout.getHorizontalPosition(start, true)
+                                // Android places the pill's offset in the middle of the widened space's letter
+                                // spacing (widenSpacesBesidePills): move past the half that falls inside.
+                                val atStart = layout.getHorizontalPosition(start, true)
+                                val widened = pill.kind != MarkdownPillKind.LINK && start > 0 && layoutText[start - 1] == ' '
+                                if (widened) atStart + sideGapHalfPx else atStart
                             } else {
                                 layout.getLineLeft(line)
                             }

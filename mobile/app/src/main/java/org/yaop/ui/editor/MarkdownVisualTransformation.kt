@@ -404,7 +404,8 @@ object MarkdownRenderer {
         }
     }
 
-    private val PILL_SIDE_GAP = 4.sp
+    /** Android gives a one-character run only half its letter spacing, so this widens each space by ~4 sp. */
+    val PILL_SIDE_GAP = 8.sp
 
     /**
      * Renders a raw string by parsing any inline Markdown into structured spans.
@@ -457,7 +458,8 @@ data class RichSpanVisualTransformation(
             RichSpanEngine.applyTextEdit(spans, rawText, rawText.length).first
         }
         val render = MarkdownRenderer.renderSpans(effectiveSpans, tagColors)
-        if (render.text.text == rawText) {
+        // Same length, not same text: a date pill shows its short label padded to the stored length.
+        if (render.text.text.length == rawText.length) {
             return TransformedText(render.text, OffsetMapping.Identity)
         }
         // Safety guarantee: if lengths ever diverge, preserve the exact input text with clamped styles

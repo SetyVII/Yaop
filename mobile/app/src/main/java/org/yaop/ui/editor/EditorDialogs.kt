@@ -1459,7 +1459,7 @@ fun InlineElementPreviewPopup(
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = AppColors.TextPrimary,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (type != null) {
@@ -1516,6 +1516,8 @@ fun InlineElementPreviewPopup(
                                             text = "$k: $v",
                                             fontSize = 11.sp,
                                             color = AppColors.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }

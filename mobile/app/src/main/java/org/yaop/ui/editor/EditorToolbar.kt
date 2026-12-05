@@ -30,6 +30,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,6 +125,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -1227,6 +1231,19 @@ internal fun EditorToolbarButton(
 /**
  * Reusable compact chip for Dynamic Island toolbar modes (@mention results, #tag results, block types, etc.).
  */
+/** [color] darkened toward the ink just enough for 4.5:1 on [background] (WCAG AA, normal text). */
+internal fun readableInk(color: Color, background: Color): Color {
+    val bgLum = background.luminance()
+    var t = 0f
+    while (t < 1f) {
+        val c = lerp(color, AppColors.TextPrimary, t)
+        val (hi, lo) = c.luminance().let { if (it > bgLum) it to bgLum else bgLum to it }
+        if ((hi + 0.05f) / (lo + 0.05f) >= 4.5f) return c
+        t += 0.05f
+    }
+    return AppColors.TextPrimary
+}
+
 @Composable
 internal fun ToolbarChip(
     label: String,
@@ -1250,7 +1267,7 @@ internal fun ToolbarChip(
         else -> AppColors.BorderSubtle
     }
     val fg = when {
-        chipColor != null -> chipColor
+        chipColor != null -> readableInk(chipColor, bg.compositeOver(AppColors.Surface))
         isActive || isAccent -> AppColors.Accent
         else -> AppColors.TextPrimary
     }
@@ -1283,6 +1300,8 @@ internal fun ToolbarChip(
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // A long object title must not fill the bar and hide the other results.
+            modifier = Modifier.widthIn(max = 220.dp),
         )
     }
 }
