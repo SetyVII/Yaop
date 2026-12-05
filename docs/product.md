@@ -137,6 +137,12 @@ Each type defines the template its objects are born with:
   number shows before the objects in the list, a cut-short word after them. Desktop: done
   (`pkmcore/editor/datequery`). Mobile still has only today/tomorrow/yesterday. A calendar picker
   for any day and time — ROADMAP.
+- **Short date pills — DECIDED, ROADMAP**: a date run keeps its full value (`date`, `has_time`,
+  `spec/text.md`); only the pill is short, computed when shown, never stored. With a time on
+  today: just the time (`@now` at 13:45 → `13:45`). A day of this year: day and month in the
+  locale's order (`@hoy` → `05/12`, en-US `12/05`). Another year adds it (`05/12/27`). A time on
+  another day: `05/12 13:45`. The full date (weekday, day, month, year) shows on hover / long
+  press. Same rule on mobile, desktop and web, checked by one shared fixture.
 - A type is written as its slug: lowercase, no accents, `-` for spaces (`@web-links/`,
   `@modelos-de-ia/`); `weblinks` or `web_links` also resolve. The `@` list shows matching types
   first (recently used first, user types included), then up to 10 objects that narrow while

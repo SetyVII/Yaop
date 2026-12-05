@@ -51,6 +51,10 @@ mobile and desktop, then a test that both pass.
 - [ ] Date picker for `@` (any day and time from a calendar) on desktop; mobile: the full
       `@` date words of §4.5 (today it has only today/tomorrow/yesterday), sharing the
       `pkmcore/editor/datequery` cases as a fixture.
+- [ ] Short date pills (product §4.5): `13:45` for a time today, `05/12` for a day this year,
+      `05/12/27` for another year, `05/12 13:45` for a time on another day; full date on hover /
+      long press. Display only (the run keeps its ISO value). Fixture of (now, run, locale) →
+      label, then web, desktop and mobile.
 - [ ] Day timeline: captures, shares and edits with their time (§5).
 - [ ] Editable daily template; time zone and "day starts at" setting with a shared fixture (§20).
 - [ ] Base types **File** and **Table** (§4.1).
@@ -156,7 +160,7 @@ mobile and desktop, then a test that both pass.
 - [ ] Big mobile files: `BlockListEditor.kt` (4k lines), `BlockItemView.kt` (3k),
       `DailyScreen.kt`, `EditorDialogs.kt`, `EditorToolbar.kt`, `SpacesScreen.kt`. Split a piece
       out when a feature touches it, with a test — never in a blind refactor.
-- [ ] Desktop: `editormodel.cpp` (1.9k lines) and `workspace_objects.cpp` (950) can be split the
+- [ ] Desktop: `editormodel.cpp` (2.2k lines) and `workspace_objects.cpp` (1.8k) can be split the
       same way `workspace.cpp` was.
 - [ ] Mobile treats any list of strings as a relation; read property kinds from the type instead.
 - [ ] Mobile `customPropertyDefs` only travel as passthrough.
