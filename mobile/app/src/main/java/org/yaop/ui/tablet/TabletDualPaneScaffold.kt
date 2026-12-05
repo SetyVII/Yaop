@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -568,7 +571,9 @@ private fun TabletMasterPaneContent(
                 )
         },
         label = "TabletMasterPaneTabTransition",
-        modifier = modifier.fillMaxSize(),
+        // The phone gets the status bar inset from MainAppContainer's Scaffold; the tablet has no
+        // Scaffold, so the tabs take it here (consumed: screens that pad themselves add nothing).
+        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
     ) { tab ->
         saveableStateHolder.SaveableStateProvider(tab.name) {
             when (tab) {
@@ -591,6 +596,8 @@ private fun TabletMasterPaneContent(
                 NavigationTab.SEARCH -> SpacesScreen(
                     repository = repository,
                     onNavigateToObject = onSelectObject,
+                    // The Search tab shows its search field, as on the phone (MainAppContainer).
+                    initialFocusSearch = true,
                 )
             }
         }
