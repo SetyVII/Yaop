@@ -26,6 +26,10 @@ Pick one:
 git clone https://github.com/SetyVII/Yaop.git && cd Yaop/server
 docker compose up -d --build          # port 8765
 
+# Or Linux installer (systemd + optional HTTPS/web + yaopctl CLI)
+git clone https://github.com/SetyVII/Yaop.git && cd Yaop
+sudo ./server/deploy/install.sh       # add --domain sync.example.com / --with-web if wanted
+
 # Or prebuilt binary (linux amd64 / arm64 from Releases)
 tar -xzf yaop-server-*-linux-amd64.tar.gz && cd yaop-server-*
 ./yaop-server -listen 0.0.0.0:8765 -data-dir ./data   # add -serve-web ./yaop-web-* for web UI
@@ -43,6 +47,9 @@ cd Yaop/server && go run ./cmd/yaop-server -data-dir ./data
 
    # Docker
    docker compose exec server /app/yaop-server -data-dir /data/yaop -print-setup -public-url https://your-server | qrencode -t ansiutf8
+
+   # Linux installer (yaopctl)
+   sudo yaopctl pair
    ```
    *(Save your 24-word recovery phrase — the server cannot recover your vault.)*
 2. **Other devices** (Desktop, tablet, web): open **Settings → Pair a device** on the first device, scan the QR on the new one, and confirm the 6-digit code.
