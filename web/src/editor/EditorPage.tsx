@@ -535,9 +535,18 @@ export function EditorPage({ objectId }: { objectId: string }) {
         schedule(blockId, { runs });
       },
       saveRuns(blockId, runs, start, end) {
+        // The caret repaints the block when it lands, so keys typed before that (a fast " " right
+        // after picking a date with Enter) are held and replayed after it, like after Enter.
+        busyRef.current += 1;
+        busySinceRef.current = performance.now();
         void onBlock(blockId, (current, index) => editFields(current, index, { runs })).then((result) => {
           resync();
-          if (result) focusRequest(blockId, start, end);
+          if (result) {
+            landingRef.current += 1;
+            focusRequest(blockId, start, end);
+          } else {
+            settle(1);
+          }
         });
       },
       editFields(blockId, fields) {
@@ -841,7 +850,7 @@ export function EditorPage({ objectId }: { objectId: string }) {
         return ws.tagIndex().get(name)?.color ?? 'gray';
       },
     };
-  }, [applyResult, commit, focusRequest, isBusy, lang, liveBlocks, objectId, readOnly, resync, structural, t, ws]);
+  }, [applyResult, commit, focusRequest, isBusy, lang, liveBlocks, objectId, readOnly, resync, settle, structural, t, ws]);
 
   // Ctrl+V with nothing focused (after a click on an empty spot) lands on <body>, outside the
   // editor's own handlers: an image pasted then still goes into the open page.
