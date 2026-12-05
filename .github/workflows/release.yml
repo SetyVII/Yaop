@@ -33,18 +33,16 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK 37
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -138,8 +136,8 @@ jobs:
           git clone --depth 1 --branch 0.15.0 https://github.com/frankosterfeld/qtkeychain.git "$RUNNER_TEMP/qtkeychain"
           cmake -S "$RUNNER_TEMP/qtkeychain" -B "$RUNNER_TEMP/qtkeychain-build" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$Qt6_DIR" \
-            -DCMAKE_INSTALL_PREFIX="$Qt6_DIR" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DCMAKE_INSTALL_PREFIX="$QT_ROOT_DIR" \
             -DBUILD_WITH_QT6=ON \
             -DBUILD_TRANSLATIONS=OFF \
             -DLIBSECRET_SUPPORT=ON
@@ -148,24 +146,24 @@ jobs:
 
       - name: Run pkmcore tests
         run: |
-          export LD_LIBRARY_PATH="$Qt6_DIR/lib:${LD_LIBRARY_PATH:-}"
+          export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH:-}"
           cmake -S pkmcore -B pkmcore/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$Qt6_DIR"
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build pkmcore/build
           QT_QPA_PLATFORM=offscreen ./pkmcore/build/pkmcore_tests
 
       - name: Build Desktop AppImage
         run: |
           VERSION="${RELEASE_TAG#v}"
-          export PATH="$Qt6_DIR/bin:$PATH"
-          if [ -x "$Qt6_DIR/bin/qmake6" ]; then
-            export QMAKE="$Qt6_DIR/bin/qmake6"
+          export PATH="$QT_ROOT_DIR/bin:$PATH"
+          if [ -x "$QT_ROOT_DIR/bin/qmake6" ]; then
+            export QMAKE="$QT_ROOT_DIR/bin/qmake6"
           else
-            export QMAKE="$Qt6_DIR/bin/qmake"
+            export QMAKE="$QT_ROOT_DIR/bin/qmake"
           fi
-          export CMAKE_PREFIX_PATH="$Qt6_DIR"
-          export LD_LIBRARY_PATH="$Qt6_DIR/lib:${LD_LIBRARY_PATH:-}"
+          export CMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH:-}"
           ./tools/build-appimage.sh "$VERSION" "$GITHUB_WORKSPACE/release-out"
 
       - uses: actions/upload-artifact@v4
@@ -189,7 +187,7 @@ jobs:
       - name: Install arm64 cross-compiler
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
       - name: Test and package server
         run: |
