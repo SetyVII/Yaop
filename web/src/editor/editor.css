@@ -533,6 +533,13 @@ body.is-dragging-block .block-gutter {
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
+/* Short label drawn over the hidden full value (spec/text.md, date run). */
+.run-date[data-label]::after {
+  content: attr(data-label);
+}
+.run-date[data-label] > .run-date-full {
+  display: none;
+}
 .run-mention:hover,
 .run-tag:hover,
 .run-date:hover {

@@ -1,0 +1,14 @@
+{
+  "description": "Short label of a date pill (spec/text.md, date run). Display only: the run keeps its ISO value. `now` is the device's local wall-clock time; `order` is the locale's day/month order (dmy: 05/12, mdy: 12/05).",
+  "cases": [
+    { "name": "now today shows only the time", "now": "2026-12-05T14:10", "date": "2026-12-05T14:10", "has_time": true, "order": "dmy", "label": "14:10" },
+    { "name": "another time today", "now": "2026-12-05T14:10", "date": "2026-12-05T09:05", "has_time": true, "order": "dmy", "label": "09:05" },
+    { "name": "today without time", "now": "2026-12-05T14:10", "date": "2026-12-05", "has_time": false, "order": "dmy", "label": "05/12" },
+    { "name": "tomorrow this year", "now": "2026-12-05T14:10", "date": "2026-12-06", "has_time": false, "order": "dmy", "label": "06/12" },
+    { "name": "month first locale", "now": "2026-12-05T14:10", "date": "2026-12-06", "has_time": false, "order": "mdy", "label": "12/06" },
+    { "name": "time on another day", "now": "2026-12-05T14:10", "date": "2026-12-06T09:00", "has_time": true, "order": "dmy", "label": "06/12 09:00" },
+    { "name": "another year adds it", "now": "2026-12-05T14:10", "date": "2027-01-03", "has_time": false, "order": "dmy", "label": "03/01/27" },
+    { "name": "another year with time, month first", "now": "2026-12-05T14:10", "date": "2025-07-04T18:30", "has_time": true, "order": "mdy", "label": "07/04/25 18:30" },
+    { "name": "T in the value means a time even without has_time", "now": "2026-12-05T14:10", "date": "2026-12-05T08:00", "has_time": false, "order": "dmy", "label": "08:00" }
+  ]
+}

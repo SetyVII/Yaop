@@ -16,6 +16,7 @@ import { isHeldKey } from './typeahead';
 import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
+import { localNowIso, shortDateLabel } from '../core/model/dateLabel';
 import { idOf, markdownPrefix } from './blockops';
 import { mayBecomeDate } from '../core/query/datequery';
 import { pastedUrl } from './weblink';
@@ -71,8 +72,14 @@ function atomicNode(run: Run): HTMLElement | null {
   const date = asString(run.date);
   if (date !== '') {
     const attrs: Record<string, string> = { 'data-date': date, contenteditable: 'false' };
-    if (run.has_time === true || date.includes('T')) attrs['data-has-time'] = '1';
-    return span('run-date', attrs, date.replace('T', ' '));
+    const hasTime = run.has_time === true || date.includes('T');
+    if (hasTime) attrs['data-has-time'] = '1';
+    // The pill shows a short label (`14:10`, `05/12`); the full value stays in the DOM, hidden,
+    // because caret offsets count it (displayOf).
+    attrs['data-label'] = shortDateLabel(date, hasTime, localNowIso());
+    const el = span('run-date', attrs, '');
+    el.append(span('run-date-full', {}, date.replace('T', ' ')));
+    return el;
   }
   if (asString(run.type) === 'math') {
     const latex = asString(run.latex);

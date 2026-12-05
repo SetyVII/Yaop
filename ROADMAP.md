@@ -53,8 +53,8 @@ mobile and desktop, then a test that both pass.
       `pkmcore/editor/datequery` cases as a fixture.
 - [ ] Short date pills (product §4.5): `13:45` for a time today, `05/12` for a day this year,
       `05/12/27` for another year, `05/12 13:45` for a time on another day; full date on hover /
-      long press. Display only (the run keeps its ISO value). Fixture of (now, run, locale) →
-      label, then web, desktop and mobile.
+      long press. Display only (the run keeps its ISO value). Contract in `spec/text.md`, fixture
+      `spec/fixtures/date_label/short.json`; web done. Missing: desktop and mobile.
 - [ ] Day timeline: captures, shares and edits with their time (§5).
 - [ ] Editable daily template; time zone and "day starts at" setting with a shared fixture (§20).
 - [ ] Base types **File** and **Table** (§4.1).
