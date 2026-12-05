@@ -9,6 +9,7 @@
 #include <QJsonObject>
 
 #include <zstd.h>
+#include <zstd_errors.h>
 
 namespace pkm::vault {
 

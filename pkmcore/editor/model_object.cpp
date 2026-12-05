@@ -5,6 +5,7 @@
 #include <functional>
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 namespace pkm {
