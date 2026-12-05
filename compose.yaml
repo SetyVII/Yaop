@@ -1,0 +1,29 @@
+name: yaop
+
+services:
+  server:
+    image: yaop:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${YAOP_PORT:-8765}:8765" # use "127.0.0.1:8765:8765" behind a reverse proxy
+    environment:
+      YAOP_LISTEN: "0.0.0.0:8765"
+      YAOP_DATA_DIR: "/data/yaop"
+      YAOP_SERVE_WEB: "${YAOP_SERVE_WEB:-/app/web}" # set to "" to disable web UI
+      YAOP_ALLOWED_ORIGINS: "${YAOP_ALLOWED_ORIGINS:-}"
+    volumes:
+      - yaop_data:/data/yaop
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    stop_grace_period: 15s
+
+volumes:
+  yaop_data:

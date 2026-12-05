@@ -22,9 +22,9 @@ Grab the latest builds from **[GitHub Releases](https://github.com/SetyVII/Yaop/
 Pick one:
 
 ```bash
-# Docker
-git clone https://github.com/SetyVII/Yaop.git && cd Yaop/server
-docker compose up -d --build          # port 8765
+# Docker (server + web UI at http://localhost:8765)
+git clone https://github.com/SetyVII/Yaop.git && cd Yaop
+docker compose up -d --build          # set YAOP_SERVE_WEB="" to disable web UI
 
 # Or Linux installer (systemd + optional web/HTTPS + yaopctl CLI)
 git clone https://github.com/SetyVII/Yaop.git && cd Yaop
