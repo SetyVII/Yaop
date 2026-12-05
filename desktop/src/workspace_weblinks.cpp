@@ -248,8 +248,8 @@ bool Workspace::storeWebCoverBytes(const QString &targetObjectId, const QByteArr
     if (it == m_objects.end())
         return false;
 
-    // Product §8.1: ALWAYS keep a local copy of the cover at original resolution, WebP q90.
-    const EncodedImage encoded = encodeImageAsWebP(rawBytes, /*maxSidePx=*/0, /*quality=*/90, /*rejectTiny=*/true);
+    // Product §8.1: ALWAYS keep a local copy of the cover at original resolution, WebP q85.
+    const EncodedImage encoded = encodeImageAsWebP(rawBytes, /*maxSidePx=*/0, /*quality=*/85, /*rejectTiny=*/true);
     if (!encoded.ok)
         return false;
 

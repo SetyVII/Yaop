@@ -198,7 +198,9 @@ typed — EXISTS.
 
 - Async OpenGraph: description in a property, image as cover, link in a property, "reviewed" as
   part of a personal flow.
-- ALWAYS a local copy of the cover (original resolution, WebP q90 for near-lossless compression):
+- ALWAYS a local copy of the cover (original resolution, WebP q85: about half the source JPEG and
+  sharp when zoomed; q100 came out larger than the source. An image already in WebP is kept as is;
+  never downscaled):
   once copied, the remote is not needed (posts disappear); if extraction fails, the user sets a cover.
 - Full-article capture and HTML snapshots — REJECTED.
 

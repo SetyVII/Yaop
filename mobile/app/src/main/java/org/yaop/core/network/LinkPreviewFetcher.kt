@@ -69,7 +69,7 @@ data class LinkPreviewData(
  * 5. TikTok: Native oEmbed API parsing for title, author, and direct thumbnail.
  * 6. Facebook & Generic Sites: Browser-compatible OpenGraphScraper User-Agent with full cookie persistence
  *    across redirects to bypass bot detection.
- * 7. Low-Storage Thumbnail Compression: Downsamples and compresses covers into lightweight WebP (~15KB-30KB),
+ * 7. Covers: kept at original resolution as WebP q85 (product §8.1),
  *    filtering out 1x1 tracker pixels and tiny logos.
  */
 object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
@@ -613,20 +613,22 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
     }
 
     // ═══════════════════════════════════════════════════════════════
-    //  Low-Storage Thumbnail Downloading & Compression
+    //  Cover downloading (original resolution, WebP q85)
     // ═══════════════════════════════════════════════════════════════
 
     /**
-     * Downloads the remote image at [imageUrl] and encodes it into near-lossless WebP (q90)
-     * preserving original resolution when [maxSidePx] <= 0 (product §8.1).
-     * Automatically filters out 1x1 tracker pixels and tiny logos (<32px).
-     * Returns null if download or decoding fails.
+     * Downloads the remote image at [imageUrl] and stores it as WebP q85 at original
+     * resolution (product §8.1); an image already in WebP is kept as is. Filters out 1x1 tracker
+     * pixels and tiny logos (<32px). Returns null if download or decoding fails.
      */
-    suspend fun downloadCompressedThumbnail(
-        imageUrl: String,
-        maxSidePx: Int = 0,
-        quality: Int = 90,
-    ): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun downloadCompressedThumbnail(imageUrl: String): ByteArray? =
+        downloadImageBytes(imageUrl)?.let { compressImageBytes(it, maxSidePx = 0, quality = 85) }
+
+    /**
+     * The original bytes of the image at [imageUrl] (YouTube: the largest thumbnail that exists),
+     * or null when it cannot be downloaded or is smaller than 32×32.
+     */
+    suspend fun downloadImageBytes(imageUrl: String): ByteArray? = withContext(Dispatchers.IO) {
         val clean = cleanImageUrl(imageUrl)
         val resolved = normalizeUrl(clean) ?: clean
         ensureCookieManager()
@@ -685,8 +687,7 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
                         conn.disconnect()
                     }
                 }
-                val bytes = rawBytes ?: return@runCatching null
-                compressImageBytes(bytes, maxSidePx, quality)
+                rawBytes?.takeIf { isLargeEnough(it) }
             }.onFailure {
                 Log.e(TAG, "Fallo al descargar miniatura ($candidate): ${it.javaClass.name} - ${it.message}", it)
             }.getOrNull()
@@ -695,8 +696,19 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
         null
     }
 
+    private fun isLargeEnough(bytes: ByteArray): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return bounds.outWidth >= 32 && bounds.outHeight >= 32
+    }
+
+    private fun isWebP(bytes: ByteArray): Boolean =
+        bytes.size > 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+
     /**
-     * Encodes [rawBytes] into WebP, keeping original dimensions when [maxSidePx] <= 0.
+     * Encodes [rawBytes] into WebP, keeping original dimensions when [maxSidePx] <= 0; WebP bytes
+     * that need no resize are returned unchanged (no second lossy pass).
      * Discards empty tracking pixels or tiny icons (<32px).
      */
     override fun compressImageBytes(
@@ -711,6 +723,7 @@ object LinkPreviewFetcher : LinkPreviewService, ThumbnailCompressor {
         val origH = bounds.outHeight
         // Discard tracking pixels or tiny logos
         if (origW < 32 || origH < 32) return null
+        if (isWebP(rawBytes) && (maxSidePx <= 0 || maxOf(origW, origH) <= maxSidePx)) return rawBytes
 
         var inSample = 1
         if (maxSidePx > 0) {

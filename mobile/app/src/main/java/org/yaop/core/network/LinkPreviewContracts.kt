@@ -30,6 +30,6 @@ interface ThumbnailCompressor {
     fun compressImageBytes(
         rawBytes: ByteArray,
         maxSidePx: Int = 0,
-        quality: Int = 90,
+        quality: Int = 85,
     ): ByteArray?
 }

@@ -228,8 +228,8 @@ private val failedRemoteThumbnails: MutableSet<String> = java.util.Collections.s
 
 /**
  * A link preview's remote image ([imageUrl]), downloaded off the main thread, shrunk to
- * [targetMaxSidePx] and kept in [thumbnailMemoryCache]. Coil has no network fetcher in this app,
- * so remote URLs go through [LinkPreviewFetcher.downloadCompressedThumbnail] instead.
+ * about [targetMaxSidePx] and kept in [thumbnailMemoryCache]. Coil has no network fetcher in this app,
+ * so remote URLs go through [LinkPreviewFetcher.downloadImageBytes] instead.
  */
 @Composable
 fun rememberRemoteThumbnail(imageUrl: String?, targetMaxSidePx: Int = 384): DecodedThumbnail? {
@@ -238,10 +238,15 @@ fun rememberRemoteThumbnail(imageUrl: String?, targetMaxSidePx: Int = 384): Deco
     return produceState(thumbnailMemoryCache.get(cacheKey), imageUrl, targetMaxSidePx) {
         if (value != null || imageUrl in failedRemoteThumbnails) return@produceState
         val decoded = withContext(Dispatchers.IO) {
-            val bytes = LinkPreviewFetcher.downloadCompressedThumbnail(imageUrl, targetMaxSidePx, 75)
+            // The original is decoded at display size in memory only: nothing is re-encoded.
+            val bytes = LinkPreviewFetcher.downloadImageBytes(imageUrl) ?: return@withContext null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= targetMaxSidePx) sample *= 2
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?: return@withContext null
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
-            DecodedThumbnail(bitmap, bitmap.width, bitmap.height, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1))
+            DecodedThumbnail(bitmap, bounds.outWidth, bounds.outHeight, bounds.outWidth.toFloat() / bounds.outHeight.coerceAtLeast(1))
         }
         if (decoded != null) thumbnailMemoryCache.put(cacheKey, decoded) else failedRemoteThumbnails.add(imageUrl)
         value = decoded

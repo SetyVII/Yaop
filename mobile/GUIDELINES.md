@@ -71,8 +71,10 @@ competes with scrolling or open time, performance wins. Measure before "smoothin
   YouTube uses its official oEmbed and image CDN; Reddit, Instagram and X are queried directly
   (or the title comes from the URL); TikTok uses its official oEmbed; any other site is fetched
   directly.
-- Link thumbnails are downloaded and stored as lossy WebP (quality 75, max side 480 px,
-  ~15–30 KB) so a deleted post keeps its cover. Images smaller than 32×32 are dropped.
+- Link covers are downloaded and stored at original resolution as WebP q85 (WebP bytes are
+  kept as is) so a deleted post keeps its cover. Images smaller than 32×32
+  are dropped. Previews of a link not saved yet decode the original at display size in memory
+  (`rememberRemoteThumbnail`); nothing is re-encoded.
 - Decode at display size: `rememberDecodedThumbnail(assetId, targetMaxSidePx = …)` with the real
   size (Home 320/160, cards 384, picker 256, editor 128–192). Never the 1024 px default in lists,
   and one size per card type so the cache entry is shared.
