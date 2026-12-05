@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -46,7 +44,9 @@ import org.yaop.R
 import org.yaop.ui.theme.AppButtonStyle
 import org.yaop.ui.theme.AppColors
 import org.yaop.ui.theme.AppFonts
-import org.yaop.ui.theme.LineIcons
+import org.yaop.core.model.DefaultTypes
+import org.yaop.core.model.ObjectType
+import org.yaop.ui.home.EmojiTile
 
 private val Scrim = Color(0x9E0C0A09)
 private val HolePad = 6.dp
@@ -132,9 +132,10 @@ private fun TourCard(step: TourStep, toolbarHidden: Boolean) {
             )
         }
         if (step == TourStep.OBJECTS) {
-            ObjectRow(LineIcons.Note, R.string.tour_objects_text)
-            ObjectRow(LineIcons.Canvas, R.string.tour_objects_canvas)
-            ObjectRow(LineIcons.Web, R.string.tour_objects_web)
+            // Same tiles Home shows for these objects right below the card.
+            ObjectRow(DefaultTypes.NOTE, R.string.tour_objects_text)
+            ObjectRow(DefaultTypes.WHITEBOARD, R.string.tour_objects_canvas)
+            ObjectRow(DefaultTypes.WEBLINK, R.string.tour_objects_web)
         }
         Buttons(step)
     }
@@ -159,12 +160,9 @@ private fun ProgressDots(number: Int) {
 }
 
 @Composable
-private fun ObjectRow(icon: ImageVector, text: Int) {
+private fun ObjectRow(type: ObjectType, text: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(AppColors.Surface),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(18.dp), tint = AppColors.TextPrimary) }
+        EmojiTile(emoji = type.icon.emoji ?: "📄", colorHex = type.colorHex, size = 32)
         Spacer(Modifier.size(12.dp))
         Text(stringResource(text), fontFamily = AppFonts.InterTight, fontSize = 14.sp, color = AppColors.TextPrimary)
     }
