@@ -48,9 +48,9 @@ mobile and desktop, then a test that both pass.
       search and from the object menu (`pkmcore/editor/collection`, `CollectionView.qml`).
       Missing: multi-select add, add from capture, mobile, a per-key merge for `items` (today
       last writer wins on the whole list).
-- [ ] Date picker for `@` (any day and time from a calendar) on desktop; mobile: the full
-      `@` date words of §4.5 (today it has only today/tomorrow/yesterday), sharing the
-      `pkmcore/editor/datequery` cases as a fixture.
+- [ ] Date picker for `@` (any day and time from a calendar) on desktop. The `@` date words of
+      §4.5 run on all three clients with the same cases copied into each test; missing: one
+      shared fixture for them.
 - [ ] Short date pills (product §4.5): `13:45` for a time today, `05/12` for a day this year,
       `05/12/27` for another year, `05/12 13:45` for a time on another day; full date on hover /
       long press. Display only (the run keeps its ISO value). Contract in `spec/text.md`, fixture

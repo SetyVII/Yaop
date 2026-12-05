@@ -46,7 +46,13 @@ import org.yaop.ui.common.extractAudioDurationSeconds
 import org.yaop.ui.common.rememberDecodedThumbnail
 import org.yaop.ui.common.resolveImageAssetId
 import org.yaop.ui.theme.AppColors
-import java.time.format.DateTimeFormatter
+import androidx.compose.ui.platform.LocalConfiguration
+import org.yaop.core.model.DateLabel
+import org.yaop.core.model.DateQuery
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** `@` suggestion bar limits: a short list that narrows while typing (full list in the `⌄` sheet). */
 private const val MENTION_MAX_TYPES = 6
@@ -68,15 +74,14 @@ internal fun MentionResultsRow(
     onOpenSelector: (typeId: String?, query: String) -> Unit,
     onPickType: (ObjectType) -> Unit,
     onPickObject: (PkmObject) -> Unit,
-    onPickDate: (isoDate: String) -> Unit,
+    onPickDate: (isoDate: String, hasTime: Boolean) -> Unit,
     onCreate: (name: String, type: ObjectType?) -> Unit,
 ) {
     val q = query
-    val today = org.yaop.core.model.JournalDay.today()
-    val todayLabel = stringResource(R.string.date_today)
-    val tomorrowLabel = stringResource(R.string.date_tomorrow)
-    val yesterdayLabel = stringResource(R.string.date_yesterday)
     val untitledLabel = stringResource(R.string.untitled_object)
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) { configuration.locales[0] ?: Locale.getDefault() }
+    val dayFirst = remember(locale) { DateLabel.dayFirst(locale) }
 
     val parsed = remember(q, allTypes, localizedTypeAliases) {
         parseMentionQuery(q, allTypes, localizedTypeAliases)
@@ -110,6 +115,22 @@ internal fun MentionResultsRow(
     val matchingObjects = remember(allMatchingObjects) {
         allMatchingObjects.take(MENTION_MAX_OBJECTS)
     }
+    // Dates typed after `@` (docs/product.md §4.5): a whole word or number shows before the
+    // objects, a cut-short word after them; an empty query offers today and tomorrow.
+    val dateHits = remember(q, parsed.resolvedType, dayFirst) {
+        when {
+            parsed.hasTypeSlash && parsed.resolvedType != null -> emptyList()
+            q.isBlank() -> {
+                val today = LocalDate.now()
+                listOf(
+                    DateQuery.Suggestion("today", today.toString(), false, 0, exact = false),
+                    DateQuery.Suggestion("tomorrow", today.plusDays(1).toString(), false, 1, exact = false),
+                )
+            }
+            else -> DateQuery.suggestions(q, LocalDateTime.now(), dayFirst)
+        }
+    }
+    val firstExactDate = dateHits.firstOrNull { it.exact }
     val effectiveCreateName = remember(parsed, q) {
         if (parsed.hasTypeSlash && parsed.resolvedType != null) parsed.nameQuery else q
     }
@@ -159,6 +180,10 @@ internal fun MentionResultsRow(
             }
         }
 
+        for (hit in dateHits.filter { it.exact }) {
+            DateChip(hit, locale, dayFirst, isActive = hit == firstExactDate, onPickDate = onPickDate)
+        }
+
         // Matching objects (with real image thumbnails and audio durations!)
         for (obj in matchingObjects) {
             val canonType = obj.typeId
@@ -193,46 +218,8 @@ internal fun MentionResultsRow(
             }
         }
 
-        if (!parsed.hasTypeSlash) {
-            // Date chips driven by localized R.string.date_* resources (accent-insensitive)
-            val normQ = q.stripMentionAccents()
-            if (normQ.isBlank() ||
-                todayLabel.stripMentionAccents().startsWith(normQ) ||
-                "today".startsWith(normQ)
-            ) {
-                ToolbarChip(
-                    label = todayLabel,
-                    leadingEmoji = "📅",
-                    isAccent = true,
-                    onClick = {
-                        onPickDate(today.format(DateTimeFormatter.ISO_LOCAL_DATE))
-                    },
-                )
-            }
-            if (normQ.isBlank() ||
-                tomorrowLabel.stripMentionAccents().startsWith(normQ) ||
-                "tomorrow".startsWith(normQ)
-            ) {
-                ToolbarChip(
-                    label = tomorrowLabel,
-                    leadingEmoji = "📅",
-                    onClick = {
-                        onPickDate(today.plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE))
-                    },
-                )
-            }
-            if (normQ.isNotBlank() &&
-                (yesterdayLabel.stripMentionAccents().startsWith(normQ) ||
-                    "yesterday".startsWith(normQ))
-            ) {
-                ToolbarChip(
-                    label = yesterdayLabel,
-                    leadingEmoji = "📅",
-                    onClick = {
-                        onPickDate(today.minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE))
-                    },
-                )
-            }
+        for (hit in dateHits.filter { !it.exact }) {
+            DateChip(hit, locale, dayFirst, isActive = false, onPickDate = onPickDate)
         }
 
         if (effectiveCreateName.isNotBlank()) {
@@ -241,7 +228,7 @@ internal fun MentionResultsRow(
                     stringResource(R.string.mention_create_in_type, effectiveCreateName, type.name)
                 } ?: stringResource(R.string.mention_create_named, effectiveCreateName),
                 isAccent = true,
-                isActive = allMatchingObjects.isEmpty(),
+                isActive = allMatchingObjects.isEmpty() && firstExactDate == null,
                 onClick = { onCreate(effectiveCreateName, parsed.resolvedType) },
             )
         }
@@ -329,4 +316,43 @@ private fun MentionImageToolbarChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** A date suggestion: the word when there is one ("Mañana", "Viernes · 11/12"), else the short label. */
+@Composable
+private fun DateChip(
+    hit: DateQuery.Suggestion,
+    locale: Locale,
+    dayFirst: Boolean,
+    isActive: Boolean,
+    onPickDate: (isoDate: String, hasTime: Boolean) -> Unit,
+) {
+    val wordRes = when (hit.key) {
+        "now" -> R.string.date_now
+        "today" -> R.string.date_today
+        "tomorrow" -> R.string.date_tomorrow
+        "yesterday" -> R.string.date_yesterday
+        "next-week" -> R.string.date_next_week
+        else -> null
+    }
+    val word = wordRes?.let { stringResource(it) }
+        ?: if (hit.key == "weekday") {
+            LocalDate.parse(hit.iso.take(10)).dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+                .replaceFirstChar { it.titlecase(locale) }
+        } else {
+            null
+        }
+    val short = DateLabel.shortLabel(hit.iso, hit.hasTime, DateLabel.localIso(LocalDateTime.now()), dayFirst)
+    val label = when {
+        word == null -> short
+        hit.key in setOf("today", "tomorrow", "yesterday") && !hit.hasTime -> word
+        else -> stringResource(R.string.date_chip_label, word, short)
+    }
+    ToolbarChip(
+        label = label,
+        leadingEmoji = "📅",
+        isAccent = true,
+        isActive = isActive,
+        onClick = { onPickDate(hit.iso, hit.hasTime) },
+    )
 }

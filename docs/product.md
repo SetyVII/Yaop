@@ -135,7 +135,7 @@ Each type defines the template its objects are born with:
   `@9am`, `@21h`: today), a day word then a time (`@mañana 9`, `@friday 15:30`) and dates
   (`@2026-12-01`, `@1/12` day-first or month-first by locale, `@25/12/27 18:00`). A whole word or a
   number shows before the objects in the list, a cut-short word after them. Desktop: done
-  (`pkmcore/editor/datequery`). Mobile still has only today/tomorrow/yesterday. A calendar picker
+  (`pkmcore/editor/datequery`); web and mobile port it with the same cases. A calendar picker
   for any day and time — ROADMAP.
 - **Short date pills — DECIDED, ROADMAP**: a date run keeps its full value (`date`, `has_time`,
   `spec/text.md`); only the pill is short, computed when shown, never stored. With a time on

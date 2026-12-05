@@ -386,6 +386,9 @@
     <string name="date_tomorrow">Mañana</string>
     <string name="date_yesterday">Ayer</string>
     <string name="date_next_monday">Próximo lunes</string>
+    <string name="date_now">Ahora</string>
+    <string name="date_next_week">Próxima semana</string>
+    <string name="date_chip_label">%1$s · %2$s</string>
     <string name="daily_tasks_and_events_header">Tareas y eventos del día (%1$d)</string>
 
     <!-- Named Color Palette -->

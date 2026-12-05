@@ -118,8 +118,23 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
 
-private val LIVE_MENTION_QUERY_REGEX = Regex("""(?<=^|[\s(\[])@([a-zA-Z0-9_/\-.#\u0080-\uFFFF ]*)$""")
+// `+` and `:` let dates through: `@+3`, `@15:30`, `@vie 15:30` (DateQuery).
+private val LIVE_MENTION_QUERY_REGEX = Regex("""(?<=^|[\s(\[])@([a-zA-Z0-9_/\-.#:+\u0080-\uFFFF ]*)$""")
 private val LIVE_TAG_QUERY_REGEX = Regex("""(?<=^|[\s(\[])#([a-zA-Z0-9_\u0080-\uFFFF]*)$""")
+
+/**
+ * A live `@`/`#` query in the text after the last pill. The visible text of a mention, date or
+ * tag (`@Marcos Vidal`, `@2026-12-05`) would otherwise read as a query still being typed.
+ */
+private fun Regex.findLiveQuery(spans: List<InlineSpan>, visible: String): MatchResult? {
+    var offset = 0
+    var afterLastPill = 0
+    for (span in spans) {
+        offset += span.toVisibleString().length
+        if (span !is InlineSpan.Text) afterLastPill = offset
+    }
+    return find(visible, afterLastPill.coerceAtMost(visible.length))
+}
 
 /**
  * Tags picked inside blocks ([InlineSpan.Tag]). A typed `#word` is plain text until the user
@@ -794,7 +809,7 @@ fun BlockListEditor(
         val current = currentBlocks[idx]
         val currentSpans = BlockOperations.extractSpans(current)
         val visible = currentSpans.toVisibleString()
-        val match = LIVE_MENTION_QUERY_REGEX.find(visible)
+        val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
         val (prefixSpans, tailSpans) = if (match != null) {
             val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
             val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
@@ -857,7 +872,7 @@ fun BlockListEditor(
             val current = currentBlocks[idx]
             val currentSpans = BlockOperations.extractSpans(current)
             val visible = currentSpans.toVisibleString()
-            val match = LIVE_MENTION_QUERY_REGEX.find(visible)
+            val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
             val remainingSpans = if (match != null) {
                 val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
                 val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
@@ -940,7 +955,7 @@ fun BlockListEditor(
             val current = if (idx != -1) currentBlocks[idx] else null
             val currentSpans = current?.let { BlockOperations.extractSpans(it) }.orEmpty()
             val visible = currentSpans.toVisibleString()
-            val match = LIVE_MENTION_QUERY_REGEX.find(visible)
+            val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
             val remainingSpans = if (match != null) {
                 val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
                 val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
@@ -1037,7 +1052,7 @@ fun BlockListEditor(
         val current = currentBlocks[idx]
         val currentSpans = BlockOperations.extractSpans(current)
         val visible = currentSpans.toVisibleString()
-        val match = LIVE_MENTION_QUERY_REGEX.find(visible)
+        val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
         val (prefixSpans, tailSpans) = if (match != null) {
             val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
             val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
@@ -1095,7 +1110,7 @@ fun BlockListEditor(
         val current = currentBlocks[idx]
         val currentSpans = BlockOperations.extractSpans(current)
         val visible = currentSpans.toVisibleString()
-        val match = LIVE_TAG_QUERY_REGEX.find(visible)
+        val match = LIVE_TAG_QUERY_REGEX.findLiveQuery(currentSpans, visible)
         val newSpans = if (match != null) {
             val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
             val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
@@ -1127,7 +1142,7 @@ fun BlockListEditor(
     /**
      * Inserts a structured [InlineSpan.Date] (or replaces trailing `@query`) in the focused block.
      */
-    fun applySelectedInlineDate(isoDate: String) {
+    fun applySelectedInlineDate(isoDate: String, hasTime: Boolean = false) {
         flushPendingLocalTyping()
         val targetId = focusedBlockId ?: currentBlocks.lastOrNull()?.id ?: return
         val idx = currentBlocks.indexOfFirst { it.id == targetId }
@@ -1136,13 +1151,13 @@ fun BlockListEditor(
         val current = currentBlocks[idx]
         val currentSpans = BlockOperations.extractSpans(current)
         val visible = currentSpans.toVisibleString()
-        val match = LIVE_MENTION_QUERY_REGEX.find(visible)
+        val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
         val newSpans = if (match != null) {
             val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
             val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
             RichSpanEngine.coalesce(
                 before + listOf(
-                    InlineSpan.Date(isoDate),
+                    InlineSpan.Date(isoDate, hasTime),
                     InlineSpan.Text(" "),
                 ) + tailAfterQuery,
             )
@@ -1151,7 +1166,7 @@ fun BlockListEditor(
             val (before, after) = RichSpanEngine.splitAt(currentSpans, caret)
             RichSpanEngine.coalesce(
                 before + listOf(
-                    InlineSpan.Date(isoDate),
+                    InlineSpan.Date(isoDate, hasTime),
                     InlineSpan.Text(" "),
                 ) + after,
             )
@@ -1984,7 +1999,7 @@ fun BlockListEditor(
 
                         // 4. Check live `@query` mention trigger in the Dynamic Island toolbar (fast-path when '@' absent)
                         val mentionMatch = if (newText.indexOf('@') >= 0) {
-                            LIVE_MENTION_QUERY_REGEX.find(newText)
+                            LIVE_MENTION_QUERY_REGEX.findLiveQuery(newSpans, newText)
                         } else {
                             null
                         }
@@ -2007,7 +2022,7 @@ fun BlockListEditor(
 
                         // 5. Check live `#query` tag trigger in the Dynamic Island toolbar (fast-path when '#' absent)
                         val tagMatch = if (newText.indexOf('#') >= 0) {
-                            LIVE_TAG_QUERY_REGEX.find(newText)
+                            LIVE_TAG_QUERY_REGEX.findLiveQuery(newSpans, newText)
                         } else {
                             null
                         }
@@ -3039,7 +3054,7 @@ fun BlockListEditor(
                         },
                         onPickType = { applyMentionTypePrefix(it) },
                         onPickObject = { applySelectedMention(it) },
-                        onPickDate = { applySelectedInlineDate(it) },
+                        onPickDate = { iso, hasTime -> applySelectedInlineDate(iso, hasTime) },
                         onCreate = { name, type ->
                             if (type != null) {
                                 createMentionedObject(name, type)
