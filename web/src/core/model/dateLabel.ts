@@ -20,3 +20,23 @@ export function shortDateLabel(date: string, hasTime: boolean, nowIso: string, o
   if (y !== nowIso.slice(0, 4)) label += `/${y.slice(2)}`;
   return time === '' ? label : `${label} ${time}`;
 }
+
+/**
+ * The pill's text in the editor: the short label padded with word joiners (U+2060: zero-width, no
+ * line break) to `length`, so caret offsets still count the full value (`displayOf`). The full form
+ * when the label does not fit or the value is not a date.
+ */
+export function chipText(date: string, hasTime: boolean, length: number, nowIso: string, order: DayOrder): string {
+  const full = date.replace('T', ' ');
+  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return full;
+  const label = shortDateLabel(date, hasTime, nowIso, order);
+  return label.length > length ? full : label + '\u2060'.repeat(length - label.length);
+}
+
+/** The locale's day/month order (`dmy`: 05/12, `mdy`: 12/05). */
+export function localeDayOrder(locale?: string): DayOrder {
+  const parts = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).formatToParts(new Date(2026, 11, 5));
+  const day = parts.findIndex((part) => part.type === 'day');
+  const month = parts.findIndex((part) => part.type === 'month');
+  return month >= 0 && day >= 0 && month < day ? 'mdy' : 'dmy';
+}

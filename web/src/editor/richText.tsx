@@ -16,7 +16,7 @@ import { isHeldKey } from './typeahead';
 import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, normalizeRuns, tagKey, type Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
-import { localNowIso, shortDateLabel } from '../core/model/dateLabel';
+import { chipText, localeDayOrder, localNowIso } from '../core/model/dateLabel';
 import { idOf, markdownPrefix } from './blockops';
 import { mayBecomeDate } from '../core/query/datequery';
 import { pastedUrl } from './weblink';
@@ -74,12 +74,12 @@ function atomicNode(run: Run): HTMLElement | null {
     const attrs: Record<string, string> = { 'data-date': date, contenteditable: 'false' };
     const hasTime = run.has_time === true || date.includes('T');
     if (hasTime) attrs['data-has-time'] = '1';
-    // The pill shows a short label (`14:10`, `05/12`); the full value stays in the DOM, hidden,
-    // because caret offsets count it (displayOf).
-    attrs['data-label'] = shortDateLabel(date, hasTime, localNowIso());
-    const el = span('run-date', attrs, '');
-    el.append(span('run-date-full', {}, date.replace('T', ' ')));
-    return el;
+    // The pill shows a short label (`14:10`, `05/12`) padded to the full value's length, because
+    // caret offsets count it (displayOf). The label is real text so the caret lands after the pill.
+    const full = date.replace('T', ' ');
+    const text = chipText(date, hasTime, full.length, localNowIso(), localeDayOrder());
+    attrs['data-label'] = text.replace(/\u2060/g, '');
+    return span('run-date', attrs, text);
   }
   if (asString(run.type) === 'math') {
     const latex = asString(run.latex);
@@ -253,7 +253,11 @@ function runsFromText(root: Node): string {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === 3) text += child.textContent ?? '';
       else if (child.nodeType === 1) {
-        if ((child as HTMLElement).tagName === 'BR') text += '\n';
+        const el = child as HTMLElement;
+        const date = el.getAttribute('data-date');
+        // A date pill shows a short label padded to the length of its full value.
+        if (date !== null && date !== '') text += date.replace('T', ' ');
+        else if (el.tagName === 'BR') text += '\n';
         else walk(child);
       }
     }
