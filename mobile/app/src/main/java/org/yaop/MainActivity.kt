@@ -33,6 +33,7 @@ class MainActivity : FragmentActivity() {
         maybeSeedDemo(app)
         org.yaop.ui.common.ImagePrivacy.init(this)
         org.yaop.ui.settings.HomePrefs.init(this)
+        org.yaop.ui.tutorial.TourState.init(this)
         applySecureFlag()
         targetObjectIdState.value = intent?.getStringExtra(EXTRA_OBJECT_ID)
 
@@ -62,7 +63,11 @@ class MainActivity : FragmentActivity() {
                     }
                     when (hasVault) {
                         null -> Unit
-                        false -> OnboardingScreen(onDone = { hasVault = true })
+                        false -> OnboardingScreen(onDone = { fresh ->
+                            // Only a vault created here gets the tour; restored ones have real content.
+                            if (fresh) org.yaop.ui.tutorial.TourState.requestStart()
+                            hasVault = true
+                        })
                         true -> repository?.let { repo ->
                             androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier.fillMaxSize().privacyToggleGesture(),

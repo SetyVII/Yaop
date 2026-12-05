@@ -1,5 +1,8 @@
 package org.yaop.ui.editor
 
+import org.yaop.ui.tutorial.TourAnchor
+import org.yaop.ui.tutorial.TourIds
+import org.yaop.ui.tutorial.tourAnchor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -435,6 +438,7 @@ fun BlockItemView(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(tourAnchorOf(block))
             .padding(
                 start = (block.indentLevel * 18).dp,
                 top = if (isGrouped && !isFirstInGroup) 0.dp else 2.dp,
@@ -3320,4 +3324,11 @@ private fun TodoCheckBox(checked: Boolean, onToggle: () -> Unit) {
                 }
             },
     )
+}
+
+/** The welcome tour spotlights the seeded web card and the first line of the welcome note. */
+private fun tourAnchorOf(block: Block): Modifier = when {
+    block is Block.Bookmark && block.targetObjectId == TourIds.WEB -> Modifier.tourAnchor(TourAnchor.WEB_CARD)
+    block.id == TourIds.WELCOME_FIRST_BLOCK -> Modifier.tourAnchor(TourAnchor.EDITOR_BODY)
+    else -> Modifier
 }

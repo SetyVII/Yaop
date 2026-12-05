@@ -124,6 +124,9 @@ import org.yaop.ui.theme.pressScale
 import org.yaop.ui.theme.sharedContainer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.yaop.ui.tutorial.TourHost
+import org.yaop.ui.tutorial.TourIds
+import org.yaop.ui.tutorial.TourPlace
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.util.UUID
@@ -412,111 +415,132 @@ fun MainAppContainer(
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    if (isTablet) {
-        TabletDualPaneScaffold(
-            repository = repository,
-            currentTab = currentTab,
-            onTabSelected = { currentTab = it },
-            selectedObjectId = selectedTabletObjectId,
-            onSelectObject = { selectedTabletObjectId = it },
-            onCreateObject = { typeId -> createAndOpenObject(typeId) },
-            onQuickDrawing = { createAndOpenObject(DefaultTypes.WHITEBOARD.id) },
-            windowInfo = tabletWindowInfo,
-        )
-    } else {
-        CompositionLocalProvider(LocalSharedOrigin provides sharedOrigin) {
-            SharedTransitionLayout(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(org.yaop.ui.theme.AppBackgroundBrush.Background),
-            ) {
-                val entry = NavEntry(
-                    objectId = navigationStack.lastOrNull(),
-                    depth = navigationStack.size,
-                    sharedKey = navigationKeys.lastOrNull(),
-                )
-                AnimatedContent(
-                    targetState = entry,
-                    contentKey = { it.objectId to it.depth },
-                    transitionSpec = {
-                        val isPush = targetState.depth > initialState.depth
-                        val sharedKey = if (isPush) targetState.sharedKey else initialState.sharedKey
-                        if (sharedKey != null) {
-                            // Container transform: the shared bounds do the motion, the rest cross-fades.
-                            fadeIn(tween(AppMotion.FADE_MS)) togetherWith fadeOut(tween(AppMotion.FADE_MS))
-                        } else if (isPush) {
-                            (
-                                slideInHorizontally(AppMotion.offsetGentle) { w -> w / 4 } +
-                                    fadeIn(tween(AppMotion.FADE_MS))
-                                ) togetherWith (
-                                scaleOut(AppMotion.gentle(), targetScale = 0.96f) +
-                                    fadeOut(tween(AppMotion.FADE_MS))
-                                )
-                        } else {
-                            (
-                                scaleIn(AppMotion.gentle(), initialScale = 0.96f) +
-                                    fadeIn(tween(AppMotion.FADE_MS))
-                                ) togetherWith (
-                                slideOutHorizontally(AppMotion.offsetGentle) { w -> w / 4 } +
-                                    fadeOut(tween(AppMotion.FADE_FAST_MS))
-                                )
-                        }.using(SizeTransform(clip = false))
-                    },
-                    label = "NavigationTransition",
-                ) { navEntry ->
-                    CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalNavAnimatedScope provides this,
-                    ) {
-                        val objectId = navEntry.objectId
-                        // Guard: an exiting screen must not pop the stack a second time.
-                        val popIfCurrent: () -> Unit = {
-                            if (navigationStack.size == navEntry.depth && navigationStack.lastOrNull() == objectId) pop()
-                        }
-                        if (objectId == null) {
-                            saveableStateHolder.SaveableStateProvider("tabs") {
-                                TabsHost(
-                                    repository = repository,
-                                    currentTab = currentTab,
-                                    onTabSelected = {
-                                        radialState.close()
-                                        focusSearchRequested = it == NavigationTab.SEARCH
-                                        currentTab = it
-                                    },
-                                    focusSearchRequested = focusSearchRequested,
-                                    onSearchFocused = { focusSearchRequested = false },
-                                    radialState = radialState,
-                                    quickItems = quickItems,
-                                    wheelItems = wheelItems,
-                                    onRadialPick = ::onRadialPick,
-                                    onNavigateToObject = ::push,
-                                )
-                            }
-                        } else {
-                            saveableStateHolder.SaveableStateProvider("obj:$objectId:${navEntry.depth}") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .sharedContainer(navEntry.sharedKey)
-                                        .background(org.yaop.ui.theme.AppBackgroundBrush.Background),
-                                ) {
-                                    val dailyDate = if (objectId.startsWith("daily-")) {
-                                        runCatching { LocalDate.parse(objectId.removePrefix("daily-")) }.getOrNull()
-                                    } else null
+    fun tourGoTo(place: TourPlace) {
+        val target = when (place) {
+            TourPlace.OBJECT_WEB -> TourIds.WEB
+            TourPlace.OBJECT_WELCOME -> TourIds.WELCOME
+            TourPlace.OBJECT_CANVAS -> TourIds.CANVAS
+            else -> null
+        }
+        val tab = if (place == TourPlace.SEARCH) NavigationTab.SEARCH else NavigationTab.HOME
+        focusManager.clearFocus(force = true)
+        radialState.close()
+        if (isTablet) {
+            selectedTabletObjectId = target
+        } else if (navigationStack != listOfNotNull(target)) {
+            navigationStack = listOfNotNull(target)
+            navigationKeys = navigationStack.map { null }
+        }
+        if (target == null) currentTab = tab
+    }
 
-                                    if (dailyDate != null) {
-                                        DailyScreen(
-                                            repository = repository,
-                                            initialDate = dailyDate,
-                                            onNavigateToObject = ::push,
-                                            onBack = popIfCurrent,
-                                        )
-                                    } else {
-                                        ObjectDetailScreen(
-                                            objectId = objectId,
-                                            repository = repository,
-                                            onBack = popIfCurrent,
-                                        ) { targetId -> push(targetId) }
+    Box(Modifier.fillMaxSize()) {
+        if (isTablet) {
+            TabletDualPaneScaffold(
+                repository = repository,
+                currentTab = currentTab,
+                onTabSelected = { currentTab = it },
+                selectedObjectId = selectedTabletObjectId,
+                onSelectObject = { selectedTabletObjectId = it },
+                onCreateObject = { typeId -> createAndOpenObject(typeId) },
+                onQuickDrawing = { createAndOpenObject(DefaultTypes.WHITEBOARD.id) },
+                windowInfo = tabletWindowInfo,
+            )
+        } else {
+            CompositionLocalProvider(LocalSharedOrigin provides sharedOrigin) {
+                SharedTransitionLayout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(org.yaop.ui.theme.AppBackgroundBrush.Background),
+                ) {
+                    val entry = NavEntry(
+                        objectId = navigationStack.lastOrNull(),
+                        depth = navigationStack.size,
+                        sharedKey = navigationKeys.lastOrNull(),
+                    )
+                    AnimatedContent(
+                        targetState = entry,
+                        contentKey = { it.objectId to it.depth },
+                        transitionSpec = {
+                            val isPush = targetState.depth > initialState.depth
+                            val sharedKey = if (isPush) targetState.sharedKey else initialState.sharedKey
+                            if (sharedKey != null) {
+                                // Container transform: the shared bounds do the motion, the rest cross-fades.
+                                fadeIn(tween(AppMotion.FADE_MS)) togetherWith fadeOut(tween(AppMotion.FADE_MS))
+                            } else if (isPush) {
+                                (
+                                    slideInHorizontally(AppMotion.offsetGentle) { w -> w / 4 } +
+                                        fadeIn(tween(AppMotion.FADE_MS))
+                                    ) togetherWith (
+                                    scaleOut(AppMotion.gentle(), targetScale = 0.96f) +
+                                        fadeOut(tween(AppMotion.FADE_MS))
+                                    )
+                            } else {
+                                (
+                                    scaleIn(AppMotion.gentle(), initialScale = 0.96f) +
+                                        fadeIn(tween(AppMotion.FADE_MS))
+                                    ) togetherWith (
+                                    slideOutHorizontally(AppMotion.offsetGentle) { w -> w / 4 } +
+                                        fadeOut(tween(AppMotion.FADE_FAST_MS))
+                                    )
+                            }.using(SizeTransform(clip = false))
+                        },
+                        label = "NavigationTransition",
+                    ) { navEntry ->
+                        CompositionLocalProvider(
+                            LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                            LocalNavAnimatedScope provides this,
+                        ) {
+                            val objectId = navEntry.objectId
+                            // Guard: an exiting screen must not pop the stack a second time.
+                            val popIfCurrent: () -> Unit = {
+                                if (navigationStack.size == navEntry.depth && navigationStack.lastOrNull() == objectId) pop()
+                            }
+                            if (objectId == null) {
+                                saveableStateHolder.SaveableStateProvider("tabs") {
+                                    TabsHost(
+                                        repository = repository,
+                                        currentTab = currentTab,
+                                        onTabSelected = {
+                                            radialState.close()
+                                            focusSearchRequested = it == NavigationTab.SEARCH
+                                            currentTab = it
+                                        },
+                                        focusSearchRequested = focusSearchRequested,
+                                        onSearchFocused = { focusSearchRequested = false },
+                                        radialState = radialState,
+                                        quickItems = quickItems,
+                                        wheelItems = wheelItems,
+                                        onRadialPick = ::onRadialPick,
+                                        onNavigateToObject = ::push,
+                                    )
+                                }
+                            } else {
+                                saveableStateHolder.SaveableStateProvider("obj:$objectId:${navEntry.depth}") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .sharedContainer(navEntry.sharedKey)
+                                            .background(org.yaop.ui.theme.AppBackgroundBrush.Background),
+                                    ) {
+                                        val dailyDate = if (objectId.startsWith("daily-")) {
+                                            runCatching { LocalDate.parse(objectId.removePrefix("daily-")) }.getOrNull()
+                                        } else null
+
+                                        if (dailyDate != null) {
+                                            DailyScreen(
+                                                repository = repository,
+                                                initialDate = dailyDate,
+                                                onNavigateToObject = ::push,
+                                                onBack = popIfCurrent,
+                                            )
+                                        } else {
+                                            ObjectDetailScreen(
+                                                objectId = objectId,
+                                                repository = repository,
+                                                onBack = popIfCurrent,
+                                            ) { targetId -> push(targetId) }
+                                        }
                                     }
                                 }
                             }
@@ -525,6 +549,7 @@ fun MainAppContainer(
                 }
             }
         }
+        TourHost(repository, ::tourGoTo)
     }
 
     if (showQuickCreateDialog) {

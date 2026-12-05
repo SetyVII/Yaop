@@ -1,5 +1,9 @@
 package org.yaop.ui.spaces
 
+import org.yaop.ui.tutorial.TourAnchor
+import org.yaop.ui.tutorial.TourSignal
+import org.yaop.ui.tutorial.TourState
+import org.yaop.ui.tutorial.tourAnchor
 import org.yaop.ui.common.DesignModalBottomSheet
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -362,6 +366,13 @@ fun SpacesScreen(
         ) {
             if (initialFocusSearch) {
                 // Dedicated Search & Types Tab Mode (Dock Slot 4)
+                // Tour: a real search counts once its results have been on screen for a moment.
+                LaunchedEffect(searchQuery) {
+                    if (searchQuery.trim().length >= 2 && TourState.step?.signal == TourSignal.SEARCH) {
+                        kotlinx.coroutines.delay(1500)
+                        TourState.onSignal(TourSignal.SEARCH)
+                    }
+                }
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = {
@@ -397,6 +408,7 @@ fun SpacesScreen(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .tourAnchor(TourAnchor.SEARCH_FIELD)
                         .height(50.dp)
                         .focusRequester(searchFocusRequester),
                     shape = RoundedCornerShape(14.dp),

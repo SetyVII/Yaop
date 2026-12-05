@@ -34,7 +34,6 @@
     <string name="onb_join_waiting">Esperando aprobación…</string>
     <string name="onb_server_title">Conecta un servidor</string>
     <string name="onb_server_hint">Opcional. Puedes usar YAOP sin servidor y conectar uno después.</string>
-    <string name="onb_server_skip">Saltar por ahora</string>
     <string name="onb_server_connect">Conectar y empezar</string>
     <string name="onb_server_failed">No se pudo conectar: revisa la dirección y el token.</string>
     <string name="onb_server_scan">Escanear el código de configuración del servidor</string>

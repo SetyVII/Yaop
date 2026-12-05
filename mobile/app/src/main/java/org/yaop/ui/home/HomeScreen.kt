@@ -1,5 +1,12 @@
 package org.yaop.ui.home
 
+import androidx.compose.runtime.LaunchedEffect
+import org.yaop.ui.tutorial.TourAnchor
+import org.yaop.ui.tutorial.TourPlace
+import org.yaop.ui.tutorial.TourState
+import org.yaop.ui.tutorial.tourAnchor
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import org.yaop.ui.common.privacyImage
 import org.yaop.ui.common.designCover
 import androidx.compose.foundation.layout.offset
@@ -257,6 +264,7 @@ fun HomeScreen(
     val inboxItems = remember(allObjects) { org.yaop.ui.habits.inboxOf(allObjects) }
     val todayHabits = remember(allObjects, today) { org.yaop.core.model.HabitMath.dueToday(allObjects, today) }
     val listState = rememberLazyListState()
+    TourScrollEffect(listState)
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -291,6 +299,7 @@ fun HomeScreen(
                 daily = todayDaily,
                 modifier = Modifier
                     .staggeredAppear(1)
+                    .tourAnchor(TourAnchor.HOME_JOURNAL)
                     .sharedObjectBounds(ORIGIN_DAILY, dailyId),
                 onClick = { open(ORIGIN_DAILY, dailyId) },
             )
@@ -313,7 +322,7 @@ fun HomeScreen(
                 pendingCount = pendingCount,
                 hiddenCount = (todayTasks.size - MAX_TODAY_TASKS).coerceAtLeast(0),
                 today = today,
-                modifier = Modifier.staggeredAppear(2),
+                modifier = Modifier.staggeredAppear(2).tourAnchor(TourAnchor.HOME_TASKS),
                 onToggle = ::toggleTask,
                 onOpenTask = { open(ORIGIN_TASK, it.id) },
                 onAdd = ::addTodayTask,
@@ -324,7 +333,7 @@ fun HomeScreen(
         // 4. Continue
         if (HomePrefs.showContinue && continueItems.isNotEmpty()) {
             item(key = "continue") {
-                Column(modifier = Modifier.staggeredAppear(3)) {
+                Column(modifier = Modifier.staggeredAppear(3).tourAnchor(TourAnchor.HOME_CONTINUE)) {
                     SectionHeader(title = stringResource(R.string.home_section_continue))
                     Spacer(Modifier.height(8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -344,7 +353,7 @@ fun HomeScreen(
         // 5. Pinned
         if (HomePrefs.showPinned && pinnedItems.isNotEmpty()) {
             item(key = "pinned") {
-                Column(modifier = Modifier.staggeredAppear(4)) {
+                Column(modifier = Modifier.staggeredAppear(4).tourAnchor(TourAnchor.HOME_PINNED)) {
                     SectionHeader(title = stringResource(R.string.home_section_pinned), count = pinnedItems.size)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -423,6 +432,7 @@ fun HomeScreen(
                 color = AppColors.TextSecondary,
                 modifier = Modifier
                     .padding(vertical = 8.dp)
+                    .tourAnchor(TourAnchor.HOME_CUSTOMIZE)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { showSettings = true }
                     .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -1132,5 +1142,33 @@ private fun relativeTime(iso: String): String {
                 DateUtils.FORMAT_ABBREV_RELATIVE,
             ).toString()
         }.getOrDefault("")
+    }
+}
+
+/** Scrolls Home until the item the current tour step points at is fully on screen. */
+@Composable
+private fun TourScrollEffect(listState: androidx.compose.foundation.lazy.LazyListState) {
+    val key = when (TourState.step?.takeIf { it.place == TourPlace.HOME }?.anchor) {
+        TourAnchor.HOME_JOURNAL -> "daily"
+        TourAnchor.HOME_TASKS -> "tasks"
+        TourAnchor.HOME_CONTINUE -> "continue"
+        TourAnchor.HOME_PINNED -> "pinned"
+        TourAnchor.HOME_CUSTOMIZE -> "customize"
+        else -> null
+    } ?: return
+    val bottomInset = with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.toPx() }
+    LaunchedEffect(key) {
+        listState.scrollToItem(0)
+        repeat(30) {
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == key }
+            if (item != null) {
+                val overflow = item.offset + item.size - (info.viewportEndOffset - bottomInset)
+                if (overflow > 0) listState.animateScrollBy(overflow)
+                return@LaunchedEffect
+            }
+            if (!listState.canScrollForward) return@LaunchedEffect
+            listState.scrollBy(info.viewportSize.height / 2f)
+        }
     }
 }
