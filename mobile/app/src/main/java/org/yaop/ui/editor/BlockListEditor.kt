@@ -2,7 +2,6 @@ package org.yaop.ui.editor
 
 import org.yaop.ui.theme.AppMotion
 import androidx.compose.animation.core.tween
-import org.yaop.ui.common.privacyImage
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -21,8 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,7 +29,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -40,31 +36,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
-import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
-import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FormatBold
-import androidx.compose.material.icons.filled.FormatColorFill
-import androidx.compose.material.icons.filled.FormatColorText
-import androidx.compose.material.icons.filled.FormatItalic
-import androidx.compose.material.icons.filled.FormatStrikethrough
-import androidx.compose.material.icons.filled.FormatUnderlined
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,20 +69,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.yaop.YaopApp
@@ -120,7 +94,6 @@ import org.yaop.core.model.ObjectType
 import org.yaop.core.model.PropertyValue
 import org.yaop.core.model.RichSpanEngine
 import org.yaop.core.model.refreshMentionLabels
-import org.yaop.core.model.SpanColorPalette
 import org.yaop.core.model.SpannedBlock
 import org.yaop.core.model.toPlainText
 import org.yaop.core.model.toTextSpan
@@ -132,7 +105,6 @@ import org.yaop.ui.common.createNewImageObjectFromUri
 import org.yaop.ui.common.extractUrlFromText
 import org.yaop.ui.common.extractAudioDurationFromBytes
 import org.yaop.ui.common.extractAudioDurationSeconds
-import org.yaop.ui.common.rememberDecodedThumbnail
 import org.yaop.ui.common.resolveAudioAssetId
 import org.yaop.ui.common.resolveImageAssetId
 import org.yaop.ui.common.resolvePdfAssetId
@@ -144,12 +116,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.UUID
-
-/** `@` suggestion bar limits: a short list that narrows while typing (full list in the `⌄` sheet). */
-private const val MENTION_MAX_TYPES = 6
-private const val MENTION_MAX_OBJECTS = 10
 
 private val LIVE_MENTION_QUERY_REGEX = Regex("""(?<=^|[\s(\[])@([a-zA-Z0-9_/\-.#\u0080-\uFFFF ]*)$""")
 private val LIVE_TAG_QUERY_REGEX = Regex("""(?<=^|[\s(\[])#([a-zA-Z0-9_\u0080-\uFFFF]*)$""")
@@ -1636,6 +1603,78 @@ fun BlockListEditor(
         }
     }
 
+    /**
+     * Creates the object a `@` query names in [type] and mentions it. Images and audio first ask for
+     * the media (picker / recorder) and are created when it arrives.
+     */
+    fun createMentionedObject(name: String, type: ObjectType) {
+        when (type.id) {
+            DefaultTypes.IMAGE.id -> {
+                pendingMentionMediaTitle = name
+                mentionImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            DefaultTypes.AUDIO.id -> {
+                pendingMentionMediaTitle = name
+                showMentionAudioSheet = true
+            }
+            else -> {
+                val newObj = PkmObject(
+                    id = UUID.randomUUID().toString(),
+                    typeId = type.id,
+                    title = name.toTextSpan(),
+                    icon = type.icon,
+                )
+                coroutineScope.launch {
+                    repository?.saveObject(newObj)
+                }
+                applySelectedMention(newObj)
+            }
+        }
+    }
+
+    /** Colours the selected text with [colorName] (null removes it); a bare caret runs [onCollapsed]. */
+    fun applyColorAtSelection(colorName: String?, onCollapsed: () -> Unit) {
+        val idx = currentBlocks.indexOfFirst { it.id == focusedBlockId }
+        if (idx !in currentBlocks.indices) return
+        val b = currentBlocks[idx]
+        val spans = BlockOperations.extractSpans(b)
+        val visible = spans.toVisibleString()
+        val sel = focusedSelection
+        val s = minOf(sel?.start ?: 0, sel?.end ?: 0).coerceIn(0, visible.length)
+        val e = maxOf(sel?.start ?: 0, sel?.end ?: 0).coerceIn(0, visible.length)
+        if (s < e) {
+            val nextSpans = RichSpanEngine.applyColorToRange(spans, s, e, colorName, isBgColorSubmode)
+            val updated = currentBlocks.toMutableList()
+            updated[idx] = BlockOperations.withSpans(b, nextSpans)
+            commitBlocks(updated, isStructural = true)
+        } else {
+            onCollapsed()
+        }
+    }
+
+    fun clearSelectionColor() = applyColorAtSelection(null) {
+        activeTextColor = null
+        hasExplicitTextColor = true
+        activeBgColor = null
+        hasExplicitBgColor = true
+    }
+
+    /** Tapping the colour already applied removes it; with a bare caret it becomes the typing colour. */
+    fun pickSelectionColor(colorName: String, isActive: Boolean) {
+        val target = if (isActive) null else colorName
+        applyColorAtSelection(target) {
+            if (isBgColorSubmode) {
+                activeBgColor = target
+                activeTextColor = null
+            } else {
+                activeTextColor = target
+                activeBgColor = null
+            }
+            hasExplicitTextColor = true
+            hasExplicitBgColor = true
+        }
+    }
+
     val imeOpenForScroll = rememberImeTargetVisible()
 
     @Composable
@@ -2893,258 +2932,33 @@ fun BlockListEditor(
 
             EditorToolbarMode.FORMAT -> {
                 {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "back_normal",
-                                title = stringResource(R.string.back),
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                onClick = { explicitToolbarMode = EditorToolbarMode.NORMAL },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_line_break",
-                                title = stringResource(R.string.action_line_break),
-                                icon = Icons.AutoMirrored.Filled.KeyboardReturn,
-                                tint = AppColors.Accent,
-                                onClick = toolbarCallbacks.onInsertLineBreak,
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_bold",
-                                title = stringResource(R.string.action_bold),
-                                icon = Icons.Filled.FormatBold,
-                                isActive = "bold" in activeTokenIds,
-                                onClick = { toolbarCallbacks.onToggleFormat("bold", "", "") },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_italic",
-                                title = stringResource(R.string.action_italic),
-                                icon = Icons.Filled.FormatItalic,
-                                isActive = "italic" in activeTokenIds,
-                                onClick = { toolbarCallbacks.onToggleFormat("italic", "", "") },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_underline",
-                                title = stringResource(R.string.action_underline),
-                                icon = Icons.Filled.FormatUnderlined,
-                                isActive = "underline" in activeTokenIds,
-                                onClick = { toolbarCallbacks.onToggleFormat("underline", "", "") },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_strike",
-                                title = stringResource(R.string.action_strikethrough),
-                                icon = Icons.Filled.FormatStrikethrough,
-                                isActive = "strike" in activeTokenIds,
-                                onClick = { toolbarCallbacks.onToggleFormat("strike", "", "") },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_code",
-                                title = stringResource(R.string.action_inline_code),
-                                icon = Icons.Filled.Code,
-                                isActive = "inline_code" in activeTokenIds,
-                                onClick = { toolbarCallbacks.onToggleFormat("inline_code", "", "") },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_text_color",
-                                title = stringResource(R.string.action_text_color),
-                                icon = Icons.Filled.FormatColorText,
-                                tint = activeRangeTextColor?.let { EditorColorPalette.resolveTextColor(it) } ?: AppColors.Accent,
-                                isActive = activeRangeTextColor != null,
-                                onClick = {
-                                    isBgColorSubmode = false
-                                    explicitToolbarMode = EditorToolbarMode.COLOR
-                                },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_bg_color",
-                                title = stringResource(R.string.action_bg_color),
-                                icon = Icons.Filled.FormatColorFill,
-                                tint = activeRangeBgColor?.let { EditorColorPalette.resolveTextColor(it) } ?: AppColors.TextSecondary,
-                                isActive = activeRangeBgColor != null || "highlight" in activeTokenIds,
-                                onClick = {
-                                    isBgColorSubmode = true
-                                    explicitToolbarMode = EditorToolbarMode.COLOR
-                                },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "fmt_link",
-                                title = stringResource(R.string.action_link),
-                                icon = Icons.Filled.Link,
-                                tint = AppColors.Accent,
-                                onClick = toolbarCallbacks.onOpenLinkPicker,
-                            ),
-                        )
-                    }
+                    FormatIslandRow(
+                        activeTokenIds = activeTokenIds,
+                        activeRangeTextColor = activeRangeTextColor,
+                        activeRangeBgColor = activeRangeBgColor,
+                        onBack = { explicitToolbarMode = EditorToolbarMode.NORMAL },
+                        onInsertLineBreak = toolbarCallbacks.onInsertLineBreak,
+                        onToggleFormat = { token -> toolbarCallbacks.onToggleFormat(token, "", "") },
+                        onOpenLinkPicker = toolbarCallbacks.onOpenLinkPicker,
+                        onOpenColor = { background ->
+                            isBgColorSubmode = background
+                            explicitToolbarMode = EditorToolbarMode.COLOR
+                        },
+                    )
                 }
             }
 
             EditorToolbarMode.COLOR -> {
                 {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "back_fmt",
-                                title = stringResource(R.string.back),
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                onClick = { explicitToolbarMode = EditorToolbarMode.FORMAT },
-                            ),
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_text_color),
-                            leadingIcon = Icons.Filled.FormatColorText,
-                            isAccent = !isBgColorSubmode,
-                            isActive = !isBgColorSubmode,
-                            onClick = { isBgColorSubmode = false },
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_bg_color),
-                            leadingIcon = Icons.Filled.FormatColorFill,
-                            isAccent = isBgColorSubmode,
-                            isActive = isBgColorSubmode,
-                            onClick = { isBgColorSubmode = true },
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_clear_color),
-                            onClick = {
-                                val idx = currentBlocks.indexOfFirst { it.id == focusedBlockId }
-                                if (idx in currentBlocks.indices) {
-                                    val b = currentBlocks[idx]
-                                    val spans = BlockOperations.extractSpans(b)
-                                    val visible = spans.toVisibleString()
-                                    val sel = focusedSelection
-                                    val s = minOf(sel?.start ?: 0, sel?.end ?: 0).coerceIn(0, visible.length)
-                                    val e = maxOf(sel?.start ?: 0, sel?.end ?: 0).coerceIn(0, visible.length)
-                                    if (s < e) {
-                                        val nextSpans = RichSpanEngine.applyColorToRange(spans, s, e, null, isBgColorSubmode)
-                                        val updated = currentBlocks.toMutableList()
-                                        updated[idx] = BlockOperations.withSpans(b, nextSpans)
-                                        commitBlocks(updated, isStructural = true)
-                                    } else {
-                                        activeTextColor = null
-                                        hasExplicitTextColor = true
-                                        activeBgColor = null
-                                        hasExplicitBgColor = true
-                                    }
-                                }
-                            },
-                        )
-                        SpanColorPalette.ALL_NAMED.forEach { colorName ->
-                            val textColor = EditorColorPalette.resolveTextColor(colorName) ?: AppColors.Accent
-                            val bgColor = EditorColorPalette.resolveBackgroundColor(colorName) ?: AppColors.SurfaceElevated
-                            val isCurrentColorActive = if (isBgColorSubmode) {
-                                activeRangeBgColor.equals(colorName, ignoreCase = true)
-                            } else {
-                                activeRangeTextColor.equals(colorName, ignoreCase = true)
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isBgColorSubmode) bgColor.copy(alpha = 0.85f) else AppColors.SurfaceElevated,
-                                        CircleShape,
-                                    )
-                                    .border(
-                                        width = if (isCurrentColorActive) 2.dp else 1.dp,
-                                        color = if (isCurrentColorActive) AppColors.Accent else if (isBgColorSubmode) textColor.copy(alpha = 0.6f) else textColor.copy(alpha = 0.5f),
-                                        shape = CircleShape,
-                                    )
-                                    .clickable {
-                                        val idx = currentBlocks.indexOfFirst { it.id == focusedBlockId }
-                                        if (idx in currentBlocks.indices) {
-                                            val b = currentBlocks[idx]
-                                            val spans = BlockOperations.extractSpans(b)
-                                            val visible = spans.toVisibleString()
-                                            val sel = focusedSelection
-                                            val s = minOf(sel?.start ?: 0, sel?.end ?: 0).coerceIn(0, visible.length)
-                                            val e = maxOf(sel?.start ?: 0, sel?.end ?: 0).coerceIn(0, visible.length)
-                                            if (s < e) {
-                                                val targetColor = if (isCurrentColorActive) null else colorName
-                                                val nextSpans = RichSpanEngine.applyColorToRange(
-                                                    spans,
-                                                    s,
-                                                    e,
-                                                    targetColor,
-                                                    isBgColorSubmode,
-                                                )
-                                                val updated = currentBlocks.toMutableList()
-                                                updated[idx] = BlockOperations.withSpans(b, nextSpans)
-                                                commitBlocks(updated, isStructural = true)
-                                            } else if (isBgColorSubmode) {
-                                                if (isCurrentColorActive) {
-                                                    activeBgColor = null
-                                                    hasExplicitBgColor = true
-                                                } else {
-                                                    activeBgColor = colorName
-                                                    hasExplicitBgColor = true
-                                                }
-                                                activeTextColor = null
-                                                hasExplicitTextColor = true
-                                            } else {
-                                                if (isCurrentColorActive) {
-                                                    activeTextColor = null
-                                                    hasExplicitTextColor = true
-                                                } else {
-                                                    activeTextColor = colorName
-                                                    hasExplicitTextColor = true
-                                                }
-                                                activeBgColor = null
-                                                hasExplicitBgColor = true
-                                            }
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (isBgColorSubmode) {
-                                    if (isCurrentColorActive) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = "A",
-                                        color = textColor,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ColorIslandRow(
+                        background = isBgColorSubmode,
+                        activeRangeTextColor = activeRangeTextColor,
+                        activeRangeBgColor = activeRangeBgColor,
+                        onBack = { explicitToolbarMode = EditorToolbarMode.FORMAT },
+                        onBackgroundChange = { isBgColorSubmode = it },
+                        onClearColor = { clearSelectionColor() },
+                        onPickColor = { colorName, isActive -> pickSelectionColor(colorName, isActive) },
+                    )
                 }
             }
 
@@ -3206,236 +3020,34 @@ fun BlockListEditor(
 
             EditorToolbarMode.RESULTS_MENTION -> {
                 {
-                    val q = liveMentionQuery.orEmpty().trim()
-                    val today = org.yaop.core.model.JournalDay.today()
-                    val todayLabel = stringResource(R.string.date_today)
-                    val tomorrowLabel = stringResource(R.string.date_tomorrow)
-                    val yesterdayLabel = stringResource(R.string.date_yesterday)
-                    val untitledLabel = stringResource(R.string.untitled_object)
-
-                    val parsed = remember(q, allTypes, localizedTypeAliases) {
-                        parseMentionQuery(q, allTypes, localizedTypeAliases)
-                    }
-                    val matchingTypes = remember(q, parsed, allTypes, localizedTypeAliases, recentTypeIds) {
-                        if (parsed.hasTypeSlash) {
-                            emptyList()
-                        } else {
-                            matchingTypesForMentionPrefix(q, allTypes, localizedTypeAliases, recentTypeIds)
-                                .take(MENTION_MAX_TYPES)
-                        }
-                    }
-
-                    val allMatchingObjects = remember(q, parsed, allActiveObjects, allTags) {
-                        if (parsed.hasTypeSlash && parsed.resolvedType != null) {
-                            val targetCanon = parsed.resolvedType.id
-                            allActiveObjects
-                                .filter { obj ->
-                                    obj.typeId == targetCanon &&
-                                        matchesObjectMentionQuery(obj, parsed.nameQuery, allTags)
-                                }
-                                .sortedByDescending { it.updatedAt }
-                        } else if (q.isBlank()) {
-                            allActiveObjects.sortedByDescending { it.updatedAt }
-                        } else {
-                            allActiveObjects
-                                .filter { obj -> matchesObjectMentionQuery(obj, parsed.rawQuery, allTags) }
-                                .sortedByDescending { it.updatedAt }
-                        }
-                    }
-                    val matchingObjects = remember(allMatchingObjects) {
-                        allMatchingObjects.take(MENTION_MAX_OBJECTS)
-                    }
-                    val effectiveCreateName = remember(parsed, q) {
-                        if (parsed.hasTypeSlash && parsed.resolvedType != null) parsed.nameQuery else q
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "back_mention",
-                                title = stringResource(R.string.back),
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                onClick = {
-                                    liveMentionQuery = null
-                                    explicitToolbarMode = null
-                                },
-                            ),
-                        )
-
-                        // Active @tipo/ filter badge + "Gallery (N)" / "View all (N)" quick sheet trigger
-                        if (parsed.hasTypeSlash && parsed.resolvedType != null) {
-                            val resolvedType = parsed.resolvedType
-                            val isImageType = resolvedType.id == DefaultTypes.IMAGE.id
-                            val openSheetLabel = if (isImageType) {
-                                stringResource(R.string.mention_open_gallery, allMatchingObjects.size)
+                    MentionResultsRow(
+                        query = liveMentionQuery.orEmpty().trim(),
+                        allTypes = allTypes,
+                        localizedTypeAliases = localizedTypeAliases,
+                        recentTypeIds = recentTypeIds,
+                        allActiveObjects = allActiveObjects,
+                        allTags = allTags,
+                        onBack = {
+                            liveMentionQuery = null
+                            explicitToolbarMode = null
+                        },
+                        onOpenSelector = { typeId, query ->
+                            isSelectorLinkMode = false
+                            selectorInitialTypeId = typeId
+                            selectorInitialQuery = query
+                            showUniversalSelectorSheet = true
+                        },
+                        onPickType = { applyMentionTypePrefix(it) },
+                        onPickObject = { applySelectedMention(it) },
+                        onPickDate = { applySelectedInlineDate(it) },
+                        onCreate = { name, type ->
+                            if (type != null) {
+                                createMentionedObject(name, type)
                             } else {
-                                stringResource(R.string.mention_open_list, allMatchingObjects.size)
+                                explicitToolbarMode = EditorToolbarMode.CREATE_OBJECT_AS
                             }
-                            ToolbarChip(
-                                label = openSheetLabel,
-                                leadingEmoji = resolvedType.icon.emoji ?: "🔍",
-                                isAccent = true,
-                                isActive = true,
-                                onClick = {
-                                    isSelectorLinkMode = false
-                                    selectorInitialTypeId = resolvedType.id
-                                    selectorInitialQuery = parsed.nameQuery
-                                    showUniversalSelectorSheet = true
-                                },
-                            )
-                        } else {
-                            // @tipo/ filter chips so user can filter by type even if they don't remember the object name
-                            for (type in matchingTypes) {
-                                val localizedKeyword = preferredTypeMentionKeyword(type, localizedTypeAliases)
-                                ToolbarChip(
-                                    label = "@$localizedKeyword/",
-                                    leadingEmoji = type.icon.emoji ?: "📄",
-                                    isAccent = true,
-                                    onClick = { applyMentionTypePrefix(type) },
-                                )
-                            }
-                        }
-
-                        // Matching objects (with real image thumbnails and audio durations!)
-                        for (obj in matchingObjects) {
-                            val canonType = obj.typeId
-                            when (canonType) {
-                                DefaultTypes.IMAGE.id -> {
-                                    MentionImageToolbarChip(
-                                        obj = obj,
-                                        allTags = allTags,
-                                        untitledLabel = untitledLabel,
-                                        onClick = { applySelectedMention(obj) },
-                                    )
-                                }
-                                DefaultTypes.AUDIO.id -> {
-                                    val dur = formatDurationSeconds(extractAudioDurationSeconds(obj).coerceAtLeast(1))
-                                    val titleText = obj.plainTitle.ifBlank { untitledLabel }
-                                    ToolbarChip(
-                                        label = "$titleText ($dur)",
-                                        leadingEmoji = "🎙️",
-                                        onClick = { applySelectedMention(obj) },
-                                    )
-                                }
-                                else -> {
-                                    val emoji = obj.icon?.emoji
-                                        ?: allTypes.find { it.id == canonType }?.icon?.emoji
-                                        ?: "📄"
-                                    ToolbarChip(
-                                        label = obj.plainTitle.ifBlank { untitledLabel },
-                                        leadingEmoji = emoji,
-                                        onClick = { applySelectedMention(obj) },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (!parsed.hasTypeSlash) {
-                            // Date chips driven by localized R.string.date_* resources (accent-insensitive)
-                            val normQ = q.stripMentionAccents()
-                            if (normQ.isBlank() ||
-                                todayLabel.stripMentionAccents().startsWith(normQ) ||
-                                "today".startsWith(normQ)
-                            ) {
-                                ToolbarChip(
-                                    label = todayLabel,
-                                    leadingEmoji = "📅",
-                                    isAccent = true,
-                                    onClick = {
-                                        applySelectedInlineDate(today.format(DateTimeFormatter.ISO_LOCAL_DATE))
-                                    },
-                                )
-                            }
-                            if (normQ.isBlank() ||
-                                tomorrowLabel.stripMentionAccents().startsWith(normQ) ||
-                                "tomorrow".startsWith(normQ)
-                            ) {
-                                ToolbarChip(
-                                    label = tomorrowLabel,
-                                    leadingEmoji = "📅",
-                                    onClick = {
-                                        applySelectedInlineDate(today.plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE))
-                                    },
-                                )
-                            }
-                            if (normQ.isNotBlank() &&
-                                (yesterdayLabel.stripMentionAccents().startsWith(normQ) ||
-                                    "yesterday".startsWith(normQ))
-                            ) {
-                                ToolbarChip(
-                                    label = yesterdayLabel,
-                                    leadingEmoji = "📅",
-                                    onClick = {
-                                        applySelectedInlineDate(today.minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE))
-                                    },
-                                )
-                            }
-                        }
-
-                        if (effectiveCreateName.isNotBlank()) {
-                            ToolbarChip(
-                                label = parsed.resolvedType?.let { type ->
-                                    stringResource(R.string.mention_create_in_type, effectiveCreateName, type.name)
-                                } ?: stringResource(R.string.mention_create_named, effectiveCreateName),
-                                isAccent = true,
-                                isActive = allMatchingObjects.isEmpty(),
-                                onClick = {
-                                    val preselectedType = parsed.resolvedType
-                                    if (preselectedType != null) {
-                                        val canonical = preselectedType.id
-                                        if (canonical == DefaultTypes.IMAGE.id) {
-                                            pendingMentionMediaTitle = effectiveCreateName
-                                            mentionImagePicker.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                            )
-                                        } else if (canonical == DefaultTypes.AUDIO.id) {
-                                            pendingMentionMediaTitle = effectiveCreateName
-                                            showMentionAudioSheet = true
-                                        } else {
-                                            val newObj = PkmObject(
-                                                id = UUID.randomUUID().toString(),
-                                                typeId = canonical,
-                                                title = effectiveCreateName.toTextSpan(),
-                                                icon = preselectedType.icon,
-                                            )
-                                            coroutineScope.launch {
-                                                repository?.saveObject(newObj)
-                                            }
-                                            applySelectedMention(newObj)
-                                        }
-                                    } else {
-                                        explicitToolbarMode = EditorToolbarMode.CREATE_OBJECT_AS
-                                    }
-                                },
-                            )
-                        }
-
-                        // `⌄` button to open Pattern E Half-height Universal Object Selector Sheet
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "more_mentions",
-                                title = stringResource(R.string.action_more_results),
-                                icon = Icons.Filled.KeyboardArrowDown,
-                                tint = AppColors.Accent,
-                                onClick = {
-                                    isSelectorLinkMode = false
-                                    selectorInitialTypeId = parsed.resolvedType?.id
-                                    selectorInitialQuery = if (parsed.hasTypeSlash && parsed.resolvedType != null) {
-                                        parsed.nameQuery
-                                    } else {
-                                        q
-                                    }
-                                    showUniversalSelectorSheet = true
-                                },
-                            ),
-                        )
-                    }
+                        },
+                    )
                 }
             }
 
@@ -3473,29 +3085,7 @@ fun BlockListEditor(
                                 label = type.name,
                                 leadingEmoji = type.icon.emoji ?: "📄",
                                 isAccent = true,
-                                onClick = {
-                                    val canonical = type.id
-                                    if (canonical == DefaultTypes.IMAGE.id) {
-                                        pendingMentionMediaTitle = q
-                                        mentionImagePicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
-                                    } else if (canonical == DefaultTypes.AUDIO.id) {
-                                        pendingMentionMediaTitle = q
-                                        showMentionAudioSheet = true
-                                    } else {
-                                        val newObj = PkmObject(
-                                            id = UUID.randomUUID().toString(),
-                                            typeId = canonical,
-                                            title = q.toTextSpan(),
-                                            icon = type.icon,
-                                        )
-                                        coroutineScope.launch {
-                                            repository?.saveObject(newObj)
-                                        }
-                                        applySelectedMention(newObj)
-                                    }
-                                },
+                                onClick = { createMentionedObject(q, type) },
                             )
                         }
                         ToolbarChip(
@@ -3566,166 +3156,45 @@ fun BlockListEditor(
             EditorToolbarMode.SELECTION -> {
                 {
                     val selectedBlocks = currentBlocks.filter { it.id in selectedBlockIds }
-                    val singleImage = selectedBlocks.singleOrNull() as? Block.Image
-                    val allGrouped = selectedBlocks.isNotEmpty() && selectedBlocks.all { !it.groupId.isNullOrBlank() }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "close_selection",
-                                title = stringResource(R.string.back),
-                                icon = Icons.Filled.Close,
-                                onClick = {
-                                    selectedBlockIds.clear()
-                                    explicitToolbarMode = null
-                                },
-                            ),
-                        )
-                        ToolbarChip(
-                            label = pluralStringResource(R.plurals.selection_count_badge, selectedBlockIds.size, selectedBlockIds.size),
-                            isAccent = true,
-                            onClick = {},
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "sel_up",
-                                title = stringResource(R.string.action_move_up),
-                                icon = Icons.Filled.KeyboardArrowUp,
-                                onClick = {
-                                    commitBlocks(
-                                        BlockOperations.moveBlocks(currentBlocks, selectedBlockIds.toSet(), -1),
-                                        isStructural = true,
-                                    )
-                                },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "sel_down",
-                                title = stringResource(R.string.action_move_down),
-                                icon = Icons.Filled.KeyboardArrowDown,
-                                onClick = {
-                                    commitBlocks(
-                                        BlockOperations.moveBlocks(currentBlocks, selectedBlockIds.toSet(), 1),
-                                        isStructural = true,
-                                    )
-                                },
-                            ),
-                        )
-                        if (singleImage != null) {
-                            listOf(
-                                0.25f to stringResource(R.string.image_width_25),
-                                0.50f to stringResource(R.string.image_width_50),
-                                0.75f to stringResource(R.string.image_width_75),
-                                1.00f to stringResource(R.string.image_width_100),
-                            ).forEach { (w, label) ->
-                                ToolbarChip(
-                                    label = label,
-                                    isActive = singleImage.widthPercent == w,
-                                    onClick = {
-                                        val idx = currentBlocks.indexOfFirst { it.id == singleImage.id }
-                                        if (idx in currentBlocks.indices) {
-                                            val updated = currentBlocks.toMutableList()
-                                            updated[idx] = singleImage.copy(widthPercent = w)
-                                            commitBlocks(updated, isStructural = true)
-                                        }
-                                    },
-                                )
+                    SelectionIslandRow(
+                        selectedCount = selectedBlockIds.size,
+                        singleImage = selectedBlocks.singleOrNull() as? Block.Image,
+                        allGrouped = selectedBlocks.isNotEmpty() && selectedBlocks.all { !it.groupId.isNullOrBlank() },
+                        onClose = {
+                            selectedBlockIds.clear()
+                            explicitToolbarMode = null
+                        },
+                        onEdit = { edit -> commitBlocks(edit(currentBlocks, selectedBlockIds.toSet()), isStructural = true) },
+                        onSetImageWidth = { image, w ->
+                            val idx = currentBlocks.indexOfFirst { it.id == image.id }
+                            if (idx in currentBlocks.indices) {
+                                val updated = currentBlocks.toMutableList()
+                                updated[idx] = image.copy(widthPercent = w)
+                                commitBlocks(updated, isStructural = true)
                             }
-                        }
-                        ToolbarChip(
-                            label = if (allGrouped) {
-                                stringResource(R.string.action_ungroup_blocks)
+                        },
+                        onCopy = { asMarkdown ->
+                            val label = if (asMarkdown) "markdown" else "text"
+                            val content = if (asMarkdown) {
+                                SyncContractCodec.blocksToMarkdown(selectedBlocks)
                             } else {
-                                stringResource(R.string.action_group_blocks)
-                            },
-                            leadingEmoji = "▣",
-                            onClick = {
-                                commitBlocks(
-                                    BlockOperations.toggleGroupBlocks(currentBlocks, selectedBlockIds.toSet()),
-                                    isStructural = true,
-                                )
-                            },
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_duplicate_block),
-                            leadingIcon = Icons.Filled.ContentCopy,
-                            onClick = {
-                                val nextBlocks = BlockOperations.duplicateBlocks(
-                                    currentBlocks,
-                                    selectedBlockIds.toSet(),
-                                )
-                                commitBlocks(nextBlocks, isStructural = true)
-                            },
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "sel_indent",
-                                title = stringResource(R.string.kb_action_indent),
-                                icon = Icons.AutoMirrored.Filled.FormatIndentIncrease,
-                                onClick = {
-                                    commitBlocks(
-                                        BlockOperations.indentBlocks(currentBlocks, selectedBlockIds.toSet(), 1),
-                                        isStructural = true,
-                                    )
-                                },
-                            ),
-                        )
-                        EditorToolbarButton(
-                            action = EditorToolbarAction(
-                                id = "sel_outdent",
-                                title = stringResource(R.string.kb_action_outdent),
-                                icon = Icons.AutoMirrored.Filled.FormatIndentDecrease,
-                                onClick = {
-                                    commitBlocks(
-                                        BlockOperations.indentBlocks(currentBlocks, selectedBlockIds.toSet(), -1),
-                                        isStructural = true,
-                                    )
-                                },
-                            ),
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_copy_markdown),
-                            onClick = {
-                                val md = SyncContractCodec.blocksToMarkdown(selectedBlocks)
-                                coroutineScope.launch {
-                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("markdown", md)))
-                                }
-                                selectedBlockIds.clear()
-                                explicitToolbarMode = null
-                            },
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_copy_text),
-                            onClick = {
-                                val txt = selectedBlocks.joinToString("\n") { BlockOperations.extractPlainText(it) }
-                                coroutineScope.launch {
-                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("text", txt)))
-                                }
-                                selectedBlockIds.clear()
-                                explicitToolbarMode = null
-                            },
-                        )
-                        ToolbarChip(
-                            label = stringResource(R.string.action_delete_block),
-                            leadingIcon = Icons.Filled.Delete,
-                            chipColor = AppColors.Danger,
-                            onClick = {
-                                deletedBackupBlocks = currentBlocks
-                                val removing = BlockOperations.withHiddenChildren(currentBlocks, selectedBlockIds.toSet())
-                                val remaining = currentBlocks.filterNot { it.id in removing }
-                                selectedBlockIds.clear()
-                                commitBlocks(remaining, isStructural = true)
-                                explicitToolbarMode = EditorToolbarMode.NOTICE
-                            },
-                        )
-                    }
+                                selectedBlocks.joinToString("\n") { BlockOperations.extractPlainText(it) }
+                            }
+                            coroutineScope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, content)))
+                            }
+                            selectedBlockIds.clear()
+                            explicitToolbarMode = null
+                        },
+                        onDelete = {
+                            deletedBackupBlocks = currentBlocks
+                            val removing = BlockOperations.withHiddenChildren(currentBlocks, selectedBlockIds.toSet())
+                            val remaining = currentBlocks.filterNot { it.id in removing }
+                            selectedBlockIds.clear()
+                            commitBlocks(remaining, isStructural = true)
+                            explicitToolbarMode = EditorToolbarMode.NOTICE
+                        },
+                    )
                 }
             }
 
@@ -3935,206 +3404,5 @@ fun BlockListEditor(
         DisposableEffect(Unit) {
             onDispose { toolbarController?.clear() }
         }
-    }
-}
-
-/**
- * Top tags bar shown above the block editor on every screen (Daily Note, Regular Note, etc.).
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ObjectTagsHeaderRow(
-    directTagNames: List<String>,
-    inferredBlockTagNames: List<String>,
-    allTags: List<PkmObject>,
-    onOpenTagPicker: () -> Unit,
-    onNavigateToDirectTag: (String) -> Unit,
-    onFocusBlockWithTag: (String) -> Unit,
-    onRemoveDirectTag: (String) -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        // "Etiquetas ≡" trigger button
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onOpenTagPicker)
-                .padding(horizontal = 4.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.tags_badge),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = AppColors.TextSecondary,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                contentDescription = stringResource(R.string.tags_badge),
-                tint = AppColors.TextSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-
-        // 1. Direct / Own tags (formal badge with color dot)
-        directTagNames.forEach { tagName ->
-            val tagObj = allTags.find { it.plainTitle.equals(tagName, ignoreCase = true) }
-            val customHex = tagObj?.icon?.colorHex
-            val tagBg = TagPalette.getPillBackground(tagName, customHex)
-            val tagBorder = TagPalette.getPillBorder(tagName, customHex)
-            val tagText = TagPalette.getTextColor(tagName, customHex)
-            val tagAccent = TagPalette.getAccentColor(tagName, customHex)
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(AppColors.Surface, RoundedCornerShape(7.dp))
-                    .background(tagBg, RoundedCornerShape(7.dp))
-                    .border(BorderStroke(1.dp, tagBorder), RoundedCornerShape(7.dp))
-                    .clickable { onNavigateToDirectTag(tagName) }
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(tagAccent, CircleShape),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = tagName,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tagText,
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = null,
-                    tint = tagText.copy(alpha = 0.65f),
-                    modifier = Modifier
-                        .size(13.dp)
-                        .clickable { onRemoveDirectTag(tagName) },
-                )
-            }
-        }
-
-        // 2. Inferred tags from blocks inside this object (formal outlined style with block icon & # hierarchy)
-        inferredBlockTagNames.forEach { tagName ->
-            val tagObj = allTags.find { it.plainTitle.equals(tagName, ignoreCase = true) }
-            val customHex = tagObj?.icon?.colorHex
-            val tagBg = TagPalette.getPillBackground(tagName, customHex)
-            val tagBorder = TagPalette.getPillBorder(tagName, customHex)
-            val tagText = TagPalette.getTextColor(tagName, customHex)
-            val tagHash = TagPalette.getHashColor(tagName, customHex)
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(AppColors.Surface, RoundedCornerShape(7.dp))
-                    .background(tagBg, RoundedCornerShape(7.dp))
-                    .border(BorderStroke(1.dp, tagBorder), RoundedCornerShape(7.dp))
-                    .clickable { onFocusBlockWithTag(tagName) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Notes,
-                    contentDescription = null,
-                    tint = tagHash,
-                    modifier = Modifier.size(12.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "#",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = tagHash,
-                )
-                Spacer(modifier = Modifier.width(1.dp))
-                Text(
-                    text = tagName,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tagText,
-                )
-            }
-        }
-    }
-}
-
-/**
- * Compact chip with a real decoded image thumbnail for the Dynamic Island `@mention` toolbar row.
- * Lets the user visually identify an image in the horizontal bar without relying solely on filenames.
- */
-@Composable
-private fun MentionImageToolbarChip(
-    obj: PkmObject,
-    allTags: List<PkmObject>,
-    untitledLabel: String,
-    onClick: () -> Unit,
-) {
-    val assetId = resolveImageAssetId(obj)
-    val thumb = if (!assetId.isNullOrBlank()) {
-        rememberDecodedThumbnail(assetId, targetMaxSidePx = 128)
-    } else {
-        null
-    }
-    val tagNames = remember(obj, allTags) { resolveObjectTagNames(obj, allTags) }
-    val displayTitle = remember(obj, tagNames, untitledLabel) {
-        val raw = obj.plainTitle.trim()
-        val firstTag = tagNames.firstOrNull()?.let { "#$it" }
-        if (raw.isNotBlank() && firstTag != null) {
-            "$raw · $firstTag"
-        } else {
-            raw.ifBlank { firstTag ?: untitledLabel }
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .height(36.dp)
-            .widthIn(max = 190.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(AppColors.Surface, RoundedCornerShape(9.dp))
-            .border(BorderStroke(1.dp, AppColors.BorderSubtle), RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick)
-            .padding(start = 4.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(AppColors.SurfaceElevated, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb.bitmap.asImageBitmap(),
-                    contentDescription = displayTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(28.dp).privacyImage(),
-                )
-            } else {
-                Text(text = "🖼️", fontSize = 13.sp)
-            }
-        }
-        Text(
-            text = displayTitle,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = AppColors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
