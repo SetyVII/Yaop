@@ -70,11 +70,11 @@ iniciar sesión y emparejar no lo arrancan, porque ya hay contenido real.
 | 3 | Todo lo que creas es un objeto (texto, canvas, web) | Inicio | sección Continuar | Siguiente |
 | 4 | Esto es una web | objeto `tut.web` | su tarjeta de enlace | Siguiente |
 | 5 | Este es el editor de texto | objeto `tut.welcome` | su primer párrafo | Siguiente |
-| 6 | Aquí tienes tu barra de herramientas | donde esté | barra del editor | Siguiente |
-| 7 | Prueba a tocar + | donde esté | barra del editor | abrir el panel de bloques |
-| 8 | Prueba a escribir / | donde esté | barra del editor | `/` al principio de un párrafo |
-| 9 | Prueba a escribir @ | donde esté | barra del editor | consulta `@` abierta |
-| 10 | Prueba a escribir # | donde esté | barra del editor | consulta `#` abierta |
+| 6 | Aquí tienes tu barra de herramientas | `tut.welcome` | barra del editor | Siguiente |
+| 7 | Prueba a tocar + | `tut.welcome` | barra del editor | abrir el panel de bloques |
+| 8 | Prueba a escribir / | `tut.welcome` | barra del editor | `/` al principio de un párrafo |
+| 9 | Prueba a escribir @ | `tut.welcome` | barra del editor | consulta `@` abierta |
+| 10 | Prueba a escribir # | `tut.welcome` | barra del editor | consulta `#` abierta |
 | 11 | Prueba a buscar | pestaña Buscar | campo de búsqueda | ≥ 2 letras durante 1,5 s |
 | 12 | Aquí están tus ajustes | Inicio | «Personalizar inicio» | abrir los ajustes |
 | 13 | Aquí están tus fijados | Inicio | sección Fijados | Siguiente |
@@ -84,7 +84,7 @@ iniciar sesión y emparejar no lo arrancan, porque ya hay contenido real.
 
 Reglas:
 
-1. Cada paso lleva la app a su sitio («Dónde»). «Donde esté» no navega.
+1. Cada paso lleva la app a su sitio («Dónde»); si ya está ahí, no toca el foco ni el teclado.
 2. Si el ancla no está en pantalla, la tarjeta se centra. En los pasos de la barra añade «Toca
    cualquier línea de texto y aparecerá».
 3. Tras la acción de un «prueba a…» se espera 1,2 s antes de avanzar, para que se vea el

@@ -423,11 +423,14 @@ fun MainAppContainer(
             else -> null
         }
         val tab = if (place == TourPlace.SEARCH) NavigationTab.SEARCH else NavigationTab.HOME
+        // Already there (consecutive editor steps): keep the focus, the keyboard and its bar.
+        val here = if (isTablet) selectedTabletObjectId == target else navigationStack == listOfNotNull(target)
+        if (here && (target != null || currentTab == tab)) return
         focusManager.clearFocus(force = true)
         radialState.close()
         if (isTablet) {
             selectedTabletObjectId = target
-        } else if (navigationStack != listOfNotNull(target)) {
+        } else {
             navigationStack = listOfNotNull(target)
             navigationKeys = navigationStack.map { null }
         }

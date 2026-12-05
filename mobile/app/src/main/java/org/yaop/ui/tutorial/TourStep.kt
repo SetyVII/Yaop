@@ -9,7 +9,7 @@ object TourIds {
 }
 
 /** Where a step needs the app to be when it starts. */
-enum class TourPlace { HOME, SEARCH, OBJECT_WEB, OBJECT_WELCOME, OBJECT_CANVAS, ANYWHERE }
+enum class TourPlace { HOME, SEARCH, OBJECT_WEB, OBJECT_WELCOME, OBJECT_CANVAS }
 
 /** UI elements a step can spotlight. Screens tag them with `Modifier.tourAnchor`. */
 enum class TourAnchor {
@@ -36,11 +36,11 @@ enum class TourStep(
     OBJECTS(TourPlace.HOME, TourAnchor.HOME_CONTINUE),
     WEB(TourPlace.OBJECT_WEB, TourAnchor.WEB_CARD),
     EDITOR(TourPlace.OBJECT_WELCOME, TourAnchor.EDITOR_BODY),
-    TOOLBAR(TourPlace.ANYWHERE, TourAnchor.EDITOR_TOOLBAR),
-    PLUS(TourPlace.ANYWHERE, TourAnchor.EDITOR_TOOLBAR, TourSignal.BLOCKS_PANEL),
-    SLASH(TourPlace.ANYWHERE, TourAnchor.EDITOR_TOOLBAR, TourSignal.SLASH),
-    MENTION(TourPlace.ANYWHERE, TourAnchor.EDITOR_TOOLBAR, TourSignal.MENTION),
-    TAG(TourPlace.ANYWHERE, TourAnchor.EDITOR_TOOLBAR, TourSignal.TAG),
+    TOOLBAR(TourPlace.OBJECT_WELCOME, TourAnchor.EDITOR_TOOLBAR),
+    PLUS(TourPlace.OBJECT_WELCOME, TourAnchor.EDITOR_TOOLBAR, TourSignal.BLOCKS_PANEL),
+    SLASH(TourPlace.OBJECT_WELCOME, TourAnchor.EDITOR_TOOLBAR, TourSignal.SLASH),
+    MENTION(TourPlace.OBJECT_WELCOME, TourAnchor.EDITOR_TOOLBAR, TourSignal.MENTION),
+    TAG(TourPlace.OBJECT_WELCOME, TourAnchor.EDITOR_TOOLBAR, TourSignal.TAG),
     SEARCH(TourPlace.SEARCH, TourAnchor.SEARCH_FIELD, TourSignal.SEARCH),
     SETTINGS(TourPlace.HOME, TourAnchor.HOME_CUSTOMIZE, TourSignal.SETTINGS),
     PINNED(TourPlace.HOME, TourAnchor.HOME_PINNED),

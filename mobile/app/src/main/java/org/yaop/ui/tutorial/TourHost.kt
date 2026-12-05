@@ -34,7 +34,7 @@ fun TourHost(repository: PkmRepository, goTo: (TourPlace) -> Unit) {
         }
     }
     LaunchedEffect(step) {
-        if (step.place != TourPlace.ANYWHERE) goTo(step.place)
+        goTo(step.place)
     }
     if (step == TourStep.PIN) {
         LaunchedEffect(Unit) {
