@@ -24,11 +24,11 @@ Pick one:
 ```bash
 # Docker
 git clone https://github.com/SetyVII/Yaop.git && cd Yaop/server
-docker compose up -d --build          # port 8765 (see server/deploy/Caddyfile for HTTPS)
+docker compose up -d --build          # port 8765
 
 # Or prebuilt binary (linux amd64 / arm64 from Releases)
 tar -xzf yaop-server-*-linux-amd64.tar.gz && cd yaop-server-*
-./yaop-server -listen 0.0.0.0:8765 -data-dir ./data
+./yaop-server -listen 0.0.0.0:8765 -data-dir ./data   # add -serve-web ./yaop-web-* for web UI
 
 # Or from source (Go 1.24+ and gcc)
 cd Yaop/server && go run ./cmd/yaop-server -data-dir ./data
