@@ -157,7 +157,8 @@ mobile and desktop, then a test that both pass.
 
 ## Tech debt
 
-- [ ] Big mobile files: `BlockListEditor.kt` (4k lines), `BlockItemView.kt` (3k),
+- [ ] Big mobile files: `BlockListEditor.kt` (3.4k lines, toolbar rows now in `EditorIslandRows.kt` /
+      `MentionResultsRow.kt`; `BlockRow` and the toolbar callbacks are next), `BlockItemView.kt` (1.5k),
       `DailyScreen.kt`, `EditorDialogs.kt`, `EditorToolbar.kt`, `SpacesScreen.kt`. Split a piece
       out when a feature touches it, with a test — never in a blind refactor.
 - [ ] Desktop: `editormodel.cpp` (2.2k lines) and `workspace_objects.cpp` (1.8k) can be split the
