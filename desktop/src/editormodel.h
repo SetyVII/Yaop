@@ -178,7 +178,8 @@ public:
     // Mention / tag / date / link inserts into the live document.
     // Where the object mentions sit in a live block document: [{start, length}] in characters,
     // for the pill drawn behind each one (a QTextDocument cannot draw rounded backgrounds).
-    Q_INVOKABLE QVariantList mentionRanges(QQuickTextDocument *doc) const;
+    // withDates adds the dates too, for keeping the caret out of every atomic chip.
+    Q_INVOKABLE QVariantList mentionRanges(QQuickTextDocument *doc, bool withDates = false) const;
     // Typing right next to a chip (mention, tag, date) would inherit its link format and grow the
     // chip. When `pos` touches one, inserts `text` there as plain text and returns the new caret;
     // returns -1 (nothing done) otherwise, so the editor types normally.

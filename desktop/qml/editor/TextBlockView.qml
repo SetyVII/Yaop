@@ -94,7 +94,8 @@ Item {
     }
     Timer { id: pillTimer; interval: 60; onTriggered: tb.refreshPills() }
 
-    // A mention is atomic: the caret never stops inside it, so nothing can be typed there.
+    // A mention or a date is atomic: the caret never stops inside it, so nothing can be typed there
+    // (a date's short label is padded with zero-width word joiners up to its ISO length).
     // It jumps to the edge in the direction it was moving (arrows), or the nearest one (click).
     // Backspace/Delete at an edge still remove the whole mention.
     property int lastCaret: 0
@@ -105,7 +106,7 @@ Item {
             lastCaret = pos
             return
         }
-        const ranges = view.session.mentionRanges(edit.textDocument)
+        const ranges = view.session.mentionRanges(edit.textDocument, true)
         for (let i = 0; i < ranges.length; ++i) {
             const start = ranges[i].start, end = ranges[i].start + ranges[i].length
             if (pos <= start || pos >= end)

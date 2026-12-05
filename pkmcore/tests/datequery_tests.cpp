@@ -1,6 +1,10 @@
 // Dates typed after `@` (editor/datequery.h).
 #include "testing.h"
 #include "datequery.h"
+#include "datelabel.h"
+#include "spancodec.h"
+
+#include <QTextDocument>
 
 namespace pkm::testing {
 
@@ -59,6 +63,36 @@ int runDateQueryTests()
           "phrases still being typed keep the list open");
     CHECK(!mention::mayBecomeDate("ana ", now) && !mention::mayBecomeDate("book club", now) && !mention::mayBecomeDate("", now),
           "names with spaces close it");
+
+    // Short pill labels (spec/fixtures/date_label/short.json).
+    for (const auto &[file, fx] : loadFixtures(QStringLiteral("date_label"))) {
+        for (const QJsonValue &v : fx.value(QStringLiteral("cases")).toArray()) {
+            const QJsonObject c = v.toObject();
+            const QString got = datelabel::shortLabel(c["date"].toString(), c["has_time"].toBool(),
+                                                      c["now"].toString(), c["order"].toString() != "mdy");
+            CHECK(got == c["label"].toString(), qPrintable(file + ": " + c["name"].toString() + " -> " + got));
+        }
+    }
+    const QString chip = datelabel::chipText("2026-12-06T09:00", true, "2026-12-05T14:10");
+    CHECK(chip.size() == 16 && chip.startsWith("06/12 09:00") && chip.endsWith(QChar(0x2060)),
+          "the chip text keeps the ISO length with word-joiner padding");
+    CHECK(datelabel::chipText("bad", false, "2026-12-05T14:10") == "bad", "a malformed date shows as is");
+    CHECK(datelabel::localIso(QDateTime(QDate(2026, 12, 5), QTime(9, 7))) == "2026-12-05T09:07", "local now in minutes");
+    CHECK(datelabel::dayFirstFormat("dd/MM/yy") && !datelabel::dayFirstFormat("M/d/yy"), "day order from the locale format");
+
+    // The document shows the short label but keeps the run's offsets and value (spancodec).
+    QVector<Run> runs(3);
+    runs[0].text = "a ";
+    runs[1].date = "2026-12-06T09:00";
+    runs[1].text = runs[1].date;
+    runs[1].hasTime = true;
+    runs[2].text = " b";
+    QTextDocument doc;
+    doc.setHtml(span::runsToHtml(runs));
+    const QVector<Run> back = span::documentToRuns(&doc, QColor());
+    CHECK(doc.characterCount() - 1 == runsToPlainText(runs).size(), "a date chip keeps the document length of its ISO text");
+    CHECK(back.size() == 3 && back[1].date == "2026-12-06T09:00" && back[1].hasTime && back[2].text == " b",
+          "a date chip reads back as the same date run");
     return failures;
 }
 

@@ -25,6 +25,7 @@ add_library(pkmcore STATIC
     editor/query.h editor/query.cpp
     editor/mentionquery.h editor/mentionquery.cpp
     editor/datequery.h editor/datequery.cpp
+    editor/datelabel.h editor/datelabel.cpp
     editor/standardtypes.h editor/standardtypes.cpp
     editor/imagecolors.h editor/imagecolors.cpp
     editor/objectops.h editor/objectops.cpp

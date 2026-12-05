@@ -1,4 +1,5 @@
 #include "spancodec.h"
+#include "datelabel.h"
 
 #include <QGuiApplication>
 #include <QTextBlock>
@@ -84,9 +85,9 @@ QString chipBackground(const Run &r)
 
 QString visibleLabel(const Run &r)
 {
-    // a date with a time reads "2026-11-27 09:00" (same length as the ISO form, so offsets hold)
-    if (r.hasTime || r.date.contains(QLatin1Char('T')))
-        return QString(r.date).replace(QLatin1Char('T'), QLatin1Char(' '));
+    // a date shows its short label ("14:10", "05/12"), padded to the ISO length so offsets hold
+    if (!r.date.isEmpty())
+        return datelabel::chipTextNow(r.date, r.hasTime);
     return runVisibleText(r);
 }
 

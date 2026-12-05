@@ -1,5 +1,6 @@
 #include "editormodel.h"
 #include "blockops.h"
+#include "datelabel.h"
 #include "workspace.h"
 
 #include <QClipboard>
@@ -1931,7 +1932,7 @@ int EditorModel::insertPlainAtChipEdge(QQuickTextDocument *doc, int pos, const Q
     return pos + int(text.size());
 }
 
-QVariantList EditorModel::mentionRanges(QQuickTextDocument *doc) const
+QVariantList EditorModel::mentionRanges(QQuickTextDocument *doc, bool withDates) const
 {
     QVariantList out;
     if (!doc || !doc->textDocument())
@@ -1947,7 +1948,8 @@ QVariantList EditorModel::mentionRanges(QQuickTextDocument *doc) const
         for (auto it = b.begin(); !it.atEnd(); ++it) {
             const QTextFragment f = it.fragment();
             const QString h = f.charFormat().anchorHref();
-            if (!h.startsWith(QLatin1String("yaop://object/"))) {
+            if (!h.startsWith(QLatin1String("yaop://object/"))
+                && !(withDates && h.startsWith(QLatin1String("yaop-date://")))) {
                 flush();
                 continue;
             }
@@ -2010,9 +2012,9 @@ void EditorModel::insertDateAt(int row, int caret, QQuickTextDocument *doc, cons
     const int idx = visibleRowToBlockIndex(row);
     if (idx < 0 || !doc)
         return;
-    // The chip shows what a reloaded note shows (spancodec: the date, "T" read as a space), so
-    // offsets in the document and in the runs agree (an extra "@" put every caret after it off by one).
-    const QString label = QString(isoDate).replace(QLatin1Char('T'), QLatin1Char(' '));
+    // The chip shows what a reloaded note shows (spancodec: the short label padded to the ISO
+    // length), so offsets in the document and in the runs agree.
+    const QString label = datelabel::chipTextNow(isoDate, isoDate.contains(QLatin1Char('T')));
     insertAnchorText(doc, caret, label, QStringLiteral("yaop-date://") + isoDate, "#E8EEFF", "#2B3D7C");
     m_blocks[idx].runs = runsFromDoc(doc);
     emit dataChanged(index(row), index(row), { HtmlRole, PlainTextRole, HasMentionRole });
