@@ -19,6 +19,10 @@ YAOP is three programs that never share code, only **contracts**:
   JSON fixtures. Go, Kotlin and C++ each run the same fixtures in their tests. If one platform
   drifts, its tests fail.
 
+How a person starts, connects devices and moves to their own server:
+[docs/self-hosting.md](docs/self-hosting.md). What is weak today and the target model for
+onboarding and connections: [docs/audit-2026-12.md](docs/audit-2026-12.md).
+
 ## Repository
 
 | Path | What |

@@ -34,13 +34,15 @@ print_qr() {
   local token
   token="$(docker compose exec -T server cat /data/yaop/bearer.token 2>/dev/null | tr -d '[:space:]' || true)"
   echo ""
-  echo "  Web UI:      http://localhost:${YAOP_PORT:-8765}"
-  echo "  Server URL:  ${url}"
+  echo "  1) On this PC, open (it connects the web app to this server, nothing to paste):"
   if [ -n "$token" ]; then
-    echo "  Setup token: ${token}   (paste this if creating your vault from the Web UI)"
+    echo "       http://localhost:${YAOP_PORT:-8765}/#setup=${token}"
+  else
+    echo "       http://localhost:${YAOP_PORT:-8765}"
   fi
   echo ""
-  echo "  Scan this QR from YAOP on your phone (Create vault / Settings -> Sync -> Connect a server):"
+  echo "  2) On your phone (same Wi-Fi): YAOP -> Create vault -> Connect a server -> scan:"
+  echo "       (server URL: ${url})"
   echo ""
   docker compose exec -T server sh -c \
     '/app/yaop-server -data-dir /data/yaop -print-setup -public-url "$1" | qrencode -t ansiutf8' _ "$url"

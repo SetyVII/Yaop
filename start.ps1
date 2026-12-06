@@ -36,13 +36,15 @@ function Show-SetupQr([string]$TargetUrl) {
     $token = (docker compose exec -T server cat /data/yaop/bearer.token 2>$null)
     if ($token) { $token = $token.Trim() }
     Write-Host ""
-    Write-Host "  Web UI:      http://localhost:${port}"
-    Write-Host "  Server URL:  ${TargetUrl}"
+    Write-Host "  1) On this PC, open (it connects the web app to this server, nothing to paste):"
     if ($token) {
-        Write-Host "  Setup token: ${token}   (paste this if creating your vault from the Web UI)"
+        Write-Host "       http://localhost:${port}/#setup=${token}"
+    } else {
+        Write-Host "       http://localhost:${port}"
     }
     Write-Host ""
-    Write-Host "  Scan this QR from YAOP on your phone (Create vault / Settings -> Sync -> Connect a server):"
+    Write-Host "  2) On your phone (same Wi-Fi): YAOP -> Create vault -> Connect a server -> scan:"
+    Write-Host "       (server URL: ${TargetUrl})"
     Write-Host ""
     docker compose exec -T server sh -c `
         '/app/yaop-server -data-dir /data/yaop -print-setup -public-url "$1" | qrencode -t ansiutf8' _ $TargetUrl

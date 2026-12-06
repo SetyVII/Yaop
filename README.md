@@ -21,9 +21,12 @@ git clone https://github.com/SetyVII/Yaop.git && cd Yaop
 # Windows (PowerShell)
 .\start.ps1
 ```
-Open **`http://localhost:8765`** to use the Web app (the server URL is pre-filled — paste the setup
-token printed in your terminal to connect). The terminal also shows a **QR code** to connect your
-phone right away.
+Open the **`http://localhost:8765/#setup=…`** link printed in your terminal: it opens the Web app
+already connected to your server (no account, no password, just your 24 words). The terminal also
+shows a **QR code** to connect your phone on the same Wi-Fi.
+
+Liked it and want it always on (Tailscale, a Linux box at home or a VPS with https)? Follow
+**[docs/self-hosting.md](docs/self-hosting.md)**.
 
 - Show QR & token again: `./start.sh qr` (or `.\start.ps1 qr`)
 - Stop: `./start.sh stop` (or `.\start.ps1 stop`)
@@ -56,8 +59,8 @@ Get the latest builds from **[GitHub Releases](https://github.com/SetyVII/Yaop/r
 ## 3. Sync Your Phone & Other Devices
 
 1. **Connect your first device**:
-   - **From your phone**: open YAOP → **Create vault** → **Connect a server** → scan the QR shown by `./start.sh` / `.\start.ps1` (or `sudo yaopctl pair`).
-   - **Or from the Web app** (`http://localhost:8765`): create your vault and paste the setup token shown in the terminal.
+   - **From your phone**: open YAOP → **Create a new vault** → **With a server** → scan the QR shown by `./start.sh` / `.\start.ps1` (or `sudo yaopctl pair`).
+   - **Or from the Web app**: open the `#setup=` link from the terminal and create your vault.
    - Save your **24-word recovery phrase**.
 2. **Pair any other device** (phone ↔ PC, Desktop, tablet, web): on the first device open
    **Settings → Pair a device**, scan the QR from the second device, and confirm the **6-digit code**.

@@ -17,6 +17,18 @@ mobile and desktop, then a test that both pass.
 - Encrypted `.yaop` backup that restores without a server (M, D).
 - Optional app lock (PIN / biometrics), off by default (M, D).
 
+## First run and connections ([docs/audit-2026-12.md](docs/audit-2026-12.md))
+
+- [ ] Desktop (C++) applies `server_url_ok` (`spec/sync.md` §Server URL, fixture
+      `sync/server_url.json`); Go, web and Kotlin do.
+- [ ] Web app over LAN http cannot open a vault (no WebCrypto outside https/localhost): self-signed
+      TLS on the server with its `tls_fp` in the setup QR, or document `tailscale serve`.
+- [ ] One first screen on every client: **Start** + "I already use YAOP" + "Restore"; server
+      sign-in (`spec/auth.md`) moves under "I already use YAOP". Onboarding states as a spec +
+      fixture shared by the three clients.
+- [ ] No "token" in the normal UI: the sync settings show the server and "scan its code".
+- [ ] e2e of the trial: server + browser on `#setup=` + vault created + device enrolled.
+
 ## Verification on real devices
 
 - [ ] End-to-end test on a real phone/tablet + desktop + local server: two devices

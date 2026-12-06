@@ -590,8 +590,9 @@ anything**: pair the new one and re-send everything, since content already trave
 | **D. Relay embedded in the desktop** — ROADMAP | The desktop starts the relay itself | Like B, without installing anything |
 
 Requirements for a server exposed to the internet:
-- **HTTPS only**, with a valid certificate (Caddy or Let's Encrypt in front). Never plain HTTP
-  outside `127.0.0.1`.
+- **HTTPS only**, with a valid certificate (Caddy or Let's Encrypt in front). Plain HTTP only
+  for a server on your own network (LAN, `.local`, Tailscale), so a trial at home needs no
+  certificate; the exact rule is `spec/sync.md` §Server URL.
 - Firewall: only 443 (and 22 to administer); optionally behind a VPN.
 - A token per device with revocation (§15.3); rate-limit failed authentication.
 - The provider (or whoever compromises the server) only sees encrypted blobs and the metadata of
