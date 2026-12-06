@@ -197,3 +197,44 @@ func TestLinkPreviewMarksGuessesAsFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkPreviewLocalWebOnly(t *testing.T) {
+	srv, _ := newTestLinkPreviewServer(t, func(ctx context.Context, target string, headers map[string]string, maxBytes int64, followRedirects bool) lpHTTPResult {
+		return lpHTTPResult{
+			OK:          true,
+			StatusCode:  200,
+			ContentType: "text/html",
+			Body:        []byte(`<title>Local Preview Works</title>`),
+		}
+	})
+	srv.SetWebRoot(t.TempDir())
+	h := srv.Handler()
+
+	// Direct localhost + private/loopback peer -> allowed without Bearer when -serve-web is active
+	req := httptest.NewRequest(http.MethodPost, "http://localhost:8765/v1/link-preview", strings.NewReader(`{"url":"https://example.com"}`))
+	req.RemoteAddr = "172.18.0.1:54321"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on direct local web preview, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Proxied request (X-Forwarded-For) -> still requires Bearer (401)
+	reqProxied := httptest.NewRequest(http.MethodPost, "http://localhost:8765/v1/link-preview", strings.NewReader(`{"url":"https://example.com"}`))
+	reqProxied.RemoteAddr = "127.0.0.1:54321"
+	reqProxied.Header.Set("X-Forwarded-For", "203.0.113.10")
+	recProxied := httptest.NewRecorder()
+	h.ServeHTTP(recProxied, reqProxied)
+	if recProxied.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when X-Forwarded-For is set, got %d", recProxied.Code)
+	}
+
+	// Non-localhost Host -> still requires Bearer (401)
+	reqPublic := httptest.NewRequest(http.MethodPost, "https://yaop.example.com/v1/link-preview", strings.NewReader(`{"url":"https://example.com"}`))
+	reqPublic.RemoteAddr = "172.18.0.1:54321"
+	recPublic := httptest.NewRecorder()
+	h.ServeHTTP(recPublic, reqPublic)
+	if recPublic.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on non-localhost host, got %d", recPublic.Code)
+	}
+}

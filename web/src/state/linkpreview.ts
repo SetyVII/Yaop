@@ -110,28 +110,49 @@ export function isGenericPreviewTitle(title: string, url: string, siteName = '')
   return /^(before you continue|antes de ir a|bevor sie zu|avant d'accéder)/.test(clean);
 }
 
+function localOriginPreviewEndpoint(): string | null {
+  if (typeof window === 'undefined') return null;
+  const host = window.location.hostname.toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+    return `${window.location.origin.replace(/\/+$/, '')}/v1/link-preview`;
+  }
+  return null;
+}
+
 export async function fetchLinkPreview(
   ws: Workspace,
   url: string,
   includeImage = true,
 ): Promise<FetchPreview> {
   const settings = await loadSyncSettings(ws);
-  if (settings.url === '' || settings.token === '') return { ok: false, outcome: { status: 'no_server' } };
-  const endpoint = `${settings.url.replace(/\/+$/, '')}/v1/link-preview`;
+  let endpoint = '';
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  let localFallback = false;
+  if (settings.url !== '' && settings.token !== '') {
+    endpoint = `${settings.url.replace(/\/+$/, '')}/v1/link-preview`;
+    headers['Authorization'] = `Bearer ${settings.token}`;
+  } else {
+    const local = localOriginPreviewEndpoint();
+    if (!local) return { ok: false, outcome: { status: 'no_server' } };
+    endpoint = local;
+    localFallback = true;
+  }
   let res: Response;
   try {
     res = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.token}`,
-      },
+      headers,
       body: JSON.stringify({ url, include_image: includeImage }),
     });
   } catch {
-    return { ok: false, outcome: { status: 'network_error' } };
+    return { ok: false, outcome: { status: localFallback ? 'no_server' : 'network_error' } };
   }
-  if (!res.ok) return { ok: false, outcome: { status: 'http_error', code: res.status } };
+  if (!res.ok) {
+    if (localFallback && (res.status === 401 || res.status === 404 || res.status === 405)) {
+      return { ok: false, outcome: { status: 'no_server' } };
+    }
+    return { ok: false, outcome: { status: 'http_error', code: res.status } };
+  }
   let data: Partial<LinkPreviewResult>;
   try {
     data = (await res.json()) as Partial<LinkPreviewResult>;

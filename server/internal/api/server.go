@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -202,7 +203,7 @@ func (s *Server) Handler() http.Handler {
 
 		// Public surface: health and the pairing relay (the joining device has
 		// no credentials; the QR's unguessable pairing_id is its capability).
-		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/pairing") || isPublicAuth(r) {
+		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/pairing") || isPublicAuth(r) || s.isLocalWebLinkPreview(r) {
 			mux.ServeHTTP(w, r)
 			return
 		}
@@ -296,6 +297,33 @@ func writeSyncError(w http.ResponseWriter, serr *syncengine.SyncError) {
 		}
 	}
 	jsonResponse(w, serr.Status, serr.WriteTo())
+}
+
+// isLocalWebLinkPreview allows unauthenticated /v1/link-preview calls ONLY when the
+// bundled web client is served locally (-serve-web) and the request arrives directly
+// on localhost / 127.0.0.1 (including Docker's private bridge) with no proxy headers.
+// Public or reverse-proxied servers always require a Bearer token.
+func (s *Server) isLocalWebLinkPreview(r *http.Request) bool {
+	if s.webRoot == "" || r.Method != http.MethodPost || r.URL.Path != "/v1/link-preview" {
+		return false
+	}
+	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "" {
+		return false
+	}
+	reqHost := r.Host
+	if h, _, err := net.SplitHostPort(reqHost); err == nil {
+		reqHost = h
+	}
+	reqHost = strings.ToLower(strings.Trim(reqHost, "[]"))
+	if reqHost != "localhost" && reqHost != "127.0.0.1" && reqHost != "::1" {
+		return false
+	}
+	remoteHost := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
+		remoteHost = h
+	}
+	ip := net.ParseIP(strings.Trim(remoteHost, "[]"))
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 // writeJSONMessage is the small helper for non-engine guards (auth, CORS).

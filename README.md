@@ -1,25 +1,17 @@
 # YAOP — Yet Another Object PKM
 
 A local-first, end-to-end encrypted personal knowledge manager where everything is an object
-(notes, journal, tasks, habits, links, images, whiteboards, tags). Works fully offline, with an
-optional self-hosted sync server that cannot read your data.
+(notes, journal, tasks, habits, links, images, whiteboards, tags).
+
+Run YAOP on your PC (Web or native Linux Desktop), install the Android APK on your phone, and take
+your notes offline anywhere — when you come back to your Wi-Fi, your phone and PC sync
+automatically. Want sync away from home too? Run the same server on a home server or VPS.
 
 - **Android** (Kotlin/Compose) · **Desktop** (C++20/Qt Quick) · **Web** (React) · **Server** (Go) · **[pkmcore](pkmcore/)**
 
-## 1. Download the Apps
+## 1. Start on Your PC (Server + Web UI)
 
-Get the latest builds from **[GitHub Releases](https://github.com/SetyVII/Yaop/releases/latest)**:
-
-- **Android**: install `yaop-*-android.apk` (Android 9+).
-- **Linux Desktop**:
-  ```bash
-  chmod +x yaop-*-linux-x86_64.AppImage && ./yaop-*-linux-x86_64.AppImage
-  ```
-- **Browser Clipper**: install `yaop-extension-*-chromium.zip` or `yaop-extension-*-firefox.xpi` and copy the token from **Desktop → Settings → Browser Extension**.
-
-## 2. Start Server + Web UI (optional)
-
-### Docker (Linux, macOS & Windows)
+### Docker (Windows, Linux & macOS)
 ```bash
 git clone https://github.com/SetyVII/Yaop.git && cd Yaop
 
@@ -29,10 +21,12 @@ git clone https://github.com/SetyVII/Yaop.git && cd Yaop
 # Windows (PowerShell)
 .\start.ps1
 ```
-This starts the sync server and the web app at **`http://localhost:8765`**, and prints a **QR code** right in your terminal to connect your phone.
+Open **`http://localhost:8765`** to use the Web app (the server URL is pre-filled — paste the setup
+token printed in your terminal to connect). The terminal also shows a **QR code** to connect your
+phone right away.
 
-- Show the QR again anytime: `./start.sh qr` (or `.\start.ps1 qr`)
-- Stop the server: `./start.sh stop` (or `.\start.ps1 stop`)
+- Show QR & token again: `./start.sh qr` (or `.\start.ps1 qr`)
+- Stop: `./start.sh stop` (or `.\start.ps1 stop`)
 
 ### Without Docker
 ```bash
@@ -48,10 +42,26 @@ tar -xzf yaop-server-*-linux-amd64.tar.gz && cd yaop-server-*
 cd Yaop/server && go run ./cmd/yaop-server -data-dir ./data
 ```
 
-## 3. Connect Your Phone & Other Devices
+## 2. Download the Apps
 
-1. **First device (phone/tablet)**: open YAOP → **Create vault** (or **Settings → Sync**) → **Connect a server** → scan the QR printed in the terminal. Save your **24-word recovery phrase**.
-2. **More devices (Desktop, tablet, web)**: on your first device open **Settings → Pair a device**, scan the QR from the new device, and check that the **6-digit code** matches.
+Get the latest builds from **[GitHub Releases](https://github.com/SetyVII/Yaop/releases/latest)** (Android and Desktop also work 100% offline with no server):
+
+- **Android**: install `yaop-*-android.apk` (Android 9+).
+- **Linux Desktop**:
+  ```bash
+  chmod +x yaop-*-linux-x86_64.AppImage && ./yaop-*-linux-x86_64.AppImage
+  ```
+- **Browser Clipper**: install `yaop-extension-*-chromium.zip` or `yaop-extension-*-firefox.xpi` and copy the token from **Desktop → Settings → Browser Extension**.
+
+## 3. Sync Your Phone & Other Devices
+
+1. **Connect your first device**:
+   - **From your phone**: open YAOP → **Create vault** → **Connect a server** → scan the QR shown by `./start.sh` / `.\start.ps1` (or `sudo yaopctl pair`).
+   - **Or from the Web app** (`http://localhost:8765`): create your vault and paste the setup token shown in the terminal.
+   - Save your **24-word recovery phrase**.
+2. **Pair any other device** (phone ↔ PC, Desktop, tablet, web): on the first device open
+   **Settings → Pair a device**, scan the QR from the second device, and confirm the **6-digit code**.
+   After that, edits made offline on your phone sync automatically whenever both devices reach the server.
 
 ## Build from Source & Docs
 

@@ -82,6 +82,24 @@ export function Onboarding() {
     };
   }, [key]);
 
+  // When served directly by yaop-server (-serve-web / Docker), pre-fill the server URL
+  // so connecting takes only the setup token instead of re-typing localhost:8765.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let active = true;
+    void fetch('/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { protocol_version?: string } | null) => {
+        if (active && data?.protocol_version === '1') {
+          setServerUrl((prev) => (prev === '' ? window.location.origin : prev));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const words = phrase === '' ? [] : phrase.split(' ');
   const clearMessages = () => {
     setError('');
