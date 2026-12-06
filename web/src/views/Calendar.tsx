@@ -289,7 +289,7 @@ export function CalendarView() {
             aria-pressed={hideCompleted}
             onClick={() => setHideCompleted((v) => !v)}
           >
-            {lang === 'es' ? 'Ocultar completadas' : 'Hide completed'}
+            {t.calendar.hideCompleted}
           </button>
           <button
             type="button"

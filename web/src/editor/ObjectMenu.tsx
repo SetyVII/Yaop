@@ -97,7 +97,7 @@ export function ObjectMenu({ objectId }: { objectId: string }) {
                 void ws.patch(objectId, (obj) => {
                   delete obj.properties['is_template'];
                 });
-                app.toast(app.lang === 'es' ? 'Quitado de plantillas' : 'Removed from templates');
+                app.toast(app.t.templateMenu.removed);
               } else {
                 // Release 74: Save as template copies content & properties while leaving the original intact.
                 void ws.duplicate(objectId).then(async (copy) => {
@@ -105,19 +105,13 @@ export function ObjectMenu({ objectId }: { objectId: string }) {
                   await ws.patch(copy.id, (obj) => {
                     obj.properties['is_template'] = true;
                   });
-                  app.toast(app.lang === 'es' ? 'Guardado como plantilla' : 'Saved as template');
+                  app.toast(app.t.templateMenu.saved);
                 });
               }
             }}
           >
             <Icon name="spark" size={15} />
-            {isTemplate
-              ? app.lang === 'es'
-                ? 'Quitar de plantillas'
-                : 'Remove from templates'
-              : app.lang === 'es'
-                ? 'Guardar como plantilla'
-                : 'Save as template'}
+            {isTemplate ? app.t.templateMenu.remove : app.t.templateMenu.save}
           </button>
           {object.trashed_at === '' ? (
             <>

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { Icon } from './Icon';
+import { useT } from '../i18n';
 
 /* Primitives of the ElevenLabs UI kit (docs/design/yaop-elevenlabs.figcraft, Página 2).
    Each one is the smallest thing that matches the design: no state, no data. */
@@ -224,6 +225,7 @@ export function Modal({
   footer?: ReactNode;
 }) {
   const ref = useDialog(onClose);
+  const t = useT();
   return (
     <div className="scrim anim-fade" onMouseDown={onClose}>
       <div
@@ -237,7 +239,7 @@ export function Modal({
       >
         <header className="modal-header">
           <h2>{title}</h2>
-          <IconButton label="Cerrar" onClick={onClose}>
+          <IconButton label={t.actions.close} onClick={onClose}>
             <Icon name="close" />
           </IconButton>
         </header>

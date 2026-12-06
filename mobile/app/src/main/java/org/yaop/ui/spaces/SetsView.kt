@@ -193,7 +193,7 @@ fun SetsView(
                     .background(Color(0xFFF5F4F1))
                     .border(1.dp, Color(0xFFD6D3D1), RoundedCornerShape(11.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("SET", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Color(0xFF57534E), letterSpacing = 1.sp) }
+            ) { Text(stringResource(R.string.set_badge), fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Color(0xFF57534E), letterSpacing = 1.sp) }
             Spacer(Modifier.width(10.dp))
             val types = query.optJSONArray("types")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
             val filters = query.optJSONArray("filters")?.length() ?: 0
@@ -322,7 +322,7 @@ fun SetsView(
                         commit(q)
                     }
                     Spacer(Modifier.width(8.dp))
-                    SetChip(text = if (sort0?.optString("dir") == "desc") "desc ↓" else "asc ↑", selected = false) {
+                    SetChip(text = stringResource(if (sort0?.optString("dir") == "desc") R.string.set_sort_desc else R.string.set_sort_asc), selected = false) {
                         if (sort0 == null) return@SetChip
                         val q = JSONObject(query.toString())
                         q.getJSONArray("sort").getJSONObject(0).put("dir", if (sort0.optString("dir") == "desc") "asc" else "desc")

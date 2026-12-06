@@ -47,7 +47,7 @@ export function elementsOf(bag: El): Elements {
 function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elements; write: Write; readOnly: boolean; markerId: string }) {
   const app = useApp();
   const ws = useWorkspace();
-  const isEs = app.lang === 'es';
+  const tw = app.t.whiteboardCanvas;
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [scale, setScale] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
@@ -221,28 +221,28 @@ function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elemen
   const body = (
     <div className={`wb-shell${expanded ? ' is-expanded' : ''}`} contentEditable={false}>
       <div className="wb-toolbar">
-        <span className="wb-brand"><Icon name="canvas" size={15} />{isEs ? 'Pizarra' : 'Whiteboard'}</span>
+        <span className="wb-brand"><Icon name="canvas" size={15} />{tw.brand}</span>
         {!readOnly ? (
           <>
             <button type="button" className="wb-tool" onClick={() => { const [x, y] = placeAt(); add({ kind: 'note', x, y, w: 190, h: 120, runs: [], color: 'yellow' }); }}>
-              <Icon name="plus" size={13} />{isEs ? 'Nota' : 'Note'}
+              <Icon name="plus" size={13} />{tw.note}
             </button>
             <button type="button" className={`wb-tool${pickerOpen ? ' is-active' : ''}`} onClick={() => { setPickerOpen((o) => !o); setPickerQuery(''); }}>
-              <Icon name="link" size={13} />{isEs ? 'Objeto' : 'Object'}
+              <Icon name="link" size={13} />{tw.object}
             </button>
-            <button type="button" className="wb-tool" onClick={() => { const [x, y] = placeAt(); add({ kind: 'frame', x, y, w: 420, h: 280, title: isEs ? 'Marco' : 'Frame', color: 'gray' }); }}>
-              <Icon name="library" size={13} />{isEs ? 'Marco' : 'Frame'}
+            <button type="button" className="wb-tool" onClick={() => { const [x, y] = placeAt(); add({ kind: 'frame', x, y, w: 420, h: 280, title: tw.frame, color: 'gray' }); }}>
+              <Icon name="library" size={13} />{tw.frame}
             </button>
             <button type="button" className={`wb-tool${connectFrom !== null ? ' is-active' : ''}`} onClick={() => setConnectFrom((c) => (c === null ? 'pick' : null))}>
               <Icon name="arrowRight" size={13} />
-              {connectFrom === null ? (isEs ? 'Relacionar' : 'Relate') : connectFrom === 'pick' ? (isEs ? 'Elige origen…' : 'Pick source…') : isEs ? 'Elige destino…' : 'Pick target…'}
+              {connectFrom === null ? tw.relate : connectFrom === 'pick' ? tw.pickSource : tw.pickTarget}
             </button>
             <button type="button" className={`wb-tool${tool === 'draw' ? ' is-active' : ''}`} onClick={() => setTool((t) => (t === 'draw' ? 'move' : 'draw'))}
-              title={isEs ? 'El lápiz siempre dibuja; esto deja dibujar con el ratón o el dedo' : 'A pen always draws; this lets the mouse or finger draw'}>
-              <Icon name="edit" size={13} />{isEs ? 'Dibujar' : 'Draw'}
+              title={tw.drawHint}>
+              <Icon name="edit" size={13} />{tw.draw}
             </button>
             <button type="button" className={`wb-tool${tool === 'erase' ? ' is-active' : ''}`} onClick={() => setTool((t) => (t === 'erase' ? 'move' : 'erase'))}>
-              <Icon name="close" size={13} />{isEs ? 'Borrar trazos' : 'Erase ink'}
+              <Icon name="close" size={13} />{tw.eraseInk}
             </button>
           </>
         ) : null}
@@ -253,14 +253,14 @@ function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elemen
           <button type="button" className="wb-icon-btn" onClick={() => setScale((s) => Math.min(3, +(s + 0.15).toFixed(2)))} aria-label="+">+</button>
         </div>
         <button type="button" className="wb-tool" onClick={() => setExpanded((e) => !e)}>
-          {expanded ? (isEs ? 'Cerrar' : 'Close') : isEs ? 'Expandir' : 'Expand'}
+          {expanded ? tw.close : tw.expand}
         </button>
       </div>
 
       {pickerOpen ? (
         <div className="wb-picker">
           <input type="search" className="wb-picker-input" value={pickerQuery} onChange={(e) => setPickerQuery(e.target.value)}
-            placeholder={isEs ? 'Buscar objeto para la pizarra…' : 'Search an object for the board…'} autoFocus />
+            placeholder={tw.searchObject} autoFocus />
           <div className="wb-picker-list">
             {pickerResults.map((obj) => (
               <button key={obj.id} type="button" className="wb-picker-row"
@@ -298,10 +298,10 @@ function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elemen
                   stageRef.current?.setPointerCapture(ev.pointerId);
                 }}>
                 <div className="wb-node-head">
-                  {live ? <TypeChip typeId={live.type_id} size={16} /> : <span className="wb-node-kind">{kind === 'frame' ? (isEs ? 'Marco' : 'Frame') : isEs ? 'Nota' : 'Note'}</span>}
+                  {live ? <TypeChip typeId={live.type_id} size={16} /> : <span className="wb-node-kind">{kind === 'frame' ? tw.frame : tw.note}</span>}
                   <span className="wb-spacer" />
                   {live ? (
-                    <button type="button" className="wb-node-btn" title={isEs ? 'Abrir objeto' : 'Open object'}
+                    <button type="button" className="wb-node-btn" title={tw.openObject}
                       onClick={(ev) => { ev.stopPropagation(); setExpanded(false); app.openObject(live.id, ev.shiftKey); }}>↗</button>
                   ) : null}
                   {!readOnly && isSel ? (
@@ -314,7 +314,7 @@ function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elemen
                           ))}
                         </div>
                       ) : null}
-                      <button type="button" className="wb-node-btn is-danger" onClick={(ev) => { ev.stopPropagation(); remove(id); }} aria-label="Delete">×</button>
+                      <button type="button" className="wb-node-btn is-danger" onClick={(ev) => { ev.stopPropagation(); remove(id); }} aria-label={app.t.actions.delete}>×</button>
                     </>
                   ) : null}
                 </div>
@@ -324,7 +324,7 @@ function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elemen
                   <input className="wb-node-text" value={str(e, 'title')} readOnly={readOnly} onChange={(ev) => patch(id, { title: ev.target.value })} />
                 ) : (
                   <textarea className="wb-node-text" value={plain(e['runs'])} readOnly={readOnly} rows={3}
-                    placeholder={isEs ? 'Escribe una idea…' : 'Write an idea…'}
+                    placeholder={tw.writeIdea}
                     onChange={(ev) => patch(id, { runs: ev.target.value === '' ? [] : [{ text: ev.target.value }] })} />
                 )}
               </div>
@@ -366,14 +366,14 @@ function BoardCanvas({ elements, write, readOnly, markerId }: { elements: Elemen
         </div>
         {selected && (elements[selected] as El | undefined)?.['kind'] === 'edge' && !readOnly ? (
           <div className="wb-edge-editor">
-            <input value={str(elements[selected] as El, 'label')} placeholder={isEs ? 'Relación (p. ej. «se fusiona en»)' : 'Relation (e.g. "fuses into")'}
+            <input value={str(elements[selected] as El, 'label')} placeholder={tw.relationPlaceholder}
               onChange={(ev) => patch(selected, { label: ev.target.value })} autoFocus />
             <button type="button" className="wb-node-btn is-danger" onClick={() => remove(selected)}>×</button>
           </div>
         ) : null}
         {ids.length === 0 ? (
           <div className="wb-empty">
-            {isEs ? 'Pizarra vacía · Añade notas u objetos, relaciónalos o dibuja con el lápiz' : 'Empty board · Add notes or objects, relate them or draw with a pen'}
+            {tw.empty}
           </div>
         ) : null}
       </div>

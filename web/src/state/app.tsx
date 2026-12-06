@@ -207,7 +207,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [version, setVersion] = useState(0);
   const [theme, setThemeState] = useState<Theme>(() => readPref<Theme>(THEME_KEY, 'light'));
-  const [lang, setLangState] = useState<Lang>(() => readPref<Lang>(LANG_KEY, 'es'));
+  const [lang, setLangState] = useState<Lang>(() => readPref<Lang>(LANG_KEY, browserLang()));
   const [autoLock, setAutoLockState] = useState<number>(() => Number(readPref(LOCK_KEY, '15')) || 0);
   const [dayStartsAt, setDayStartsAtState] = useState<number>(() => readDayStartsAtHour());
   const setDayStartsAt = useCallback(
@@ -684,7 +684,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await uploadPendingAssets(ws);
       if (round) toast(`${t.toast.synced} · ${round.pulled}↓ ${round.pushed}↑`);
     } catch (error) {
-      toast(describeSyncError(error));
+      toast(describeSyncError(error, t));
     } finally {
       setSyncing(false);
       setPending(await ws.outboxCount());
@@ -971,6 +971,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       <I18nProvider lang={lang}>{children}</I18nProvider>
     </AppContext.Provider>
   );
+}
+
+/** First visit: the browser's language when we have it, English otherwise. */
+function browserLang(): Lang {
+  const tags = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language]);
+  for (const tag of tags) {
+    const base = tag.toLowerCase().split('-')[0];
+    if (base === 'es' || base === 'en') return base;
+  }
+  return 'en';
 }
 
 function newKey(): Uint8Array {

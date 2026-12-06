@@ -92,7 +92,7 @@ export function DatePicker({ value, onChange, placeholder }: DatePickerProps) {
     { label: t.editor.dateShortcuts.nextWeek, iso: offsetIso(7) },
   ];
 
-  const weekdays = lang === 'es' ? ['L', 'M', 'X', 'J', 'V', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const weekdays = t.calendar.weekdayInitials.split(' ');
 
   const display =
     parsed.date !== ''

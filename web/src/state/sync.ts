@@ -10,6 +10,8 @@ import { syncOnce, base64, fromBase64, type SyncRound } from '../core/sync/engin
 import type { Json } from '../core/model/wire';
 import { readWireObject, wireObjectJson, type WireObject } from '../core/model/wireobject';
 import type { Workspace } from './workspace';
+import type { Shape } from '../i18n';
+import type { Dict } from '../i18n/es';
 
 export interface SyncSettings {
   url: string;
@@ -113,21 +115,21 @@ export async function applyBootstrap(
 }
 
 /** Turns a client error into something the UI can show without a stack trace. */
-export function describeSyncError(error: unknown): string {
+export function describeSyncError(error: unknown, t: Shape<Dict>): string {
   if (error instanceof SyncError) {
     switch (error.code) {
       case 'unauthorized':
-        return 'El servidor rechazó el token de este dispositivo.';
+        return t.syncErrors.unauthorized;
       case 'protocol_mismatch':
-        return 'El servidor habla otra versión del protocolo: actualiza servidor o app.';
+        return t.syncErrors.protocolMismatch;
       case 'rate_limited':
-        return 'El servidor pide esperar (demasiadas peticiones). Reintentando…';
+        return t.syncErrors.rateLimited;
       case 'insufficient_storage':
-        return 'El servidor se quedó sin espacio en disco: tus cambios siguen guardados aquí y se enviarán cuando haya espacio.';
+        return t.syncErrors.insufficientStorage;
       case 'network':
-        return 'No se pudo alcanzar el servidor. Todo sigue funcionando en local.';
+        return t.syncErrors.network;
       case 'oplog_compacted':
-        return 'El registro del servidor se compactó: se parte de la instantánea.';
+        return t.syncErrors.oplogCompacted;
       default:
         return error.message;
     }

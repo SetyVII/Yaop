@@ -760,6 +760,9 @@
     <string name="set_edit_query">Editar query</string>
     <string name="set_view_gallery">Galería</string>
     <string name="set_view_table">Tabla</string>
+    <string name="set_badge">SET</string>
+    <string name="set_sort_asc">asc ↑</string>
+    <string name="set_sort_desc">desc ↓</string>
     <string name="set_view_list">Lista</string>
     <string name="set_no_results">Ningún objeto cumple este set</string>
     <string name="set_query_error">Error en la query: %1$s</string>

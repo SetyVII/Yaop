@@ -14,7 +14,7 @@ type TargetMode = 'daily' | 'new' | 'object';
 export function QuickCaptureModal() {
   const app = useApp();
   const ws = useWorkspace();
-  const isEs = app.lang === 'es';
+  const tq = app.t.quickCaptureModal;
 
   const [mode, setMode] = useState<CaptureMode>('note');
   const [target, setTarget] = useState<TargetMode>('daily');
@@ -64,7 +64,7 @@ export function QuickCaptureModal() {
             ...(due ? { due_date: due } : {}),
           },
         });
-        app.toast(isEs ? 'Recordatorio guardado' : 'Reminder saved');
+        app.toast(tq.reminderSaved);
       } else if (target === 'daily') {
         const day = await ws.ensureDaily(localDate(new Date(), app.dayStartsAt));
         await ws.patch(day.id, (obj) => {
@@ -77,7 +77,7 @@ export function QuickCaptureModal() {
           });
           obj.properties['blocks'] = blocks as never;
         });
-        app.toast(isEs ? 'Añadido a la nota diaria de hoy' : "Added to today's daily note");
+        app.toast(tq.addedToDaily);
       } else if (target === 'object' && targetObjectId) {
         const existing = ws.get(targetObjectId);
         if (existing) {
@@ -91,7 +91,7 @@ export function QuickCaptureModal() {
             });
             obj.properties['blocks'] = blocks as never;
           });
-          app.toast(isEs ? `Añadido a «${existing.title || app.t.editor.untitled}»` : `Added to "${existing.title || app.t.editor.untitled}"`);
+          app.toast(tq.addedTo(existing.title || app.t.editor.untitled));
         }
       } else {
         const lines = clean.split('\n');
@@ -108,7 +108,7 @@ export function QuickCaptureModal() {
           title,
           properties: blocks.length > 0 ? { blocks: blocks as never } : undefined,
         });
-        app.toast(isEs ? 'Nota rápida creada' : 'Quick note created');
+        app.toast(tq.created);
       }
       app.setQuickCapture(false);
     } finally {
@@ -119,7 +119,7 @@ export function QuickCaptureModal() {
   return (
     <Modal
       onClose={() => app.setQuickCapture(false)}
-      title={isEs ? 'Captura rápida' : 'Quick capture'}
+      title={tq.title}
     >
       <div className="qc-wrap">
         <div className="qc-tabs" role="tablist">
@@ -131,7 +131,7 @@ export function QuickCaptureModal() {
             onClick={() => setMode('note')}
           >
             <Icon name="note" size={14} />
-            {isEs ? 'Nota rápida' : 'Quick note'}
+            {tq.note}
           </button>
           <button
             type="button"
@@ -141,7 +141,7 @@ export function QuickCaptureModal() {
             onClick={() => setMode('reminder')}
           >
             <Icon name="calendar" size={14} />
-            {isEs ? 'Recordatorio / Tarea' : 'Reminder / Task'}
+            {tq.reminder}
           </button>
         </div>
 
@@ -153,12 +153,8 @@ export function QuickCaptureModal() {
           onChange={(e) => setText(e.target.value)}
           placeholder={
             mode === 'reminder'
-              ? isEs
-                ? '¿Qué quieres recordar?'
-                : 'What do you want to be reminded about?'
-              : isEs
-                ? 'Escribe una idea, apunte o enlace… (Ctrl+Enter para guardar)'
-                : 'Capture a thought, note, or link… (Ctrl+Enter to save)'
+              ? tq.reminderPlaceholder
+              : tq.notePlaceholder
           }
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -170,21 +166,21 @@ export function QuickCaptureModal() {
 
         {mode === 'note' ? (
           <div className="qc-row">
-            <span className="qc-label">{isEs ? 'Destino' : 'Send to'}</span>
+            <span className="qc-label">{tq.sendTo}</span>
             <div className="qc-pills">
               <button
                 type="button"
                 className={`qc-pill${target === 'daily' ? ' is-active' : ''}`}
                 onClick={() => setTarget('daily')}
               >
-                {isEs ? 'Nota diaria (hoy)' : 'Daily note (today)'}
+                {tq.daily}
               </button>
               <button
                 type="button"
                 className={`qc-pill${target === 'new' ? ' is-active' : ''}`}
                 onClick={() => setTarget('new')}
               >
-                {isEs ? 'Nueva nota' : 'New note'}
+                {tq.newNote}
               </button>
               <button
                 type="button"
@@ -194,13 +190,13 @@ export function QuickCaptureModal() {
                   if (!targetObjectId && recentObjects[0]) setTargetObjectId(recentObjects[0].id);
                 }}
               >
-                {isEs ? 'Objeto existente' : 'Existing object'}
+                {tq.existing}
               </button>
             </div>
           </div>
         ) : (
           <div className="qc-row">
-            <span className="qc-label">{isEs ? 'Cuándo' : 'When'}</span>
+            <span className="qc-label">{tq.when}</span>
             <div className="qc-date-inputs">
               <input
                 type="date"
@@ -220,7 +216,7 @@ export function QuickCaptureModal() {
                   className="qc-pill"
                   onClick={() => void Notification.requestPermission()}
                 >
-                  {isEs ? 'Activar avisos' : 'Enable alerts'}
+                  {tq.enableAlerts}
                 </button>
               ) : null}
             </div>
@@ -255,7 +251,7 @@ export function QuickCaptureModal() {
               disabled={!text.trim() || saving}
               onClick={() => void submit()}
             >
-              {isEs ? 'Guardar' : 'Save'}
+              {tq.save}
             </button>
           </div>
         </div>
