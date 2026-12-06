@@ -554,13 +554,14 @@ class SyncManager(
         }
     }
 
-    enum class AuthCheck { OK, BAD_TOKEN, UNREACHABLE }
+    enum class AuthCheck { OK, BAD_TOKEN, UNREACHABLE, INSECURE }
 
     /**
      * Authenticated handshake probe (spec/sync.md): checks the token AND the server protocol.
      * 426/404/etc → UNREACHABLE: the server does not speak our protocol (never sync blindly).
      */
     suspend fun testConnection(url: String, token: String): AuthCheck = withContext(Dispatchers.IO) {
+        if (!ServerUrlPolicy.ok(url)) return@withContext AuthCheck.INSECURE
         try {
             val t = BlindTransport(url.trim().trimEnd('/'), token.trim(), "probe")
             t.status()

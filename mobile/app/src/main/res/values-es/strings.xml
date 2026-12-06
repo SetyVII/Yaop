@@ -739,6 +739,7 @@
     <string name="sync_settings_ok">Conectado. Guardado.</string>
     <string name="sync_settings_bad_token">El servidor rechazó el token.</string>
     <string name="sync_settings_unreachable">No se puede contactar con el servidor.</string>
+    <string name="sync_settings_insecure">Usa https://. http:// solo se admite dentro de tu red (192.168…, 10…, .local, Tailscale).</string>
     <string name="sync_settings_last_sync">Último sync: %1$s</string>
     <string name="sync_settings_never">nunca</string>
     <string name="sync_settings_last_error">Último error: %1$s</string>

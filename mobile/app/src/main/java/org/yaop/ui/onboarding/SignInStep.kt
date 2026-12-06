@@ -65,6 +65,7 @@ internal fun SignInStep(onVk: (ByteArray, Long, String, String) -> Unit, onBack:
         errorRes = null; code = null; stage = 1
         job = scope.launch {
             val base = url.trim().trimEnd('/')
+            if (!org.yaop.core.sync.ServerUrlPolicy.ok(base)) { errorRes = R.string.sync_settings_insecure; stage = 0; return@launch }
             try {
                 val relay = LoginRelay(base)
                 val (user, authKey) = withContext(Dispatchers.Default) { relay.prepare(username, password) }

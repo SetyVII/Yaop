@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No cleartext traffic except loopback (USB sync with adb reverse). -->
+<!--
+  Cleartext is allowed so the phone can reach a server on the same Wi-Fi (http://192.168.x.x:8765,
+  the local trial of docs/self-hosting.md). This file cannot express IP ranges, so the rule that
+  keeps plain http to the person's own network lives in code: ServerUrlPolicy (spec/sync.md
+  §Server URL), checked before any server URL is saved. Sync content is end-to-end encrypted.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
 </network-security-config>

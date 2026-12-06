@@ -109,6 +109,30 @@ export function LockScreen() {
     }
   };
 
+  // A vault this browser holds itself has no password to ask for: locking only hid it.
+  if (app.deviceHeld) {
+    return (
+      <div className="onboard is-locked">
+        <main className="onboard-main">
+          <section className="onboard-hero anim-fade-up">
+            <span className="lock-mark">
+              <YaopMark size={56} />
+            </span>
+            <button
+              type="button"
+              className="button"
+              autoFocus
+              onClick={() => void app.openDeviceVault().catch(() => setError(t.toast.error))}
+            >
+              {t.onboarding.openVault}
+            </button>
+            {error !== '' ? <p className="onboard-error">{error}</p> : null}
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="onboard is-locked">
       <div className="onboard-top">

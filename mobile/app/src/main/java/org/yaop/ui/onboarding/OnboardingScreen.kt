@@ -281,6 +281,7 @@ private fun ServerStep(
     var url by remember { mutableStateOf(initialUrl) }
     var token by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
+    var insecure by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<Int?>(null) }
     var withServer by remember { mutableStateOf(initialUrl.isNotBlank()) }
@@ -288,9 +289,10 @@ private fun ServerStep(
     fun connect(u: String, t: String) {
         busy = true
         scope.launch {
-            val ok = sync.testConnection(u, t) == SyncManager.AuthCheck.OK
+            val check = sync.testConnection(u, t)
             busy = false
-            if (ok) onConnect(u, t) else failed = true
+            insecure = check == SyncManager.AuthCheck.INSECURE
+            if (check == SyncManager.AuthCheck.OK) onConnect(u, t) else failed = true
         }
     }
 
@@ -328,7 +330,7 @@ private fun ServerStep(
         label = { Text(stringResource(R.string.sync_settings_token)) }, singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    if (failed) Text(stringResource(R.string.onb_server_failed), color = AppColors.Danger)
+    if (failed) Text(stringResource(if (insecure) R.string.sync_settings_insecure else R.string.onb_server_failed), color = AppColors.Danger)
     OutlinedButton(enabled = !busy && url.isNotBlank() && token.isNotBlank(), onClick = { connect(url, token) }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.onb_server_connect))
     }

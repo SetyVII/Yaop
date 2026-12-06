@@ -65,6 +65,28 @@ payload (JSON inside the envelope, domain derived):
 - Clients: if a valid artifact exists they use it; otherwise they do the cheap thing and show
   "processing…".
 
+## Server URL
+
+Which server URLs a client accepts (product §22.3). A pure function `server_url_ok(url)`, the
+same on every platform; every place that takes a server URL (setup QR, settings, sign-in) calls
+it before the first request.
+
+- `https://` → accepted for any host.
+- `http://` → accepted only when the host is on the person's own network, where a phone and a
+  PC sit on the same Wi-Fi with no certificate (the local trial of `docs/self-hosting.md`):
+  - `localhost`, a single-label name (`nas`, `server`), or a name ending in `.local`, `.lan`,
+    `.internal` or `.home.arpa`;
+  - IPv4 in `127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16` or `100.64/10` (CGNAT:
+    Tailscale and similar VPNs);
+  - IPv6 `::1`, `fc00::/7` or `fe80::/10`.
+- Anything else (another scheme, a public host over `http://`, no host) → refused.
+
+Content is end-to-end encrypted either way; plain http on a LAN only exposes the device token
+and the metadata of product §15.1 to that network. A server reachable from the internet uses
+https. Hostnames are judged by their text, not by what they resolve to.
+
+Fixture: `spec/fixtures/sync/server_url.json` (`accepted` and `refused` URLs).
+
 ## Endpoints
 
 Authentication: `Authorization: Bearer <device token>` on all of them, never in the URL (`?token=` is
@@ -270,6 +292,7 @@ its blind `wire_id`.
 |---|---|
 | `push_pull_sequence.json` | push of 3 ops → seq 1..3; another device pulling from 0 sees ALL; a new push → seq 4; pull from 3 sees only the new one |
 | `op_id_idempotency.json` | retrying the same `op_id` (e.g. after the Wi-Fi drops) returns the SAME seq and does not duplicate the log (pull proves it) |
+| `server_url.json` | `server_url_ok`: URLs accepted and refused (§Server URL) |
 | `compaction_bootstrap.json` | uploading a bootstrap with `covered_seq=40` → status shows `compact_floor` and `bootstrap_seq`; pull from 40 OK; pull from 5 → exact `oplog_compacted` |
 
 The abstract model that runs them (`simclient/protocol.go`) is not the server: it is the

@@ -159,6 +159,7 @@ internal fun SyncSettingsDialog(sync: SyncManager, onDismiss: () -> Unit, showVa
                                 SyncManager.AuthCheck.OK -> R.string.sync_settings_ok
                                 SyncManager.AuthCheck.BAD_TOKEN -> R.string.sync_settings_bad_token
                                 SyncManager.AuthCheck.UNREACHABLE -> R.string.sync_settings_unreachable
+                                SyncManager.AuthCheck.INSECURE -> R.string.sync_settings_insecure
                             }
                         ),
                         fontSize = 13.sp,

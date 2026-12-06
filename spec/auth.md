@@ -152,7 +152,7 @@ limit.
   phone, and offers "use my 24-word phrase instead".
 - A shows the request as a notification when the app is running (stream) and as a banner on
   open (`GET /v1/auth/logins`). Approve is never the default button.
-- Plain `http://` is refused outside `127.0.0.1` (product §22.3).
+- The server URL must pass `server_url_ok` (`spec/sync.md` §Server URL, product §22.3).
 
 ## Fixtures
 

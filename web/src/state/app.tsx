@@ -23,6 +23,7 @@ import {
   wrapVaultKey,
   type AccountSummary,
 } from '../core/storage/keystore';
+import { forgetDeviceVault, loadDeviceVault, saveDeviceVault } from '../core/storage/devicekey';
 import { openVault, vaultFromPhrase, vaultPhrase, vaultIdOf, type VaultSession } from '../core/vault';
 import { Workspace, readDayStartsAtHour, writeDayStartsAtHour } from './workspace';
 import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
@@ -133,7 +134,11 @@ export interface AppApi {
   accounts: AccountSummary[];
   username: string;
   login: (username: string, password: string) => Promise<void>;
-  registerVault: (vk: Uint8Array, username: string, password: string) => Promise<void>;
+  /** Opens `vk` and keeps it on this browser: with a password when given, else device-held. */
+  registerVault: (vk: Uint8Array, username?: string, password?: string) => Promise<void>;
+  /** True when this browser holds the VK itself (no password): the lock screen only reopens. */
+  deviceHeld: boolean;
+  openDeviceVault: () => Promise<void>;
   recoverWithPhrase: (phrase: string, username: string, password: string) => Promise<void>;
   updateCredentials: (username: string, password: string) => Promise<void>;
   openOnboarding: () => void;
@@ -296,6 +301,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMessage, setToastMessage] = useState('');
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [username, setUsername] = useState('');
+  const [deviceHeld, setDeviceHeld] = useState(false);
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const toastTimer = useRef<number | null>(null);
@@ -332,8 +338,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         known = [];
       }
-      if (cancelled) return;
+      let held: Uint8Array | null = null;
+      try {
+        held = await loadDeviceVault();
+      } catch {
+        held = null;
+      }
+      if (cancelled) {
+        held?.fill(0);
+        return;
+      }
       setAccounts(known);
+      if (held) {
+        // No password on this browser: open straight into the vault (product §15.2).
+        setDeviceHeld(true);
+        try {
+          await bootRef.current(await openVault(held));
+          return;
+        } catch {
+          setStatus('locked');
+          return;
+        } finally {
+          held.fill(0);
+        }
+      }
       setStatus(known.length > 0 || hasVault ? 'locked' : 'onboarding');
     })();
     return () => {
@@ -413,6 +441,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPending(await workspace.outboxCount());
     return workspace;
   }, []);
+  const bootRef = useRef(boot);
+  bootRef.current = boot;
+
+  const openDeviceVault = useCallback(async () => {
+    const vk = await loadDeviceVault();
+    if (!vk) throw new Error('no vault on this browser');
+    try {
+      await boot(await openVault(vk));
+    } finally {
+      vk.fill(0);
+    }
+  }, [boot]);
 
   const createVault = useCallback(
     async (name: string) => {
@@ -455,14 +495,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const registerVault = useCallback(
-    async (vk: Uint8Array, user: string, password: string) => {
+    async (vk: Uint8Array, user = '', password = '') => {
       const session = await openVault(vk);
       const vaultId = vaultIdOf(session);
-      const wrapped = await wrapVaultKey(session.vk, user, password, vaultId);
-      await saveAccount(wrapped);
-      const known = await listAccounts();
-      setAccounts(known);
-      setUsername(wrapped.displayName);
+      if (password === '') {
+        await saveDeviceVault(session.vk, vaultId);
+        setDeviceHeld(true);
+      } else {
+        const wrapped = await wrapVaultKey(session.vk, user, password, vaultId);
+        await saveAccount(wrapped);
+        await forgetDeviceVault(vaultId);
+        setDeviceHeld(false);
+        setAccounts(await listAccounts());
+        setUsername(wrapped.displayName);
+      }
       await boot(session);
     },
     [boot],
@@ -486,6 +532,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const vaultId = vaultIdOf(ws.session);
       const wrapped = await wrapVaultKey(ws.session.vk, user, password, vaultId);
       await saveAccount(wrapped);
+      // A password now guards this browser: the device-held copy would bypass it.
+      await forgetDeviceVault(vaultId);
+      setDeviceHeld(false);
       const known = await listAccounts();
       setAccounts(known);
       setUsername(wrapped.displayName);
@@ -528,6 +577,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         /* ignore */
       }
+      try {
+        await forgetDeviceVault(vaultId);
+      } catch {
+        /* ignore */
+      }
+      setDeviceHeld(false);
       let remaining: AccountSummary[] = [];
       try {
         remaining = await listAccounts();
@@ -549,7 +604,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Idle lock: any interaction resets the timer (product §18).
   useEffect(() => {
-    if (status !== 'ready' || autoLock <= 0) return;
+    // Idle lock guards a password; a device-held vault would just reopen with one click.
+    if (status !== 'ready' || autoLock <= 0 || deviceHeld) return;
     const reset = () => {
       if (lockTimer.current) window.clearTimeout(lockTimer.current);
       lockTimer.current = window.setTimeout(() => lock(), autoLock * 60_000);
@@ -561,7 +617,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       for (const event of events) window.removeEventListener(event, reset);
       if (lockTimer.current) window.clearTimeout(lockTimer.current);
     };
-  }, [authLockKey(status, autoLock), lock]);
+  }, [authLockKey(status, autoLock), deviceHeld, lock]);
 
   const openTab = useCallback(
     (tab: Tab) => {
@@ -895,6 +951,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     username,
     login,
     registerVault,
+    deviceHeld,
+    openDeviceVault,
     recoverWithPhrase,
     updateCredentials,
     openOnboarding,

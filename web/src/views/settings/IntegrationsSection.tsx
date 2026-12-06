@@ -1,6 +1,7 @@
 // Settings › integrations: sync server address and token, version and protocol.
 
 import { useEffect, useState } from 'react';
+import { serverUrlOk } from '../../core/sync/serverurl';
 import { useApp } from '../../state/app';
 import { PROTOCOL_VERSION } from '../../core/sync/client';
 import { loadSyncSettings, saveSyncSettings } from '../../state/sync';
@@ -39,7 +40,10 @@ export function IntegrationsSection({
   const save = async () => {
     try {
       const clean = url.trim().replace(/\/+$/, '');
-      if (clean !== '') new URL(clean);
+      if (clean !== '' && !serverUrlOk(clean)) {
+        app.toast(t.onboarding.insecureServer);
+        return;
+      }
       await saveSyncSettings(ws, { url: clean, token: token.trim() });
       app.toast(t.toast.saved);
     } catch {

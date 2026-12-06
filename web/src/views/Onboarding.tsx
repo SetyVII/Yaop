@@ -1,4 +1,8 @@
-// Onboarding (docs/web-plan.md Fase 3 §2, screens 20 · 27 · 28): the three ways into a vault.
+// Onboarding (docs/web-plan.md Fase 3 §2, screens 20 · 27 · 28): the ways into a vault.
+// No username or password: the VK stays on this browser under a non-extractable key
+// (`core/storage/devicekey.ts`), like the Android Keystore. The 24 words are the only secret
+// the person handles. A link `…/#setup=<token>` (printed by start.sh) connects the server
+// without pasting anything.
 //
 //   create  → a fresh 32-byte Vault Key, its 24 words shown once, a mandatory check of four
 //             random words, then the vault opens (product §15.2: without the phrase and
@@ -43,7 +47,13 @@ import {
 } from './loginflow';
 import './onboarding.css';
 
-type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'pairCredentials' | 'signin';
+type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'signin';
+
+/** The server's master token from a `#setup=<token>` link (start.sh prints it), or ''. */
+export function setupTokenFromHash(hash: string): string {
+  const match = /(?:^#|&)setup=([^&]+)/.exec(hash);
+  return match ? decodeURIComponent(match[1] ?? '').trim() : '';
+}
 
 /** Four positions to confirm, as 0-based indexes of the phrase. */
 const CHALLENGE = 4;
@@ -55,7 +65,6 @@ export function Onboarding() {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [phrase, setPhrase] = useState('');
   const [key, setKey] = useState<Uint8Array | null>(null);
   const [positions, setPositions] = useState<number[]>([]);
@@ -87,6 +96,12 @@ export function Onboarding() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let active = true;
+    const fromLink = setupTokenFromHash(window.location.hash);
+    if (fromLink !== '') {
+      setMasterToken(fromLink);
+      // The token must not linger in the address bar or the history.
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     void fetch('/health')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { protocol_version?: string } | null) => {
@@ -114,27 +129,10 @@ export function Onboarding() {
     setPhrase('');
     setPendingPhrase(null);
     setPassword('');
-    setConfirmPassword('');
     setSigninPhrase(null);
     setStep('home');
     setBusy('');
     clearMessages();
-  };
-
-  const validateCredentials = (): boolean => {
-    if (username.trim() === '') {
-      setError(t.onboarding.usernameRequired);
-      return false;
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(t.onboarding.passwordTooShort);
-      return false;
-    }
-    if (password !== confirmPassword) {
-      setError(t.onboarding.passwordMismatch);
-      return false;
-    }
-    return true;
   };
 
   // ── Create ─────────────────────────────────────────────────────────────────
@@ -143,7 +141,6 @@ export function Onboarding() {
     event.preventDefault();
     if (busy !== '') return;
     clearMessages();
-    if (!validateCredentials()) return;
     setBusy('phrase');
     try {
       const fresh = newVaultKey();
@@ -177,6 +174,8 @@ export function Onboarding() {
     }
     setPendingPhrase(phrase);
     setStep('server');
+    // Opened from the setup link: the server is known, connect without another screen.
+    if (serverUrl.trim() !== '' && masterToken.trim() !== '') void openVaultNow(true);
   };
 
   /**
@@ -207,13 +206,11 @@ export function Onboarding() {
         queueSetup({ serverUrl: enrolled.serverUrl, token: enrolled.token });
       }
       if (name.trim() !== '') queueSetup({ vaultName: name.trim() });
-      await app.registerVault(vk, username.trim(), password);
+      await app.registerVault(vk);
       key?.fill(0);
       setKey(null);
       setPhrase('');
       setPendingPhrase(null);
-      setPassword('');
-      setConfirmPassword('');
     } catch (cause) {
       setError(describe(cause, t));
     } finally {
@@ -228,7 +225,6 @@ export function Onboarding() {
     event.preventDefault();
     if (busy !== '') return;
     clearMessages();
-    if (!validateCredentials()) return;
     setBusy('phrase');
     try {
       const typed = restoreText.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -269,32 +265,13 @@ export function Onboarding() {
       const deviceId = await seedDeviceId(transferred.vk);
       const token = await redeemDeviceToken(pairingTarget(join), deviceId, t.app.name);
       queueSetup({ serverUrl: join.serverUrl, token });
-      setKey(transferred.vk);
-      setStep('pairCredentials');
+      await app.registerVault(transferred.vk);
+      transferred.vk.fill(0);
     } catch (cause) {
       if (controller.signal.aborted) return;
       setError(pairingMessage(cause, t));
     } finally {
       if (joining.current === controller) joining.current = null;
-      setBusy('');
-    }
-  };
-
-  const finishPairCredentials = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!key || busy !== '') return;
-    clearMessages();
-    if (!validateCredentials()) return;
-    setBusy('open');
-    try {
-      await app.registerVault(key, username.trim(), password);
-      key.fill(0);
-      setKey(null);
-      setPassword('');
-      setConfirmPassword('');
-    } catch (cause) {
-      setError(describe(cause, t));
-    } finally {
       setBusy('');
     }
   };
@@ -347,7 +324,7 @@ export function Onboarding() {
         token = approved.token;
       }
       queueSetup({ serverUrl: start.serverUrl, token });
-      await app.registerVault(vk, start.username, password);
+      await app.registerVault(vk);
       setPassword('');
     } catch (cause) {
       if (controller.signal.aborted) return;
@@ -443,45 +420,6 @@ export function Onboarding() {
                 spellCheck={false}
               />
             </div>
-            <div className="field">
-              <label htmlFor="vault-username">{t.onboarding.usernameLabel}</label>
-              <input
-                id="vault-username"
-                className="input"
-                value={username}
-                placeholder={t.onboarding.usernamePlaceholder}
-                onChange={(event) => setUsername(event.target.value)}
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            </div>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="vault-password">{t.onboarding.passwordLabel}</label>
-                <input
-                  id="vault-password"
-                  className="input"
-                  type="password"
-                  value={password}
-                  placeholder={t.onboarding.passwordPlaceholder}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="vault-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
-                <input
-                  id="vault-password-confirm"
-                  className="input"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-            </div>
-            <p className="onboard-hint">{t.onboarding.credentialsHint}</p>
             <Actions>
               <button type="button" className="button" data-variant="ghost" onClick={goHome}>
                 {t.onboarding.back}
@@ -628,44 +566,6 @@ export function Onboarding() {
                 spellCheck={false}
               />
             </div>
-            <div className="field">
-              <label htmlFor="restore-username">{t.onboarding.usernameLabel}</label>
-              <input
-                id="restore-username"
-                className="input"
-                value={username}
-                placeholder={t.onboarding.usernamePlaceholder}
-                onChange={(event) => setUsername(event.target.value)}
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            </div>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="restore-password">{t.onboarding.passwordLabel}</label>
-                <input
-                  id="restore-password"
-                  className="input"
-                  type="password"
-                  value={password}
-                  placeholder={t.onboarding.passwordPlaceholder}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="restore-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
-                <input
-                  id="restore-password-confirm"
-                  className="input"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-            </div>
             <Actions>
               <button type="button" className="button" data-variant="ghost" onClick={goHome}>
                 {t.onboarding.back}
@@ -673,7 +573,7 @@ export function Onboarding() {
               <button
                 type="submit"
                 className="button"
-                disabled={busy !== '' || restoreText.trim() === '' || username.trim() === '' || password === ''}
+                disabled={busy !== '' || restoreText.trim() === ''}
               >
                 {t.onboarding.restoreGo}
               </button>
@@ -839,65 +739,6 @@ export function Onboarding() {
             <ErrorLine message={error} />
           </form>
         ) : null}
-
-        {step === 'pairCredentials' ? (
-          <form className="onboard-panel anim-fade-up" onSubmit={(event) => void finishPairCredentials(event)}>
-            <h2>{t.onboarding.pairCredentialsTitle}</h2>
-            <p className="onboard-hint">{t.onboarding.pairCredentialsHint}</p>
-            <div className="field">
-              <label htmlFor="pair-username">{t.onboarding.usernameLabel}</label>
-              <input
-                id="pair-username"
-                className="input"
-                autoFocus
-                value={username}
-                placeholder={t.onboarding.usernamePlaceholder}
-                onChange={(event) => setUsername(event.target.value)}
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            </div>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="pair-password">{t.onboarding.passwordLabel}</label>
-                <input
-                  id="pair-password"
-                  className="input"
-                  type="password"
-                  value={password}
-                  placeholder={t.onboarding.passwordPlaceholder}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="pair-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
-                <input
-                  id="pair-password-confirm"
-                  className="input"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-            </div>
-            <Actions>
-              <button type="button" className="button" data-variant="ghost" onClick={goHome}>
-                {t.actions.cancel}
-              </button>
-              <button
-                type="submit"
-                className="button"
-                disabled={busy !== '' || username.trim() === '' || password === '' || confirmPassword === ''}
-              >
-                {t.onboarding.restoreGo}
-              </button>
-            </Actions>
-            <ErrorLine message={error} />
-          </form>
-        ) : null}
       </main>
     </div>
   );
@@ -1010,6 +851,7 @@ function pairingMessage(cause: unknown, t: ReturnType<typeof useApp>['t']): stri
   if (cause instanceof PairingFlowError) {
     if (cause.failure === 'network') return t.toast.offline;
     if (cause.failure === 'code') return t.onboarding.mismatch;
+    if (cause.failure === 'insecure') return t.onboarding.insecureServer;
   }
   return t.toast.error;
 }

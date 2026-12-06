@@ -739,6 +739,7 @@
     <string name="sync_settings_ok">Connected. Saved.</string>
     <string name="sync_settings_bad_token">The server rejected the token.</string>
     <string name="sync_settings_unreachable">Cannot reach the server.</string>
+    <string name="sync_settings_insecure">Use https://. http:// is only allowed inside your own network (192.168…, 10…, .local, Tailscale).</string>
     <string name="sync_settings_last_sync">Last sync: %1$s</string>
     <string name="sync_settings_never">never</string>
     <string name="sync_settings_last_error">Last error: %1$s</string>

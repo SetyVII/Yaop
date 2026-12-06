@@ -35,6 +35,7 @@ import {
 } from "../core/crypto/pairing";
 import { NO_TLS_FINGERPRINT } from "../core/crypto/setupqr";
 import { SyncError, enrollDevice } from "../core/sync/client";
+import { serverUrlOk } from "../core/sync/serverurl";
 import { saveSyncSettings } from "../state/sync";
 import type { Workspace } from "../state/workspace";
 
@@ -52,7 +53,8 @@ export type PairingFailure =
   | "expired"
   | "transfer"
   | "enroll"
-  | "server";
+  | "server"
+  | "insecure";
 
 /** A pairing step that failed; the UI maps `failure` to one translated message. */
 export class PairingFlowError extends Error {
@@ -441,6 +443,9 @@ export function checkServerUrl(value: string): string {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new PairingFlowError("qr", `unsupported scheme ${url.protocol}`);
+  }
+  if (!serverUrlOk(value)) {
+    throw new PairingFlowError("insecure", "plain http outside the own network (spec/sync.md §Server URL)");
   }
   const path = url.pathname.replace(/\/+$/, "");
   return `${url.origin}${path === "/" ? "" : path}`;
