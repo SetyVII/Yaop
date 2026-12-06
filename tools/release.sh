@@ -62,7 +62,8 @@ package_server() {
         go build -trimpath -ldflags="-s -w" -o "$stage/yaop-server-${VERSION}-linux-${arch}/yaop-server" ./cmd/yaop-server
     fi
   )
-  cp "$ROOT/server/README.md" "$ROOT/server/compose.yaml" "$ROOT/server/Dockerfile" "$ROOT/LICENSE" \
+  # Only what runs without the source tree (server/Dockerfile builds from source: use the repo).
+  cp "$ROOT/server/README.md" "$ROOT/LICENSE" \
     "$stage/yaop-server-${VERSION}-linux-${arch}/"
   tar -C "$stage" -czf "$OUT_DIR/yaop-server-${VERSION}-linux-${arch}.tar.gz" "yaop-server-${VERSION}-linux-${arch}"
   rm -rf "$stage"

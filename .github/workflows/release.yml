@@ -305,8 +305,8 @@ jobs:
           |---|---|
           | \`yaop-${VERSION}-android.apk\` | Android 9+ (API 28+, signed release APK) |
           | \`yaop-${VERSION}-linux-x86_64.AppImage\` | Linux x86_64 desktop client (Qt6 Quick) |
-          | \`yaop-server-${VERSION}-linux-amd64.tar.gz\` | Blind sync server (\`linux/amd64\`) + Docker/Compose files |
-          | \`yaop-server-${VERSION}-linux-arm64.tar.gz\` | Blind sync server (\`linux/arm64\`) + Docker/Compose files |
+          | \`yaop-server-${VERSION}-linux-amd64.tar.gz\` | Blind sync server (\`linux/amd64\`) |
+          | \`yaop-server-${VERSION}-linux-arm64.tar.gz\` | Blind sync server (\`linux/arm64\`) |
           | \`yaop-web-${VERSION}.tar.gz\` | Static web client bundle |
           | \`yaop-extension-${VERSION}-chromium.zip\` | Browser clipper extension (Chromium) |
           | \`yaop-extension-${VERSION}-firefox.xpi\` | Browser clipper extension (Firefox, unsigned) |

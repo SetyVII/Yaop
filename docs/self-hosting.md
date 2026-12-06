@@ -28,7 +28,8 @@ Needs Docker Desktop (Windows/macOS) or Docker Engine (Linux).
 
 ```bash
 git clone https://github.com/SetyVII/Yaop.git && cd Yaop
-./start.sh            # Windows: .\start.ps1
+./start.sh
+# Windows (PowerShell): powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
 The terminal prints two things:
@@ -49,6 +50,21 @@ keeps working and shows "N pending changes". Those changes upload when you are b
 
 Commands: `./start.sh qr` shows the link and QR again, `./start.sh stop` stops the server,
 `./start.sh logs` shows its logs.
+
+Already made a vault in the browser without a server? Open the link from `./start.sh qr`: it
+connects that vault.
+
+### When it does not work
+
+| You see | Do |
+|---|---|
+| `Docker is not running` | Start Docker Desktop, or `sudo systemctl start docker` |
+| `Your user cannot talk to Docker` | `sudo usermod -aG docker $USER`, log out and in |
+| `running scripts is disabled` (Windows) | use the `powershell -ExecutionPolicy Bypass -File …` line above |
+| port already in use | `YAOP_PORT=8766 ./start.sh` |
+| `bash\r: No such file` (WSL) | `git config --global core.autocrlf input`, clone again |
+| the phone cannot connect | same Wi-Fi; open the port: `sudo ufw allow 8765/tcp` (Ubuntu), `sudo firewall-cmd --add-port=8765/tcp` (Fedora), or allow Docker in the Windows firewall |
+| the server URL under the QR is `127.0.0.1` or a `172.x` (WSL) | `./start.sh qr http://<your-pc-ip>:8765`, then restart with `./start.sh stop && ./start.sh start http://<your-pc-ip>:8765` |
 
 ### Why `http://` is fine here and nowhere else
 

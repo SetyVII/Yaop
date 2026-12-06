@@ -1,0 +1,5 @@
+# Shell scripts must keep LF even when cloned on Windows (WSL runs them: "bash\r" breaks).
+*.sh text eol=lf
+server/deploy/yaopctl text eol=lf
+# PowerShell is happiest with CRLF.
+*.ps1 text eol=crlf

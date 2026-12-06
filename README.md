@@ -18,8 +18,8 @@ git clone https://github.com/SetyVII/Yaop.git && cd Yaop
 # Linux / macOS
 ./start.sh
 
-# Windows (PowerShell)
-.\start.ps1
+# Windows (PowerShell; the flag lets this one script run)
+powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 Open the **`http://localhost:8765/#setup=…`** link printed in your terminal: it opens the Web app
 already connected to your server (no account, no password, just your 24 words). The terminal also
@@ -28,8 +28,10 @@ shows a **QR code** to connect your phone on the same Wi-Fi.
 Liked it and want it always on (Tailscale, a Linux box at home or a VPS with https)? Follow
 **[docs/self-hosting.md](docs/self-hosting.md)**.
 
-- Show QR & token again: `./start.sh qr` (or `.\start.ps1 qr`)
-- Stop: `./start.sh stop` (or `.\start.ps1 stop`)
+- Show the link & QR again: `./start.sh qr` (Windows: `powershell -ExecutionPolicy Bypass -File .\start.ps1 qr`)
+- Stop: `./start.sh stop` (Windows: same with `stop`)
+- Phone cannot connect? Same Wi-Fi, and allow port 8765 in the PC's firewall
+  (`sudo ufw allow 8765/tcp` on Ubuntu, `sudo firewall-cmd --add-port=8765/tcp` on Fedora).
 
 ### Without Docker
 ```bash
@@ -37,9 +39,11 @@ Liked it and want it always on (Tailscale, a Linux box at home or a VPS with htt
 git clone https://github.com/SetyVII/Yaop.git && cd Yaop && sudo ./server/deploy/install.sh
 sudo yaopctl pair
 
-# Or prebuilt binary from Releases
+# Or prebuilt binary from Releases (sync server only, no web app)
 tar -xzf yaop-server-*-linux-amd64.tar.gz && cd yaop-server-*
-./yaop-server -data-dir ./data
+./yaop-server -data-dir ./data &
+# QR for your phone (needs the qrencode package)
+./yaop-server -data-dir ./data -print-setup -public-url "http://$(hostname -I | awk '{print $1}'):8765" | qrencode -t ansiutf8
 
 # Or with Go (1.24+ and gcc)
 cd Yaop/server && go run ./cmd/yaop-server -data-dir ./data
