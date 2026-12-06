@@ -35,6 +35,9 @@ const WebCSP = "default-src 'self'; " +
 // pure API.
 func (s *Server) SetWebRoot(dir string) { s.webRoot = dir }
 
+// SetPublicURL is the URL other devices use to reach this server (spec/sync.md §Server URL).
+func (s *Server) SetPublicURL(u string) { s.publicURL = strings.TrimRight(strings.TrimSpace(u), "/") }
+
 // webFileServer answers one static request. It never lists a directory, never follows a path
 // outside the root and falls back to index.html for client-side routes.
 func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {

@@ -36,6 +36,7 @@ type Server struct {
 	limiter          *authLimiter
 	rate             *rateLimiter
 	webRoot          string
+	publicURL        string // how other devices reach this server (-public-url), for /health
 	linkPreviewFetch lpFetchFn
 	pepper           []byte
 	logins           *loginBook
@@ -270,6 +271,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"protocol_version": syncengine.ProtocolVersion,
 		"head_seq":         head.HeadSeq,
 		"api_version":      ApiVersion,
+	}
+	if s.publicURL != "" {
+		// A browser on localhost cannot tell a phone "localhost": it puts this in pairing QRs.
+		status["public_url"] = s.publicURL
 	}
 	jsonResponse(w, http.StatusOK, status)
 }

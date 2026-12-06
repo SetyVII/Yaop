@@ -14,6 +14,7 @@ services:
       YAOP_DATA_DIR: "/data/yaop"
       YAOP_SERVE_WEB: "${YAOP_SERVE_WEB:-/app/web}" # set to "" to disable web UI
       YAOP_ALLOWED_ORIGINS: "${YAOP_ALLOWED_ORIGINS:-}"
+      YAOP_PUBLIC_URL: "${YAOP_PUBLIC_URL:-}" # set by start.sh: this PC's Wi-Fi address, for pairing QRs
     volumes:
       - yaop_data:/data/yaop
     tmpfs:

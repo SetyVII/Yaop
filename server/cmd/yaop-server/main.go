@@ -184,6 +184,7 @@ func main() {
 		log.Fatalf("Fatal: login pepper: %v", err)
 	}
 	srv.SetLoginPepper(pepper)
+	srv.SetPublicURL(cfg.publicURL)
 	if cfg.minFreeMB > 0 {
 		srv.SetDataDir(cfg.dataDir, uint64(cfg.minFreeMB)<<20)
 	}

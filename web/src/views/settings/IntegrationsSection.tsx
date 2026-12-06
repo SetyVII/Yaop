@@ -1,10 +1,11 @@
 // Settings › integrations: sync server address and token, version and protocol.
 
+import { browserName } from '../loginflow';
 import { useEffect, useState } from 'react';
 import { serverUrlOk } from '../../core/sync/serverurl';
 import { useApp } from '../../state/app';
 import { PROTOCOL_VERSION } from '../../core/sync/client';
-import { loadSyncSettings, saveSyncSettings } from '../../state/sync';
+import { connectServer, describeSyncError, loadSyncSettings, saveSyncSettings } from '../../state/sync';
 import type { Workspace } from '../../state/workspace';
 import { Row } from './shared';
 
@@ -44,10 +45,16 @@ export function IntegrationsSection({
         app.toast(t.onboarding.insecureServer);
         return;
       }
-      await saveSyncSettings(ws, { url: clean, token: token.trim() });
+      if (clean === '' || token.trim() === '') {
+        await saveSyncSettings(ws, { url: clean, token: token.trim() });
+      } else {
+        await connectServer(ws, clean, token.trim(), browserName());
+        setToken((await loadSyncSettings(ws)).token);
+        void app.syncNow();
+      }
       app.toast(t.toast.saved);
-    } catch {
-      app.toast(t.toast.error);
+    } catch (cause) {
+      app.toast(describeSyncError(cause, t));
     }
   };
 
@@ -79,6 +86,7 @@ export function IntegrationsSection({
               autoComplete="off"
               spellCheck={false}
             />
+            <p className="settings-hint">{t.settings.serverTokenHint}</p>
           </div>
           <div className="row">
             <button type="button" className="button" disabled={!loaded} onClick={() => void save()}>

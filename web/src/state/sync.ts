@@ -5,7 +5,7 @@
 
 import { openEnvelope, sealEnvelope } from '../core/crypto/envelope';
 import { wireId } from '../core/crypto/wireid';
-import { SyncClient, SyncError } from '../core/sync/client';
+import { SyncClient, SyncError, enrollDevice } from '../core/sync/client';
 import { syncOnce, base64, fromBase64, type SyncRound } from '../core/sync/engine';
 import type { Json } from '../core/model/wire';
 import { readWireObject, wireObjectJson, type WireObject } from '../core/model/wireobject';
@@ -47,6 +47,25 @@ export async function saveSyncSettings(workspace: Workspace, settings: SyncSetti
     new TextEncoder().encode(JSON.stringify(settings)),
   );
   await workspace.setMeta('sync', base64(sealed));
+}
+
+/**
+ * Connects this workspace to a server with the token the person has. That is usually the
+ * server's master token (from `start.sh` or `yaopctl pair`), which only enrolls devices: it is
+ * exchanged here for this device's own token, as mobile does in `ensureDeviceToken`. A 403
+ * means the token already is a device token, so it is kept as is.
+ */
+export async function connectServer(workspace: Workspace, url: string, token: string, name: string): Promise<void> {
+  try {
+    const enrolled = await enrollDevice({ baseUrl: url, masterToken: token, deviceId: workspace.deviceId, name });
+    await saveSyncSettings(workspace, { url, token: enrolled.token });
+  } catch (cause) {
+    if (cause instanceof SyncError && cause.status === 403) {
+      await saveSyncSettings(workspace, { url, token });
+      return;
+    }
+    throw cause;
+  }
 }
 
 export interface SyncOutcome extends SyncRound {

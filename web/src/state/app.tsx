@@ -4,6 +4,7 @@
 // The Vault Key only lives in `Workspace.session`: it is never written to localStorage,
 // sessionStorage or IndexedDB, and locking zeroes it (product §18).
 
+import { browserName } from '../views/loginflow';
 import {
   createContext,
   useCallback,
@@ -26,7 +27,8 @@ import {
 import { forgetDeviceVault, loadDeviceVault, saveDeviceVault } from '../core/storage/devicekey';
 import { openVault, vaultFromPhrase, vaultPhrase, vaultIdOf, type VaultSession } from '../core/vault';
 import { Workspace, readDayStartsAtHour, writeDayStartsAtHour } from './workspace';
-import { describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
+import { connectServer, describeSyncError, loadSyncSettings, syncWorkspace } from './sync';
+import { takeSetupTokenFromLocation } from '../core/sync/setuplink';
 import { I18nProvider, objectTitle, translator, type Lang } from '../i18n';
 import type { Shape } from '../i18n';
 import { es } from '../i18n/es';
@@ -138,6 +140,8 @@ export interface AppApi {
   registerVault: (vk: Uint8Array, username?: string, password?: string) => Promise<void>;
   /** True when this browser holds the VK itself (no password): the lock screen only reopens. */
   deviceHeld: boolean;
+  /** Master token from start.sh's `#setup=` link ('' when the app was not opened from it). */
+  setupToken: string;
   openDeviceVault: () => Promise<void>;
   recoverWithPhrase: (phrase: string, username: string, password: string) => Promise<void>;
   updateCredentials: (username: string, password: string) => Promise<void>;
@@ -302,6 +306,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [username, setUsername] = useState('');
   const [deviceHeld, setDeviceHeld] = useState(false);
+  const [setupToken, setSetupToken] = useState(takeSetupTokenFromLocation);
+  const setupUsed = useRef(false);
+  // Pasting the link into a tab already on this page only changes the fragment (no reload).
+  useEffect(() => {
+    const onHash = () => {
+      const token = takeSetupTokenFromLocation();
+      if (token === '') return;
+      setupUsed.current = false;
+      setSetupToken(token);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const toastTimer = useRef<number | null>(null);
@@ -691,6 +708,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [ws, t, toast]);
 
+  // start.sh's `#setup=` link opened on a browser that already holds a vault: connect it to the
+  // server that serves this page, unless it already has a server. Onboarding handles the link
+  // itself when the vault is created there, so that path never reaches this effect.
+  useEffect(() => {
+    if (status === 'onboarding') setupUsed.current = true;
+    if (!ws || status !== 'ready' || setupToken === '' || setupUsed.current) return;
+    setupUsed.current = true;
+    void (async () => {
+      try {
+        if ((await loadSyncSettings(ws)).url !== '') return;
+        await connectServer(ws, window.location.origin, setupToken, browserName());
+        await syncNow();
+      } catch (error) {
+        toast(describeSyncError(error, t));
+      }
+    })();
+  }, [ws, status, setupToken, syncNow, t, toast]);
+
   // One sync round on unlock and then every two minutes; offline is a normal state.
   useEffect(() => {
     if (!ws) return;
@@ -952,6 +987,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     login,
     registerVault,
     deviceHeld,
+    setupToken,
     openDeviceVault,
     recoverWithPhrase,
     updateCredentials,

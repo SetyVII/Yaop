@@ -49,12 +49,6 @@ import './onboarding.css';
 
 type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'signin';
 
-/** The server's master token from a `#setup=<token>` link (start.sh prints it), or ''. */
-export function setupTokenFromHash(hash: string): string {
-  const match = /(?:^#|&)setup=([^&]+)/.exec(hash);
-  return match ? decodeURIComponent(match[1] ?? '').trim() : '';
-}
-
 /** Four positions to confirm, as 0-based indexes of the phrase. */
 const CHALLENGE = 4;
 
@@ -91,17 +85,16 @@ export function Onboarding() {
     };
   }, [key]);
 
+  // Opened from start.sh's link: the app already took the token out of the address bar.
+  useEffect(() => {
+    if (app.setupToken !== '') setMasterToken(app.setupToken);
+  }, [app.setupToken]);
+
   // When served directly by yaop-server (-serve-web / Docker), pre-fill the server URL
   // so connecting takes only the setup token instead of re-typing localhost:8765.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let active = true;
-    const fromLink = setupTokenFromHash(window.location.hash);
-    if (fromLink !== '') {
-      setMasterToken(fromLink);
-      // The token must not linger in the address bar or the history.
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
     void fetch('/health')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { protocol_version?: string } | null) => {
@@ -201,7 +194,7 @@ export function Onboarding() {
           serverUrl: serverUrl.trim(),
           masterToken: masterToken.trim(),
           deviceId,
-          name: t.app.name,
+          name: browserName(),
         });
         queueSetup({ serverUrl: enrolled.serverUrl, token: enrolled.token });
       }
@@ -263,7 +256,7 @@ export function Onboarding() {
       const transferred = await waitForVaultKey(join, controller.signal);
       // The token is bound to the device id, so the id has to exist before the vault opens.
       const deviceId = await seedDeviceId(transferred.vk);
-      const token = await redeemDeviceToken(pairingTarget(join), deviceId, t.app.name);
+      const token = await redeemDeviceToken(pairingTarget(join), deviceId, browserName());
       queueSetup({ serverUrl: join.serverUrl, token });
       await app.registerVault(transferred.vk);
       transferred.vk.fill(0);
@@ -532,6 +525,7 @@ export function Onboarding() {
                 autoComplete="off"
                 spellCheck={false}
               />
+              <p className="onboard-hint">{t.onboarding.tokenHint}</p>
             </div>
             <Actions>
               <button type="button" className="button" data-variant="ghost" onClick={() => void openVaultNow(false)}>

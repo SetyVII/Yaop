@@ -86,7 +86,7 @@ export async function createPairing(serverUrl: string): Promise<PairingOffer> {
   const pairingId = newPairingId();
   const ephPub = encodePublicKey(publicKey);
   const qr: PairingQrPayload = {
-    serverUrl: base,
+    serverUrl: await reachableUrl(base),
     // A browser cannot read the certificate SPKI, so the web client never claims a fingerprint
     // it cannot verify: it declares "nothing to pin" (spec §First device) and relies on the
     // browser's own PKI for https.
@@ -101,6 +101,33 @@ export async function createPairing(serverUrl: string): Promise<PairingOffer> {
     body: JSON.stringify({ pairing_id: pairingId, eph_pub: ephPub }),
   });
   return { qrText, qr, serverUrl: base, privateKey, publicKey };
+}
+
+/** True for a URL only this machine can use (`localhost`, `127.x`, `::1`). */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "[::1]" || /^127\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The URL to put in a QR for ANOTHER device. A browser on the PC that runs the server talks to
+ * `localhost`, which on a phone means the phone; the server then reports the address start.sh
+ * gave it (`public_url` in /health). Without one, the base URL is kept and the UI warns.
+ */
+async function reachableUrl(base: string): Promise<string> {
+  if (!isLoopbackUrl(base)) return base;
+  try {
+    const health = await request<{ public_url?: string }>(base, "/health");
+    const pub = (health.public_url ?? "").trim().replace(/\/+$/, "");
+    if (pub !== "" && serverUrlOk(pub) && !isLoopbackUrl(pub)) return pub;
+  } catch {
+    // keep base; the caller warns that a phone cannot use it
+  }
+  return base;
 }
 
 export interface PairingPeer {

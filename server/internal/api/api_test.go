@@ -170,6 +170,21 @@ func TestHealthCheck(t *testing.T) {
 	}
 }
 
+func TestHealthPublicURL(t *testing.T) {
+	server, _, _, cleanup := setupTestServer(t)
+	defer cleanup()
+	var health map[string]any
+	_ = json.Unmarshal(doRequest(t, server.Handler(), "GET", "/health", "", nil, "").Body.Bytes(), &health)
+	if _, ok := health["public_url"]; ok {
+		t.Fatal("public_url must be absent when not configured")
+	}
+	server.SetPublicURL(" http://192.168.1.20:8765/ ")
+	_ = json.Unmarshal(doRequest(t, server.Handler(), "GET", "/health", "", nil, "").Body.Bytes(), &health)
+	if health["public_url"] != "http://192.168.1.20:8765" {
+		t.Fatalf("public_url: %v", health["public_url"])
+	}
+}
+
 func TestAuthProtection(t *testing.T) {
 	server, _, master, cleanup := setupTestServer(t)
 	defer cleanup()

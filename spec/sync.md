@@ -87,6 +87,11 @@ https. Hostnames are judged by their text, not by what they resolve to.
 
 Fixture: `spec/fixtures/sync/server_url.json` (`accepted` and `refused` URLs).
 
+`GET /health` (no auth) carries `public_url` when the operator set `-public-url` /
+`YAOP_PUBLIC_URL` (`start.sh` sets it to the PC's LAN address). A client that reaches the server
+through a loopback URL (`localhost`, `127.x`, `::1`) puts `public_url` in the pairing QRs it shows
+instead, since another device cannot use a loopback address.
+
 ## Endpoints
 
 Authentication: `Authorization: Bearer <device token>` on all of them, never in the URL (`?token=` is

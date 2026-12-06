@@ -28,6 +28,7 @@ import {
   type DeviceInfo,
   type PairingOffer,
   type PairingPeer,
+  isLoopbackUrl,
 } from '../pairingflow';
 import { ServerAccountRow } from '../ServerAccountRow';
 import { Row } from './shared';
@@ -403,6 +404,11 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
               <label htmlFor="pairing-qr-out">{t.onboarding.pairHint}</label>
               <textarea id="pairing-qr-out" className="textarea mono" readOnly rows={3} value={offer.qrText} />
             </div>
+            {isLoopbackUrl(offer.qr.serverUrl) ? (
+              <p className="settings-hint" role="alert">
+                {t.settings.pairLoopback}
+              </p>
+            ) : null}
             <div className="row">
               <button
                 type="button"
