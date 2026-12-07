@@ -101,6 +101,7 @@ import org.yaop.core.model.ObjectIcon
 import org.yaop.core.model.ObjectType
 import org.yaop.core.model.PropertyDefinition
 import org.yaop.core.model.PropertyValue
+import org.yaop.core.model.SchemaOps
 import org.yaop.core.model.getWhiteboardData
 import org.yaop.core.model.toPlainText
 import org.yaop.core.model.toTextSpan
@@ -264,6 +265,19 @@ fun ObjectDetailScreen(
                 }
             }
 
+            // Type change follows spec/schema.md: pending edits saved first, then the repository's
+            // changeObjectType (refuses fixed types, keeps properties that don't fit as loose).
+            fun changeTypeTo(newTypeId: String) {
+                val unsaved = latestUnsavedObjectRef[0]
+                latestUnsavedObjectRef[0] = null
+                pendingSaveJob?.cancel()
+                pendingSaveJob = null
+                appScope.launch {
+                    unsaved?.let { repository.saveObject(it) }
+                    repository.changeObjectType(objectId, newTypeId)
+                }
+            }
+
             DisposableEffect(objectId) {
                 repository.activeEditingObjectId = objectId
                 onDispose {
@@ -342,14 +356,7 @@ fun ObjectDetailScreen(
                         },
                         currentType = currentType,
                         allTypes = allTypes,
-                        onSelectObjectType = { newTypeId ->
-                            val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
-                            latestUnsavedObjectRef[0] = null
-                            pendingSaveJob?.cancel()
-                            coroutineScope.launch {
-                                repository.saveObject(base.copy(typeId = newTypeId))
-                            }
-                        },
+                        onSelectObjectType = ::changeTypeTo,
                     )
 
                     Box(
@@ -379,14 +386,7 @@ fun ObjectDetailScreen(
                                         scheduleDebouncedSave(base.copy(blocks = newBlocks))
                                     },
                                     onNavigateToObject = onNavigateToObject,
-                                    onSelectObjectType = { newTypeId ->
-                                        val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
-                                        latestUnsavedObjectRef[0] = null
-                                        pendingSaveJob?.cancel()
-                                        coroutineScope.launch {
-                                            repository.saveObject(base.copy(typeId = newTypeId))
-                                        }
-                                    },
+                                    onSelectObjectType = ::changeTypeTo,
                                 )
                             }
 
@@ -1331,8 +1331,12 @@ private fun ObjectDetailTopBar(
             )
         }
 
-        if (isEditing && currentType != null) {
+        // Kept while the menu is open: tapping the chip hides the keyboard, which ends editing and
+        // would otherwise remove the menu right after it opened.
+        if ((isEditing || showTypeDropdown) && currentType != null) {
             val canonicalId = currentType.id
+            val targetTypes = allTypes.filter { it.id != currentType.id && !SchemaOps.isFixedType(it.id) }
+            val canChangeType = onSelectObjectType != null && !SchemaOps.isFixedType(currentType.id) && targetTypes.isNotEmpty()
             val typeEmoji = when (canonicalId) {
                 DefaultTypes.NOTE.id -> "📝"
                 DefaultTypes.TASK.id -> "✅"
@@ -1354,7 +1358,7 @@ private fun ObjectDetailTopBar(
                         .clip(RoundedCornerShape(20.dp))
                         .background(AppColors.Surface, RoundedCornerShape(20.dp))
                         .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(20.dp))
-                        .clickable(enabled = onSelectObjectType != null) { showTypeDropdown = true }
+                        .clickable(enabled = canChangeType) { showTypeDropdown = true }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1366,7 +1370,7 @@ private fun ObjectDetailTopBar(
                         fontWeight = FontWeight.SemiBold,
                         color = AppColors.TextPrimary,
                     )
-                    if (onSelectObjectType != null) {
+                    if (canChangeType) {
                         Text(text = "▾", fontSize = 11.sp, color = AppColors.TextSecondary)
                     }
                 }
@@ -1376,7 +1380,7 @@ private fun ObjectDetailTopBar(
                     onDismissRequest = { showTypeDropdown = false },
                     modifier = Modifier.background(AppColors.SurfaceElevated),
                 ) {
-                    allTypes.forEach { type ->
+                    targetTypes.forEach { type ->
                         DropdownMenuItem(
                             text = {
                                 Row(
