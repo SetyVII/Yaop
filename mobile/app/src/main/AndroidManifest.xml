@@ -11,7 +11,7 @@
     <!-- Only apps signed with the same key as YAOP (e.g. the companion UrlGrabber) may
          quick-save links: any other app could otherwise add objects and trigger fetches. -->
     <permission
-        android:name="org.yaop.permission.QUICK_SAVE_WEBLINK"
+        android:name="${applicationId}.permission.QUICK_SAVE_WEBLINK"
         android:protectionLevel="signature" />
 
     <application
@@ -73,7 +73,7 @@
         <receiver
             android:name=".ui.share.QuickWebLinkReceiver"
             android:exported="true"
-            android:permission="org.yaop.permission.QUICK_SAVE_WEBLINK">
+            android:permission="${applicationId}.permission.QUICK_SAVE_WEBLINK">
             <intent-filter>
                 <action android:name="org.yaop.ACTION_QUICK_SAVE_WEBLINK" />
             </intent-filter>
