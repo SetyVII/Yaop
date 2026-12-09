@@ -120,24 +120,6 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
 
-// `+` and `:` let dates through: `@+3`, `@15:30`, `@vie 15:30` (DateQuery).
-private val LIVE_MENTION_QUERY_REGEX = Regex("""(?<=^|[\s(\[])@([a-zA-Z0-9_/\-.#:+\u0080-\uFFFF ]*)$""")
-private val LIVE_TAG_QUERY_REGEX = Regex("""(?<=^|[\s(\[])#([a-zA-Z0-9_\u0080-\uFFFF]*)$""")
-
-/**
- * A live `@`/`#` query in the text after the last pill. The visible text of a mention, date or
- * tag (`@Marcos Vidal`, `@2026-12-05`) would otherwise read as a query still being typed.
- */
-private fun Regex.findLiveQuery(spans: List<InlineSpan>, visible: String): MatchResult? {
-    var offset = 0
-    var afterLastPill = 0
-    for (span in spans) {
-        offset += span.toVisibleString().length
-        if (span !is InlineSpan.Text) afterLastPill = offset
-    }
-    return find(visible, afterLastPill.coerceAtMost(visible.length))
-}
-
 /**
  * Tags picked inside blocks ([InlineSpan.Tag]). A typed `#word` is plain text until the user
  * picks or creates a tag (docs/product.md §4.5), so text is never scanned.
@@ -809,25 +791,18 @@ fun BlockListEditor(
         val idx = currentBlocks.indexOfFirst { it.id == targetId }
         if (idx == -1) return
         val current = currentBlocks[idx]
-        val currentSpans = BlockOperations.extractSpans(current)
-        val visible = currentSpans.toVisibleString()
-        val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
-        val (prefixSpans, tailSpans) = if (match != null) {
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
-            val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
-            (before + listOf(InlineSpan.Text(prefixText))) to tailAfterQuery
-        } else {
-            val caret = (focusedSelection?.start ?: visible.length).coerceIn(0, visible.length)
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, caret)
-            (before + listOf(InlineSpan.Text(prefixText))) to after
-        }
-        val newSpans = RichSpanEngine.coalesce(prefixSpans + tailSpans)
+        val insert = insertAtLiveQuery(
+            BlockOperations.extractSpans(current),
+            LIVE_MENTION_QUERY_REGEX,
+            listOf(InlineSpan.Text(prefixText)),
+            focusedSelection,
+        )
         val updated = currentBlocks.toMutableList()
-        updated[idx] = BlockOperations.withSpans(current, newSpans)
+        updated[idx] = BlockOperations.withSpans(current, insert.spans)
         commitBlocks(updated)
         liveMentionQuery = prefixText.removePrefix("@")
         explicitToolbarMode = EditorToolbarMode.RESULTS_MENTION
-        targetCursorOffset = RichSpanEngine.coalesce(prefixSpans).toVisibleString().length
+        targetCursorOffset = insert.caret
         targetFocusBlockId = current.id
     }
 
@@ -846,187 +821,60 @@ fun BlockListEditor(
         val audioAssetId = if (isAudioObj) resolveAudioAssetId(selectedObj) else null
         val imageAssetId = if (isImageObj) resolveImageAssetId(selectedObj) else null
         val pdfAssetId = if (isPdfObj) resolvePdfAssetId(selectedObj) else null
+        val targetId = focusedBlockId ?: currentBlocks.lastOrNull()?.id
 
-        if (isAudioObj && !audioAssetId.isNullOrBlank()) {
-            val audioDuration = extractAudioDurationSeconds(selectedObj).coerceAtLeast(1)
-            val targetId = focusedBlockId ?: currentBlocks.lastOrNull()?.id
-            val idx = if (targetId != null) currentBlocks.indexOfFirst { it.id == targetId } else -1
-            if (idx == -1) {
-                val audioBlock = Block.Audio(
-                    id = UUID.randomUUID().toString(),
-                    assetId = audioAssetId,
-                    durationSeconds = audioDuration,
-                    caption = selectedObj.title,
-                    indentLevel = 0,
-                )
-                val nextParagraph = Block.Paragraph(
-                    id = UUID.randomUUID().toString(),
-                    spans = emptyList(),
-                )
-                commitBlocks(currentBlocks + listOf(audioBlock, nextParagraph), isStructural = true)
-                liveMentionQuery = null
-                explicitToolbarMode = null
-                targetCursorOffset = 0
-                targetFocusBlockId = nextParagraph.id
-                return
-            }
-
-            val current = currentBlocks[idx]
-            val currentSpans = BlockOperations.extractSpans(current)
-            val visible = currentSpans.toVisibleString()
-            val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
-            val remainingSpans = if (match != null) {
-                val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
-                val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
-                RichSpanEngine.coalesce(before + tailAfterQuery)
-            } else {
-                currentSpans
-            }
-            val remainingText = remainingSpans.toVisibleString().trim()
-            val updated = currentBlocks.toMutableList()
-            val canReplaceCurrentBlock = remainingText.isEmpty() && BlockOperations.withSpans(current, remainingSpans) !== current
-
-            if (canReplaceCurrentBlock) {
-                val audioBlock = Block.Audio(
-                    id = current.id,
-                    assetId = audioAssetId,
-                    durationSeconds = audioDuration,
-                    caption = selectedObj.title,
-                    indentLevel = current.indentLevel,
-                    groupId = current.groupId,
-                    blockColor = current.blockColor,
-                )
-                updated[idx] = audioBlock
-                val focusNextId: String
-                if (idx == updated.lastIndex) {
-                    val nextParagraph = Block.Paragraph(
-                        id = UUID.randomUUID().toString(),
-                        spans = emptyList(),
-                        indentLevel = current.indentLevel,
-                    )
-                    updated.add(nextParagraph)
-                    focusNextId = nextParagraph.id
-                } else {
-                    focusNextId = updated[idx + 1].id
-                }
-                commitBlocks(updated, isStructural = true)
-                liveMentionQuery = null
-                explicitToolbarMode = null
-                targetCursorOffset = 0
-                targetFocusBlockId = focusNextId
-            } else {
-                val cleanedCurrent = BlockOperations.withSpans(current, remainingSpans)
-                if (cleanedCurrent !== current) {
-                    updated[idx] = cleanedCurrent
-                }
-                val audioBlock = Block.Audio(
-                    id = UUID.randomUUID().toString(),
-                    assetId = audioAssetId,
-                    durationSeconds = audioDuration,
-                    caption = selectedObj.title,
-                    indentLevel = current.indentLevel,
-                    groupId = current.groupId,
-                    blockColor = current.blockColor,
-                )
-                updated.add(idx + 1, audioBlock)
-                val focusNextId: String
-                if (idx + 1 == updated.lastIndex) {
-                    val nextParagraph = Block.Paragraph(
-                        id = UUID.randomUUID().toString(),
-                        spans = emptyList(),
-                        indentLevel = current.indentLevel,
-                    )
-                    updated.add(nextParagraph)
-                    focusNextId = nextParagraph.id
-                } else {
-                    focusNextId = updated[idx + 2].id
-                }
-                commitBlocks(updated, isStructural = true)
-                liveMentionQuery = null
-                explicitToolbarMode = null
-                targetCursorOffset = 0
-                targetFocusBlockId = focusNextId
-            }
-            return
+        fun finish(edit: BlocksEdit) {
+            commitBlocks(edit.blocks, isStructural = true)
+            liveMentionQuery = null
+            explicitToolbarMode = null
+            targetCursorOffset = edit.caret
+            targetFocusBlockId = edit.focusBlockId
         }
 
-        // Smart visual block insertion for Image / PDF when the current line only had the @query
-        if ((isImageObj && !imageAssetId.isNullOrBlank()) || (isPdfObj && !pdfAssetId.isNullOrBlank())) {
-            val targetId = focusedBlockId ?: currentBlocks.lastOrNull()?.id
-            val idx = if (targetId != null) currentBlocks.indexOfFirst { it.id == targetId } else -1
-            val current = if (idx != -1) currentBlocks[idx] else null
-            val currentSpans = current?.let { BlockOperations.extractSpans(it) }.orEmpty()
-            val visible = currentSpans.toVisibleString()
-            val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
-            val remainingSpans = if (match != null) {
-                val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
-                val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
-                RichSpanEngine.coalesce(before + tailAfterQuery)
-            } else {
-                currentSpans
+        val mediaEdit = when {
+            isAudioObj && !audioAssetId.isNullOrBlank() -> {
+                val audioDuration = extractAudioDurationSeconds(selectedObj).coerceAtLeast(1)
+                placeMentionMedia(currentBlocks, targetId, insertAfterText = true) { id, line ->
+                    Block.Audio(
+                        id = id,
+                        assetId = audioAssetId,
+                        durationSeconds = audioDuration,
+                        caption = selectedObj.title,
+                        indentLevel = line?.indentLevel ?: 0,
+                        groupId = line?.groupId,
+                        blockColor = line?.blockColor,
+                    )
+                }
             }
-            val remainingText = remainingSpans.toVisibleString().trim()
-            val canReplaceLineWithMediaBlock = current != null &&
-                remainingText.isEmpty() &&
-                BlockOperations.withSpans(current, remainingSpans) !== current
-
-            if (idx == -1 || canReplaceLineWithMediaBlock) {
-                val baseId = current?.id ?: UUID.randomUUID().toString()
-                val baseIndent = current?.indentLevel ?: 0
-                val baseGroup = current?.groupId
-                val baseColor = current?.blockColor
-                val mediaBlock: Block = if (isImageObj && !imageAssetId.isNullOrBlank()) {
+            isImageObj && !imageAssetId.isNullOrBlank() ->
+                placeMentionMedia(currentBlocks, targetId, insertAfterText = false) { id, line ->
                     Block.Image(
-                        id = baseId,
+                        id = id,
                         assetId = imageAssetId,
                         caption = selectedObj.title,
-                        indentLevel = baseIndent,
-                        groupId = baseGroup,
-                        blockColor = baseColor,
+                        indentLevel = line?.indentLevel ?: 0,
+                        groupId = line?.groupId,
+                        blockColor = line?.blockColor,
                     )
-                } else {
+                }
+            isPdfObj && !pdfAssetId.isNullOrBlank() ->
+                placeMentionMedia(currentBlocks, targetId, insertAfterText = false) { id, line ->
                     val fileNameProp = (selectedObj.property("file_name") as? PropertyValue.RichText)?.spans?.toPlainText()
-                    val pdfPageCount = selectedObj.blocks.filterIsInstance<Block.Pdf>().firstOrNull()?.pageCount ?: 1
                     Block.Pdf(
-                        id = baseId,
-                        assetId = pdfAssetId.orEmpty(),
+                        id = id,
+                        assetId = pdfAssetId,
                         fileName = fileNameProp?.takeIf { it.isNotBlank() } ?: selectedObj.plainTitle,
-                        pageCount = pdfPageCount,
-                        indentLevel = baseIndent,
-                        groupId = baseGroup,
-                        blockColor = baseColor,
+                        pageCount = selectedObj.blocks.filterIsInstance<Block.Pdf>().firstOrNull()?.pageCount ?: 1,
+                        indentLevel = line?.indentLevel ?: 0,
+                        groupId = line?.groupId,
+                        blockColor = line?.blockColor,
                     )
                 }
-                if (idx == -1) {
-                    val nextParagraph = Block.Paragraph(UUID.randomUUID().toString(), emptyList())
-                    commitBlocks(currentBlocks + listOf(mediaBlock, nextParagraph), isStructural = true)
-                    liveMentionQuery = null
-                    explicitToolbarMode = null
-                    targetCursorOffset = 0
-                    targetFocusBlockId = nextParagraph.id
-                } else {
-                    val updated = currentBlocks.toMutableList()
-                    updated[idx] = mediaBlock
-                    val focusNextId: String
-                    if (idx == updated.lastIndex) {
-                        val nextParagraph = Block.Paragraph(
-                            id = UUID.randomUUID().toString(),
-                            spans = emptyList(),
-                            indentLevel = baseIndent,
-                        )
-                        updated.add(nextParagraph)
-                        focusNextId = nextParagraph.id
-                    } else {
-                        focusNextId = updated[idx + 1].id
-                    }
-                    commitBlocks(updated, isStructural = true)
-                    liveMentionQuery = null
-                    explicitToolbarMode = null
-                    targetCursorOffset = 0
-                    targetFocusBlockId = focusNextId
-                }
-                return
-            }
+            else -> null
+        }
+        if (mediaEdit != null) {
+            finish(mediaEdit)
+            return
         }
 
         val mentionLabel = selectedObj.plainTitle.trim().ifBlank {
@@ -1036,60 +884,7 @@ fun BlockListEditor(
             targetObjectId = selectedObj.id,
             fallbackText = mentionLabel,
         )
-        val targetId = focusedBlockId ?: currentBlocks.lastOrNull()?.id
-        val idx = if (targetId != null) currentBlocks.indexOfFirst { it.id == targetId } else -1
-        if (idx == -1) {
-            val newBlock = Block.Paragraph(
-                id = UUID.randomUUID().toString(),
-                spans = listOf(mentionSpan, InlineSpan.Text(" ")),
-            )
-            commitBlocks(currentBlocks + newBlock, isStructural = true)
-            liveMentionQuery = null
-            explicitToolbarMode = null
-            targetCursorOffset = newBlock.spans.toVisibleString().length
-            targetFocusBlockId = newBlock.id
-            return
-        }
-
-        val current = currentBlocks[idx]
-        val currentSpans = BlockOperations.extractSpans(current)
-        val visible = currentSpans.toVisibleString()
-        val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
-        val (prefixSpans, tailSpans) = if (match != null) {
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
-            val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
-            (before + listOf(mentionSpan, InlineSpan.Text(" "))) to tailAfterQuery
-        } else {
-            val sel = focusedSelection
-            val selStart = minOf(sel?.start ?: visible.length, sel?.end ?: visible.length).coerceIn(0, visible.length)
-            val selEnd = maxOf(sel?.start ?: visible.length, sel?.end ?: visible.length).coerceIn(0, visible.length)
-            val (before, afterStart) = RichSpanEngine.splitAt(currentSpans, selStart)
-            val (_, after) = RichSpanEngine.splitAt(afterStart, selEnd - selStart)
-            (before + listOf(mentionSpan, InlineSpan.Text(" "))) to after
-        }
-        val newSpans = RichSpanEngine.coalesce(prefixSpans + tailSpans)
-        val updatedCurrent = BlockOperations.withSpans(current, newSpans)
-        val updated = currentBlocks.toMutableList()
-        if (updatedCurrent === current) {
-            // Current block does not hold inline spans (e.g. Divider / Image / Table); insert a Paragraph right after it
-            val nextParagraph = Block.Paragraph(
-                id = UUID.randomUUID().toString(),
-                spans = listOf(mentionSpan, InlineSpan.Text(" ")),
-            )
-            updated.add(idx + 1, nextParagraph)
-            commitBlocks(updated, isStructural = true)
-            liveMentionQuery = null
-            explicitToolbarMode = null
-            targetCursorOffset = nextParagraph.spans.toVisibleString().length
-            targetFocusBlockId = nextParagraph.id
-        } else {
-            updated[idx] = updatedCurrent
-            commitBlocks(updated, isStructural = true)
-            liveMentionQuery = null
-            explicitToolbarMode = null
-            targetCursorOffset = RichSpanEngine.coalesce(prefixSpans).toVisibleString().length
-            targetFocusBlockId = current.id
-        }
+        finish(insertMentionSpan(currentBlocks, targetId, focusedSelection, mentionSpan))
     }
 
     /**
@@ -1110,28 +905,12 @@ fun BlockListEditor(
         if (idx == -1) return
 
         val current = currentBlocks[idx]
-        val currentSpans = BlockOperations.extractSpans(current)
-        val visible = currentSpans.toVisibleString()
-        val match = LIVE_TAG_QUERY_REGEX.findLiveQuery(currentSpans, visible)
-        val newSpans = if (match != null) {
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
-            val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
-            RichSpanEngine.coalesce(
-                before + listOf(
-                    InlineSpan.Tag(cleanName),
-                    InlineSpan.Text(" "),
-                ) + tailAfterQuery,
-            )
-        } else {
-            val caret = (focusedSelection?.start ?: visible.length).coerceIn(0, visible.length)
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, caret)
-            RichSpanEngine.coalesce(
-                before + listOf(
-                    InlineSpan.Tag(cleanName),
-                    InlineSpan.Text(" "),
-                ) + after,
-            )
-        }
+        val newSpans = insertAtLiveQuery(
+            BlockOperations.extractSpans(current),
+            LIVE_TAG_QUERY_REGEX,
+            listOf(InlineSpan.Tag(cleanName), InlineSpan.Text(" ")),
+            focusedSelection,
+        ).spans
         val updated = currentBlocks.toMutableList()
         updated[idx] = BlockOperations.withSpans(current, newSpans)
         commitBlocks(updated, isStructural = true)
@@ -1151,28 +930,12 @@ fun BlockListEditor(
         if (idx == -1) return
 
         val current = currentBlocks[idx]
-        val currentSpans = BlockOperations.extractSpans(current)
-        val visible = currentSpans.toVisibleString()
-        val match = LIVE_MENTION_QUERY_REGEX.findLiveQuery(currentSpans, visible)
-        val newSpans = if (match != null) {
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, match.range.first)
-            val (_, tailAfterQuery) = RichSpanEngine.splitAt(after, match.value.length)
-            RichSpanEngine.coalesce(
-                before + listOf(
-                    InlineSpan.Date(isoDate, hasTime),
-                    InlineSpan.Text(" "),
-                ) + tailAfterQuery,
-            )
-        } else {
-            val caret = (focusedSelection?.start ?: visible.length).coerceIn(0, visible.length)
-            val (before, after) = RichSpanEngine.splitAt(currentSpans, caret)
-            RichSpanEngine.coalesce(
-                before + listOf(
-                    InlineSpan.Date(isoDate, hasTime),
-                    InlineSpan.Text(" "),
-                ) + after,
-            )
-        }
+        val newSpans = insertAtLiveQuery(
+            BlockOperations.extractSpans(current),
+            LIVE_MENTION_QUERY_REGEX,
+            listOf(InlineSpan.Date(isoDate, hasTime), InlineSpan.Text(" ")),
+            focusedSelection,
+        ).spans
         val updated = currentBlocks.toMutableList()
         updated[idx] = BlockOperations.withSpans(current, newSpans)
         commitBlocks(updated, isStructural = true)
