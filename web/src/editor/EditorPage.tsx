@@ -22,7 +22,6 @@ import {
 import type { Block } from '../core/model/doc';
 import { MATH_GLYPH, type Run } from '../core/model/spans';
 import { asString, type Json, type JsonObject } from '../core/model/wire';
-import type { WireObject } from '../core/model/wireobject';
 import { Orb, type OrbKind } from '../components/Primitives';
 import { AssetImage } from '../components/AssetImage';
 import { Icon, TypeChip } from '../components/Icon';
@@ -43,7 +42,6 @@ import {
   appendAudioBlock,
   moveBlock,
   moveSubtree,
-  hiddenChildCount,
   insertAfter,
   isTextBlock,
   levelOf,
@@ -55,7 +53,7 @@ import {
   type ConvertOptions,
 } from './blockops';
 import { EditorContext, type BlockMenuState, type EditorApi, type InlineMenu, type PreviewState } from './context';
-import { BlockRow, type GroupPosition } from './BlockRow';
+import { BlockRow } from './BlockRow';
 import { startBlockDrag } from './blockDrag';
 import { BlockActionsMenu } from './BlockActionsMenu';
 import { InlineMenus } from './InlineMenus';
@@ -96,6 +94,8 @@ import { CollectionView } from './CollectionView';
 import { BoardView } from './WhiteboardCanvas';
 import { VoiceNoteButton } from './VoiceNote';
 import { enrichWebLink, ensureAndEnrichWebLink, shouldAutoEnrichWebLink } from '../state/linkpreview';
+import { blockToMarkdown } from './markdown';
+import { buildRows, readBlocks, sameRow, type Row } from './rows';
 import './editor.css';
 
 /** Debounce of a keystroke on its way to the vault (flushes immediately on Enter/Blur/Undo). */
@@ -109,14 +109,6 @@ interface Caret {
   start: number;
   end?: number;
   seq: number;
-}
-
-interface Row {
-  block: Block;
-  sig: string;
-  group: GroupPosition;
-  first: boolean;
-  hidden: number;
 }
 
 interface PendingEdit {
@@ -1586,73 +1578,11 @@ interface PasteMenuState {
   anchor: { x: number; y: number };
 }
 
-/** Same props as `BlockRow`'s memo compares, so a cached element is exactly what it would keep. */
-function sameRow(a: Row, b: Row): boolean {
-  return a.sig === b.sig && a.group === b.group && a.first === b.first && a.hidden === b.hidden;
-}
-
-function readBlocks(object: WireObject | undefined): Block[] {
-  const raw = object?.properties['blocks'];
-  return Array.isArray(raw) ? (raw as Block[]) : [];
-}
-
-/** Visible rows with the signature memo uses and the position of each `group_id` run. */
-function buildRows(blocks: Block[]): Row[] {
-  const visible = visibleIndices(blocks);
-  const rows: Row[] = [];
-  for (let at = 0; at < visible.length; at += 1) {
-    const index = visible[at];
-    if (index === undefined) continue;
-    const block = blocks[index];
-    if (!block) continue;
-    const groupId = asString(block['group_id']);
-    let group: GroupPosition = 'none';
-    if (groupId !== '') {
-      const previous = at > 0 ? blocks[visible[at - 1] ?? -1] : undefined;
-      const next = at + 1 < visible.length ? blocks[visible[at + 1] ?? -1] : undefined;
-      const before = previous !== undefined && asString(previous['group_id']) === groupId;
-      const after = next !== undefined && asString(next['group_id']) === groupId;
-      group = before && after ? 'middle' : before ? 'end' : after ? 'start' : 'single';
-    }
-    rows.push({ block, sig: JSON.stringify(block), group, first: at === 0, hidden: hiddenChildCount(blocks, index) });
-  }
-  return rows;
-}
-
 /** Attribute selector fragment of an id (ids are hex and never carry quotes). */
 function attr(id: string): string {
   return id.replace(/["\\]/g, '\\$&');
 }
 
-
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function blockToMarkdown(block: Block, runs: readonly Run[]): string {
-  const inline = runs
-    .map((run) => {
-      if (asString(run.type) === 'math') return `$${asString(run.latex)}$`;
-      if (asString(run.object_id) !== '') return `[[${asString(run.text).replace(/^@/, '')}]]`;
-      if (run.tag_id !== undefined || run.tag_name !== undefined) return `#${asString(run.tag_name).replace(/^#/, '')}`;
-      if (asString(run.date) !== '') return asString(run.date).replace('T', ' ');
-      let out = asString(run.text);
-      if (run.code) out = `\`${out}\``;
-      if (run.bold) out = `**${out}**`;
-      if (run.italic) out = `*${out}*`;
-      if (run.strike) out = `~~${out}~~`;
-      if (asString(run.href) !== '') out = `[${out}](${asString(run.href)})`;
-      return out;
-    })
-    .join('');
-  const indent = '  '.repeat(levelOf(block));
-  const type = asString(block['type']);
-  if (type === 'heading') return `${'#'.repeat(Math.min(4, Math.max(1, Number(block['level']) || 1)))} ${inline}`;
-  if (type === 'bullet_list') return `${indent}- ${inline}`;
-  if (type === 'numbered_list') return `${indent}${Number(block['number']) || 1}. ${inline}`;
-  if (type === 'todo') return `${indent}- [${block['checked'] === true ? 'x' : ' '}] ${inline}`;
-  if (type === 'quote' || type === 'callout') return `${indent}> ${inline}`;
-  if (type === 'code') return `\`\`\`${asString(block['language'])}\n${inline}\n\`\`\``;
-  if (type === 'divider') return '---';
-  return `${indent}${inline}`;
 }
