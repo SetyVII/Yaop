@@ -1,4 +1,6 @@
 #include "driver.h"
+#include "e2e.h"
+#include "showcase.h"
 #include "audioplayback.h"
 #include "audiorecorder.h"
 #include "editormodel.h"

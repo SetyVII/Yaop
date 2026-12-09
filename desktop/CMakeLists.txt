@@ -24,6 +24,10 @@ qt_add_executable(yaop-desktop
     src/main.cpp
     src/driver.h
     src/driver.cpp
+    src/e2e.h
+    src/e2e.cpp
+    src/showcase.h
+    src/showcase.cpp
     src/applock.h
     src/applock.cpp
     src/onboarding.h

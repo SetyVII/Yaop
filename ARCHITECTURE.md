@@ -65,7 +65,8 @@ wrapped. Losing every device is covered by the 24-word phrase and by `.yaop` bac
 
 ```
 desktop/src/
-  main.cpp, driver.*          entry point, CLI flags (--selftest, --screenshot, --e2e …)
+  main.cpp                    entry point, CLI flags (--selftest, --screenshot, --e2e …)
+  driver.*, e2e.*, showcase.* --drive UI scenarios, headless --e2e steps, --showcase seed
   workspace*.cpp              the app's brain, split by concern:
     workspace.cpp               startup, vault keys, config, open editors
     workspace_objects.cpp       objects, types, properties, sets, tasks, habits, journal
