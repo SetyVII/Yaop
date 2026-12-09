@@ -1,10 +1,12 @@
-// Markdown of one block (copy as Markdown, the editor API's `toMarkdown`). The other direction,
+// Markdown of blocks: copy as Markdown (the editor API's `toMarkdown`) and the Markdown export
+// in Settings. The other direction,
 // markdown pasted into blocks, is in `paste.ts`.
 
 import type { Block } from '../core/model/doc';
 import type { Run } from '../core/model/spans';
 import { asString } from '../core/model/wire';
 import { levelOf } from './blockops';
+import { runsOf } from './runs';
 
 export function blockToMarkdown(block: Block, runs: readonly Run[]): string {
   const inline = runs
@@ -32,4 +34,15 @@ export function blockToMarkdown(block: Block, runs: readonly Run[]): string {
   if (type === 'code') return `\`\`\`${asString(block['language'])}\n${inline}\n\`\`\``;
   if (type === 'divider') return '---';
   return `${indent}${inline}`;
+}
+
+/** Markdown body of one object: one paragraph per block with content, a blank line between. */
+export function blocksToMarkdown(blocks: readonly Block[]): string[] {
+  const lines: string[] = [];
+  for (const block of blocks) {
+    const markdown = blockToMarkdown(block, runsOf(block));
+    if (markdown.trim() === '') continue;
+    lines.push(markdown, '');
+  }
+  return lines;
 }

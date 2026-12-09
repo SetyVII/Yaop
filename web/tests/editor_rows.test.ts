@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from '../src/core/model/doc';
-import { blockToMarkdown } from '../src/editor/markdown';
+import { blocksToMarkdown, blockToMarkdown } from '../src/editor/markdown';
 import { buildRows, readBlocks, sameRow } from '../src/editor/rows';
 
 const p = (id: string, extra: Record<string, unknown> = {}): Block =>
@@ -34,5 +34,17 @@ describe('blockToMarkdown', () => {
     expect(blockToMarkdown({ id: 'l', type: 'bullet_list', indent: 2 } as Block, [{ text: 'x' }])).toBe('  - x');
     expect(blockToMarkdown({ id: 't', type: 'todo', checked: true } as Block, [{ text: 'done' }])).toBe('- [x] done');
     expect(blockToMarkdown({ id: 'q', type: 'paragraph' } as Block, [{ text: 'site', href: 'https://a.b' }])).toBe('[site](https://a.b)');
+  });
+});
+
+describe('blocksToMarkdown', () => {
+  it('keeps formatting, skips blocks without content and separates blocks with a blank line', () => {
+    const blocks = [
+      { id: 'h', type: 'heading', level: 3, runs: [{ text: 'Plan' }] },
+      { id: 'e', type: 'paragraph', runs: [] },
+      { id: 'n', type: 'numbered_list', number: 2, runs: [{ text: 'dos', italic: true }] },
+      { id: 'd', type: 'divider' },
+    ] as Block[];
+    expect(blocksToMarkdown(blocks)).toEqual(['### Plan', '', '2. *dos*', '', '---', '']);
   });
 });

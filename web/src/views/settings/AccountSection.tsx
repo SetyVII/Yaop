@@ -7,7 +7,7 @@ import { loadSyncSettings, type SyncSettings } from '../../state/sync';
 import { readWireObject, wireObjectJson } from '../../core/model/wireobject';
 import { merge } from '../../core/merge/merge';
 import { readTypeDef } from '../../core/model/typedef';
-import type { Json, JsonObject } from '../../core/model/wire';
+import type { Json } from '../../core/model/wire';
 import { vaultIdOf, vaultPhrase } from '../../core/vault';
 import { MIN_PASSWORD_LENGTH } from '../../core/storage/keystore';
 import {
@@ -31,6 +31,8 @@ import {
 } from '../pairingflow';
 import { ServerAccountRow } from '../ServerAccountRow';
 import { Row } from './shared';
+import { blocksToMarkdown } from '../../editor/markdown';
+import { readBlocks } from '../../editor/rows';
 
 const encoder = new TextEncoder();
 
@@ -249,7 +251,7 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
     const lines: string[] = [];
     for (const object of ws.all().filter((item) => item.trashed_at === '')) {
       if (object.title !== '') lines.push(`# ${object.title}`, '');
-      lines.push(...blocksToMarkdown(object.properties));
+      lines.push(...blocksToMarkdown(readBlocks(object)));
       lines.push('');
     }
     download(lines.join('\n'), `${fileName(app, savedName)}.md`, 'text/markdown');
@@ -520,32 +522,6 @@ function download(data: Uint8Array | string, filename: string, mime: string): vo
 function fileName(app: ReturnType<typeof useApp>, vaultName: string): string {
   const clean = vaultName.trim().replace(/[\\/:*?"<>|]+/g, '-');
   return clean === '' ? app.t.app.name.toLowerCase() : clean;
-}
-
-/** Markdown body of one object: blocks with their markers, nothing invented. */
-function blocksToMarkdown(properties: JsonObject): string[] {
-  const blocks = Array.isArray(properties['blocks']) ? (properties['blocks'] as JsonObject[]) : [];
-  const lines: string[] = [];
-  for (const block of blocks) {
-    const text = blockText(block);
-    if (text === '') continue;
-    const type = typeof block['type'] === 'string' ? block['type'] : 'paragraph';
-    if (type === 'heading') lines.push(`## ${text}`);
-    else if (type === 'bullet_list' || type === 'todo') lines.push(`- ${text}`);
-    else if (type === 'numbered_list') lines.push(`1. ${text}`);
-    else if (type === 'quote' || type === 'callout') lines.push(`> ${text}`);
-    else if (type === 'code') lines.push('```', text, '```');
-    else if (type === 'paragraph') lines.push(text);
-    else lines.push(text);
-    lines.push('');
-  }
-  return lines;
-}
-
-function blockText(block: JsonObject): string {
-  if (typeof block['text'] === 'string' && block['text'] !== '') return block['text'];
-  const runs = Array.isArray(block['runs']) ? (block['runs'] as JsonObject[]) : [];
-  return runs.map((run) => (typeof run['text'] === 'string' ? run['text'] : '')).join('');
 }
 
 /** Clipboard with the non-secure-context fallback (LAN http has no Clipboard API). */
