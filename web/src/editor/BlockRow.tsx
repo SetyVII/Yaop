@@ -12,6 +12,7 @@ import { asNumber, asString, isJsonObject } from '../core/model/wire';
 import { CALLOUT_TYPES, DEFAULT_EMOJI, levelOf, listMarker, typeOf } from './blockops';
 import { useEditor } from './context';
 import { BlockText } from './richText';
+import { orbOf } from './blockCatalog';
 import { anchorOf, ObjectPicker } from './Menus';
 import { WebCard, type WebCardSize } from './WebCard';
 import { safeHref, WEB_TYPE } from './weblink';
@@ -502,10 +503,10 @@ function EmbedBlock({ block }: { block: Block }) {
                 assetId={coverAsset}
                 alt={target.title || t.editor.untitled}
                 className="embed-wide-thumb"
-                fallback={<Orb kind={orbOfType(target.typeId)} size={36} />}
+                fallback={<Orb kind={orbOf(target.typeId)} size={36} />}
               />
             ) : (
-              <Orb kind={orbOfType(target.typeId)} size={36} />
+              <Orb kind={orbOf(target.typeId)} size={36} />
             )}
             <span className="card-main">
               <span className="card-title">{target.title || t.editor.untitled}</span>
@@ -542,10 +543,10 @@ function EmbedBlock({ block }: { block: Block }) {
               assetId={coverAsset}
               alt={target.title || t.editor.untitled}
               className="embed-compact-thumb"
-              fallback={<Orb kind={orbOfType(target.typeId)} size={32} />}
+              fallback={<Orb kind={orbOf(target.typeId)} size={32} />}
             />
           ) : (
-            <Orb kind={orbOfType(target.typeId)} size={32} />
+            <Orb kind={orbOf(target.typeId)} size={32} />
           )}
           <span className="card-main">
             <span className="card-title">{target.title || t.editor.untitled}</span>
@@ -954,28 +955,11 @@ function BookmarkBlock({ block }: { block: Block }) {
   );
 }
 
-const ORB_BY_TYPE: Record<string, Parameters<typeof Orb>[0]['kind']> = {
-  journal: 'journal',
-  project: 'project',
-  task: 'project',
-  book: 'book',
-  web: 'web',
-  person: 'person',
-  audio: 'audio',
-  image: 'image',
-  pdf: 'pdf',
-  tag: 'tag',
-};
-
 /** Desktop embed modes (`EmbedBlockView.qml`): inline/compact are small, full is the hero card. */
 function webCardSize(viewMode: string): WebCardSize {
   if (viewMode === 'compact' || viewMode === 'inline') return 'compact';
   if (viewMode === 'full') return 'full';
   return 'wide';
-}
-
-function orbOfType(typeId: string) {
-  return ORB_BY_TYPE[typeId] ?? 'note';
 }
 
 function CanvasBlock({ block, objectId }: { block: Block; objectId: string }) {

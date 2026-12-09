@@ -57,16 +57,10 @@ import {
 import { EditorContext, type BlockMenuState, type EditorApi, type InlineMenu, type PreviewState } from './context';
 import { BlockRow, type GroupPosition } from './BlockRow';
 import { startBlockDrag } from './blockDrag';
-import {
-  BlockActionsMenu,
-  HeaderTag,
-  HoverCard,
-  InlineMenus,
-  PasteUrlMenu,
-  SelectionToolbar,
-  TagPicker,
-  type SelectionInfo,
-} from './Menus';
+import { BlockActionsMenu } from './BlockActionsMenu';
+import { InlineMenus } from './InlineMenus';
+import { HeaderTag, HoverCard, PasteUrlMenu, TagPicker } from './Menus';
+import { SelectionToolbar, type SelectionInfo } from './SelectionToolbar';
 import {
   applyMark as applyMarkToRuns,
   applyStyle as applyStyleToRuns,
