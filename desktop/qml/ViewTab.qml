@@ -63,7 +63,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(80, contentWidth + 4)
             color: Theme.text
-            selectionColor: Theme.accentDim
+            selectionColor: Theme.eleven ? Theme.selection : Theme.accentDim
             font.family: Theme.body
             font.pixelSize: 13
             onAccepted: tab.commitEdit()

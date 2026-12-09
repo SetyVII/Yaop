@@ -24,7 +24,7 @@ Item {
         anchors.rightMargin: 2
         anchors.topMargin: 3
         anchors.bottomMargin: 3
-        color: canvasHover.hovered ? "#0D0D0C" : "#090908"
+        color: Theme.eleven ? (canvasHover.hovered ? Theme.cardHover : Theme.card) : canvasHover.hovered ? "#0D0D0C" : "#090908"
         border.color: canvasHover.hovered ? Theme.line2 : Theme.line
         border.width: 1
 

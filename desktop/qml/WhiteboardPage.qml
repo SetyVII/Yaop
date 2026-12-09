@@ -142,7 +142,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.pagePad
-        anchors.topMargin: realBoards.length > 0 ? Theme.pagePad + 96 : Theme.pagePad
+        anchors.topMargin: realBoards.length > 0 ? Theme.pagePad + boardsPanel.height + 16 : Theme.pagePad
         spacing: 16
 
         // Header
@@ -237,7 +237,7 @@ Item {
                             const ctx = getContext("2d")
                             ctx.clearRect(0, 0, width, height)
 
-                            ctx.fillStyle = "#151515"
+                            ctx.fillStyle = Theme.eleven ? String(Theme.line2) : "#151515"
                             for (let x = 0; x < width; x += 24) {
                                 for (let y = 0; y < height; y += 24) {
                                     ctx.fillRect(x, y, 1, 1)

@@ -56,7 +56,7 @@ Item {
         width: strip.tabW
         height: strip.tabH
         radius: Theme.radius
-        color: Qt.rgba(1, 1, 1, 0.05)
+        color: Theme.hover
         opacity: strip.hoverIndex >= 0 ? 1 : 0
         Behavior on x { enabled: hoverPill.opacity > 0; NumberAnimation { duration: strip.slide; easing.type: strip.easing } }
         Behavior on width { NumberAnimation { duration: strip.slide; easing.type: strip.easing } }

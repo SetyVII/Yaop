@@ -1,6 +1,7 @@
 // Workspace: local search, @-mentions, tag suggestions and backlinks.
 #include "workspace.h"
 #include "tagcolor.h"
+#include "spancodec.h"
 #include "backup.h"
 #include "syncpolicy.h"
 #include "query.h"
@@ -307,12 +308,14 @@ QString Workspace::tagColor(const QString &tagName) const
         name = tagcolor::nameOf(it.value().icon().colorHex);
     if (name.isEmpty())
         name = tagcolor::defaultFor(clean);
-    static const QHash<QString, QString> kShade = {
-        { "yellow", "#FFD666" }, { "orange", "#FFB07A" }, { "red", "#FF786E" }, { "pink", "#FF8FB3" },
-        { "purple", "#C2B2FF" }, { "blue", "#6EAAFF" }, { "ice", "#BFE3FF" }, { "teal", "#7AF0D0" },
-        { "green", "#7FE0A6" }, { "gray", "#FFFFFF" },
-    };
-    return kShade.value(name, QStringLiteral("#FFFFFF"));
+    const QColor shade = span::paletteHex(name);
+    return shade.isValid() ? shade.name().toUpper() : span::paletteHex(QStringLiteral("gray")).name().toUpper();
+}
+
+void Workspace::setLightTheme(bool on)
+{
+    // Theme.qml "eleven": editor text colours, chips and tag shades switch to the light set.
+    span::setLightShades(on);
 }
 
 void Workspace::setTagColor(const QString &tagName, const QString &colorHex)

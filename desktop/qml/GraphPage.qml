@@ -326,7 +326,7 @@ Item {
                     for (let k = 0; k < edges.length; k++) {
                         const a = edges[k][0], b = edges[k][1]
                         const hot = hov >= 0 && (a === hov || b === hov)
-                        ctx.strokeStyle = hot ? acc : "rgba(255,255,255," + (0.14 * Math.min(alphaFor(a), alphaFor(b))) + ")"
+                        ctx.strokeStyle = hot ? acc : (Theme.eleven ? "rgba(12,10,9," : "rgba(255,255,255,") + (0.14 * Math.min(alphaFor(a), alphaFor(b))) + ")"
                         ctx.lineWidth = hot ? 1.25 : 1.0
                         ctx.beginPath()
                         ctx.moveTo(P[a][0], P[a][1])
@@ -350,7 +350,7 @@ Item {
                         }
                         // Labels for hovered node, direct neighbors, or high-degree hubs
                         if (i === hov || (hov >= 0 && nb[hov] && nb[hov].indexOf(i) >= 0) || (hov < 0 && n.deg >= 3 && a > 0.5)) {
-                            ctx.fillStyle = (i === hov) ? "#F2F2F2" : "#BDBDBD"
+                            ctx.fillStyle = (i === hov) ? String(Theme.text) : String(Theme.dim)
                             ctx.font = (i === hov ? "500 12px Inter" : "400 11px Inter")
                             ctx.fillText(n.title.length > 28 ? n.title.substring(0, 27) + "…" : n.title, p[0] + z / 2 + 6, p[1] + 4)
                         }

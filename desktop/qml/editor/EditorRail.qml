@@ -486,7 +486,7 @@ Item {
                                     const a = posById[edges[i].from], b = posById[edges[i].to]
                                     if (!a || !b) continue
                                     const direct = a.center || b.center
-                                    ctx.strokeStyle = direct ? acc : "#3A3A3A"
+                                    ctx.strokeStyle = direct ? acc : (Theme.eleven ? String(Theme.line2) : "#3A3A3A")
                                     ctx.lineWidth = 1
                                     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
                                 }
@@ -496,7 +496,7 @@ Item {
                                     ctx.fillStyle = p.center ? acc : String(Theme.typeColor(p.node.typeId || ""))
                                     ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz)
                                     if (!p.center) {
-                                        ctx.fillStyle = "#BDBDBD"
+                                        ctx.fillStyle = String(Theme.dim)
                                         ctx.font = "400 11px Inter"
                                         const lbl = String(p.node.title || "")
                                         ctx.fillText(lbl.length > 18 ? lbl.substring(0, 17) + "…" : lbl, p.x + sz / 2 + 5, p.y + 4)

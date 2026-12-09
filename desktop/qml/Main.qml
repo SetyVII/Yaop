@@ -826,7 +826,7 @@ ApplicationWindow {
                     visible: Theme.slate
                     anchors.fill: pageArea
                     radius: Theme.radiusLg
-                    color: Theme.panel
+                    color: Theme.eleven ? Theme.card : Theme.panel
                     border.width: 1
                     border.color: Theme.line
                 }
@@ -1035,6 +1035,11 @@ ApplicationWindow {
 
     LockScreen { }
 
+    Connections {
+        target: Theme
+        function onElevenChanged() { if (ws) ws.setLightTheme(Theme.eleven) }
+    }
+
     Component.onCompleted: {
         Qt.callLater(ensureFocus)
         if (editorObjectId.length > 0)
@@ -1055,6 +1060,8 @@ ApplicationWindow {
             Qt.callLater(() => editorPage.showVersion(parseInt(initialOverlay.substring(8))))
         else if (typeof initialOverlay !== "undefined" && initialOverlay.startsWith("rail:"))
             Qt.callLater(() => editorPage.showRailTab(parseInt(initialOverlay.substring(5))))
+        else if (typeof initialOverlay !== "undefined" && initialOverlay === "settings")
+            Qt.callLater(() => settingsSheet.open())
         else if (typeof initialOverlay !== "undefined" && initialOverlay === "objectmenu")
             Qt.callLater(() => editorPage.openObjectMenu())
         else if (typeof initialOverlay !== "undefined" && initialOverlay.startsWith("option:")) {

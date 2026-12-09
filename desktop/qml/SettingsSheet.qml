@@ -50,7 +50,7 @@ Popup {
             font.pixelSize: 11
             font.letterSpacing: Theme.track(1.6)
         }
-        // This device only; all three looks share every screen.
+        // This device only; all four looks share every screen.
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
@@ -58,12 +58,14 @@ Popup {
                 model: [
                     { key: "noir", label: qsTr("Black"), hint: qsTr("Pure black, single accent") },
                     { key: "slate", label: qsTr("Slate"), hint: qsTr("Neutral gray, rounded") },
-                    { key: "sky", label: qsTr("Sky"), hint: qsTr("Deep blue, mono labels") }
+                    { key: "sky", label: qsTr("Sky"), hint: qsTr("Deep blue, mono labels") },
+                    { key: "eleven", label: qsTr("Light"), hint: qsTr("Warm white, ElevenLabs style") }
                 ]
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool on: (modelData.key === "noir" && Theme.noir)
-                                            || (modelData.key === "slate" && Theme.slate)
+                                            || (modelData.key === "slate" && Theme.slate && !Theme.eleven)
+                                            || (modelData.key === "eleven" && Theme.eleven)
                                             || (modelData.key === "sky" && !Theme.modern)
                     Layout.fillWidth: true
                     implicitHeight: 54
@@ -74,9 +76,10 @@ Popup {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         x: 12
+                        width: parent.width - 24
                         spacing: 2
-                        Text { text: modelData.label; color: on && Theme.noir ? Theme.accentInk : Theme.text; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.Medium }
-                        Text { text: modelData.hint; color: on && Theme.noir ? Theme.accentInk : Theme.muted; font.family: Theme.body; font.pixelSize: 11 }
+                        Text { width: parent.width; elide: Text.ElideRight; text: modelData.label; color: on && Theme.noir ? Theme.accentInk : Theme.text; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.Medium }
+                        Text { width: parent.width; elide: Text.ElideRight; text: modelData.hint; color: on && Theme.noir ? Theme.accentInk : Theme.muted; font.family: Theme.body; font.pixelSize: 11 }
                     }
                     HoverHandler { id: apHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: Theme.setScheme(modelData.key) }
@@ -189,7 +192,8 @@ Popup {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
-                color: Theme.panel
+                radius: Theme.eleven ? 10 : 0
+                color: Theme.field
                 border.color: urlInput.activeFocus ? Theme.line3 : Theme.line
 
                 TextInput {
@@ -222,7 +226,8 @@ Popup {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
-                color: Theme.panel
+                radius: Theme.eleven ? 10 : 0
+                color: Theme.field
                 border.color: tokenInput.activeFocus ? Theme.line3 : Theme.line
 
                 TextInput {
@@ -493,6 +498,7 @@ Popup {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
+                radius: Theme.eleven ? 10 : 0
                 color: Theme.panel
                 border.color: Theme.line
                 Text {
@@ -636,7 +642,7 @@ Popup {
             color: Theme.faint
             font.family: Theme.body
             font.pixelSize: 11
-            wrapMode: Text.WrapAnywhere
+            wrapMode: Text.WordWrap
         }
     }
     }

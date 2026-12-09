@@ -652,7 +652,7 @@ QVector<Run> EditorModel::runsFromDoc(QQuickTextDocument *doc) const
     if (!doc)
         return {};
     QTextDocument *td = doc->textDocument();
-    return span::documentToRuns(td, QColor("#FFFFFF"));
+    return span::documentToRuns(td, span::baseForeground());
 }
 
 namespace {
@@ -1637,7 +1637,7 @@ void EditorModel::replaceSelectionWithMention(int row, QQuickTextDocument *doc, 
     if (label.isEmpty())
         label = objectId;
     insertAnchorText(doc, from, QLatin1Char('@') + label,
-                     QStringLiteral("yaop://object/") + objectId, "#BFE3FF", QString());
+                     QStringLiteral("yaop://object/") + objectId, span::mentionInk(), QString());
     m_blocks[idx].runs = runsFromDoc(doc);
     emit dataChanged(index(row), index(row), { HtmlRole, PlainTextRole, HasMentionRole });
     markDirty();
@@ -1646,7 +1646,7 @@ void EditorModel::replaceSelectionWithMention(int row, QQuickTextDocument *doc, 
 
 void EditorModel::setEmbedViewMode(int row, const QString &mode)
 {
-    if (mode != QLatin1String("inline") && mode != QLatin1String("card")
+    if (mode != QLatin1String("inline") && mode != QLatin1String("compact") && mode != QLatin1String("card")
         && mode != QLatin1String("wide") && mode != QLatin1String("full"))
         return;
     const int idx = visibleRowToBlockIndex(row);
@@ -1980,7 +1980,7 @@ void EditorModel::insertMentionAt(int row, int caret, QQuickTextDocument *doc,
     if (label.isEmpty())
         label = objectId;
     insertAnchorText(doc, caret, QLatin1Char('@') + label,
-                     QStringLiteral("yaop://object/") + objectId, "#BFE3FF", QString());
+                     QStringLiteral("yaop://object/") + objectId, span::mentionInk(), QString());
     m_blocks[idx].runs = runsFromDoc(doc);
     emit dataChanged(index(row), index(row), { HtmlRole, PlainTextRole });
     markDirty();
@@ -2000,7 +2000,7 @@ void EditorModel::insertTagAt(int row, int caret, QQuickTextDocument *doc, const
     const QString id = tagKey(name);
     insertAnchorText(doc, caret, QLatin1Char('#') + name,
                      QStringLiteral("yaop-tag://") + id + QLatin1Char('/') + name,
-                     "#C9F2A6", QString());
+                     span::tagInk(), QString());
     m_blocks[idx].runs = runsFromDoc(doc);
     emit dataChanged(index(row), index(row), { HtmlRole, PlainTextRole, HasMentionRole });
     markDirty();
@@ -2015,7 +2015,7 @@ void EditorModel::insertDateAt(int row, int caret, QQuickTextDocument *doc, cons
     // The chip shows what a reloaded note shows (spancodec: the short label padded to the ISO
     // length), so offsets in the document and in the runs agree.
     const QString label = datelabel::chipTextNow(isoDate, isoDate.contains(QLatin1Char('T')));
-    insertAnchorText(doc, caret, label, QStringLiteral("yaop-date://") + isoDate, "#E8EEFF", "#2B3D7C");
+    insertAnchorText(doc, caret, label, QStringLiteral("yaop-date://") + isoDate, span::dateInk(), span::dateFill());
     m_blocks[idx].runs = runsFromDoc(doc);
     emit dataChanged(index(row), index(row), { HtmlRole, PlainTextRole, HasMentionRole });
     markDirty();

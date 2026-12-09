@@ -82,7 +82,7 @@ Flow {
                     height: 16
                     radius: 4
                     clip: true
-                    color: xHover.hovered ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
+                    color: xHover.hovered ? Theme.hoverStrong : "transparent"
                     Behavior on width { NumberAnimation { duration: 120 * Theme.motion } }
                     TintedIcon { anchors.centerIn: parent; name: "x"; size: 11; color: Theme.dim }
                     HoverHandler { id: xHover; cursorShape: Qt.PointingHandCursor }

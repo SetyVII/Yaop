@@ -183,7 +183,7 @@ Item {
                                         anchors.centerIn: parent
                                         width: 26; height: 26; radius: 13
                                         opacity: cell.due ? 1 : 0.4
-                                        color: cell.p >= 1 ? Theme.ok : cell.p > 0 ? Qt.rgba(0.53, 0.91, 0.66, 0.35) : Qt.rgba(1, 1, 1, 0.1)
+                                        color: cell.p >= 1 ? Theme.ok : cell.p > 0 ? (Theme.eleven ? Qt.rgba(Theme.ok.r, Theme.ok.g, Theme.ok.b, 0.35) : Qt.rgba(0.53, 0.91, 0.66, 0.35)) : (Theme.eleven ? Theme.hoverStrong : Qt.rgba(1, 1, 1, 0.1))
                                         Text {
                                             anchors.centerIn: parent
                                             visible: row.modelData.rec[page.iso(cell.modelData)] === "skip"

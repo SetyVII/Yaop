@@ -13,6 +13,10 @@ Item {
     property int row
     property string targetObjectId
     property string viewMode: "card"
+    // view_mode on the wire is open: web and URL paste write "wide" (= the card here); anything
+    // unknown draws as a card rather than a card squeezed into the chip's height.
+    readonly property string mode: viewMode === "wide" ? "card"
+        : (viewMode === "inline" || viewMode === "compact" || viewMode === "full") ? viewMode : "card"
 
     readonly property var summary: (typeof ws !== "undefined" && targetObjectId.length > 0)
                             ? ws.objectSummary(targetObjectId) : ({})
@@ -25,7 +29,7 @@ Item {
     // a saved query (set) shows its live results instead of a card (spec/query.md "Query in a page")
     readonly property bool isQuery: embeddedType === "set"
     implicitHeight: isQuery ? queryLoader.height + 4
-                  : viewMode === "full" ? 132 : viewMode === "card" ? 92 : viewMode === "compact" ? 56 : 32
+                  : mode === "full" ? 132 : mode === "card" ? 92 : mode === "compact" ? 56 : 32
 
     Loader {
         id: queryLoader
@@ -51,7 +55,7 @@ Item {
 
     // 1. CHIP ("inline")
     Rectangle {
-        visible: !eb.isQuery && eb.viewMode === "inline"
+        visible: !eb.isQuery && eb.mode === "inline"
         anchors.verticalCenter: parent.verticalCenter
         implicitWidth: chipRow.implicitWidth + 18
         height: 26
@@ -69,7 +73,7 @@ Item {
 
     // 2. SMALL / WIDE / FULL CARD
     Rectangle {
-        visible: !eb.isQuery && eb.viewMode !== "inline"
+        visible: !eb.isQuery && eb.mode !== "inline"
         anchors.fill: parent
         anchors.margins: 2
         radius: Theme.radius
@@ -81,19 +85,19 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: eb.viewMode === "compact" ? 10 : 14
+            anchors.margins: eb.mode === "compact" ? 10 : 14
             spacing: 14
 
             // Compact / wide cover box (Mentions.dc.html)
             Rectangle {
-                visible: eb.viewMode === "compact" || eb.viewMode === "card"
-                Layout.preferredWidth: eb.viewMode === "compact" ? 30 : 54
-                Layout.preferredHeight: eb.viewMode === "compact" ? 34 : 62
+                visible: eb.mode === "compact" || eb.mode === "card"
+                Layout.preferredWidth: eb.mode === "compact" ? 30 : 54
+                Layout.preferredHeight: eb.mode === "compact" ? 34 : 62
                 color: Theme.ink
                 border.width: 1; border.color: Theme.line2
                 Rectangle {
                     anchors.centerIn: parent
-                    width: eb.viewMode === "compact" ? 10 : 16
+                    width: eb.mode === "compact" ? 10 : 16
                     height: width
                     color: Theme.typeColor(eb.embeddedType)
                 }
@@ -104,7 +108,7 @@ Item {
                 spacing: 4
 
                 Text {
-                    text: Theme.caps(Theme.typeName(eb.embeddedType) + (eb.viewMode === "full" ? (" · " + qsTr("READ ONLY")) : ""))
+                    text: Theme.caps(Theme.typeName(eb.embeddedType) + (eb.mode === "full" ? (" · " + qsTr("READ ONLY")) : ""))
                     color: Theme.typeColor(eb.embeddedType)
                     font.family: Theme.mono; font.pixelSize: 10
                 }
@@ -113,17 +117,17 @@ Item {
                     text: eb.displayTitle
                     color: Theme.text
                     font.family: Theme.body
-                    font.pixelSize: eb.viewMode === "full" ? 18 : eb.viewMode === "card" ? 16 : 14
+                    font.pixelSize: eb.mode === "full" ? 18 : eb.mode === "card" ? 16 : 14
                     elide: Text.ElideRight
                 }
                 Text {
-                    visible: (eb.viewMode === "card" || eb.viewMode === "full") && eb.snippet.length > 0
+                    visible: (eb.mode === "card" || eb.mode === "full") && eb.snippet.length > 0
                     Layout.fillWidth: true
                     text: eb.snippet
                     color: Theme.muted
                     font.family: Theme.body; font.pixelSize: 13; lineHeight: 1.4
                     wrapMode: Text.WordWrap
-                    maximumLineCount: eb.viewMode === "full" ? 3 : 1
+                    maximumLineCount: eb.mode === "full" ? 3 : 1
                     elide: Text.ElideRight
                 }
             }
@@ -147,7 +151,7 @@ Item {
             ]
             delegate: Rectangle {
                 required property var modelData
-                readonly property bool on: eb.viewMode === modelData.key
+                readonly property bool on: eb.mode === modelData.key
                 implicitWidth: ml.implicitWidth + 12; height: 22
                 color: on ? Theme.accent : Theme.sheet
                 border.width: 1; border.color: on ? Theme.accent : Theme.line2

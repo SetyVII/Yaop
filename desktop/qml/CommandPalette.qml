@@ -172,6 +172,7 @@ Popup {
                         readonly property bool on: cmdPalette.typeFilter === modelData.key
                         implicitWidth: tfRow.implicitWidth + 18
                         implicitHeight: 28
+                        radius: Theme.pill ? height / 2 : 0
                         color: on ? Theme.accent : tfHov.hovered ? Theme.panel2 : "transparent"
                         border.width: 1; border.color: on ? Theme.accent : Theme.line2
                         Row {
@@ -216,7 +217,10 @@ Popup {
                 readonly property bool active: index === cmdPalette.currentIndex
                 width: resultsList.width
                 height: 44
-                color: active ? Theme.accent : "transparent"
+                // eleven: the current row is a soft stone fill, not an inverted bar
+                readonly property color fill: Theme.eleven ? Theme.panel2 : Theme.accent
+                readonly property color fillInk: Theme.eleven ? Theme.text : Theme.accentInk
+                color: active ? fill : "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -227,19 +231,19 @@ Popup {
                     TypeBadge {
                         typeId: modelData.typeId || ""
                         size: 16
-                        overrideColor: resultRow.active ? Theme.accentInk : "transparent"
+                        overrideColor: resultRow.active && !Theme.eleven ? Theme.accentInk : "transparent"
                     }
                     Text {
                         Layout.fillWidth: true
                         text: modelData.title || qsTr("Untitled")
-                        color: resultRow.active ? Theme.accentInk : Theme.bodyText
+                        color: resultRow.active ? resultRow.fillInk : Theme.bodyText
                         font.family: Theme.body
                         font.pixelSize: 15
                         elide: Text.ElideRight
                     }
                     Text {
                         text: Theme.typeLabel(modelData.typeId || "")
-                        color: resultRow.active ? Theme.accentInk : Theme.label
+                        color: resultRow.active ? resultRow.fillInk : Theme.label
                         font.family: Theme.mono
                         font.pixelSize: 11
                     }

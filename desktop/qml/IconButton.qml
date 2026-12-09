@@ -15,7 +15,7 @@ Rectangle {
 
     implicitWidth: Theme.noir ? 36 : 34
     implicitHeight: Theme.noir ? 36 : 34
-    radius: Theme.noir ? 0 : Theme.slate ? Theme.radius : width / 2
+    radius: Theme.noir ? 0 : Theme.pill ? width / 2 : Theme.slate ? Theme.radius : width / 2
     color: active ? (Theme.noir ? Theme.accent : Theme.panel2)
          : press.pressed ? Theme.panel3
          : hover.hovered ? Theme.panel2 : "transparent"

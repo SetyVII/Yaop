@@ -22,7 +22,7 @@ Rectangle {
     implicitHeight: Theme.noir ? 36 : 34
     radius: Theme.radius
     color: active ? (Theme.noir ? Theme.accent : Theme.panel2)
-         : hover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+         : hover.hovered ? Theme.hover : "transparent"
     border.width: (!Theme.noir && active) ? 1 : 0
     border.color: Theme.line2
 

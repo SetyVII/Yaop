@@ -37,8 +37,10 @@ Item {
         const skip = hideWebHeaderProps
                    ? ["tags", "url", "description", "thumbnail_url", "favicon_url", "cover_image", "is_bookmark"]
                    : (objectTypeId === "collection" ? ["tags", "items"] : ["tags"]) // items: CollectionView
-        // Board elements (wb:, spec/whiteboard.md) belong to BoardView, never to this table.
-        const filtered = raw.filter(e => skip.indexOf(e.key) < 0 && String(e.key).indexOf("wb:") !== 0)
+        // Board elements (wb:, spec/whiteboard.md) belong to BoardView and habit day records
+        // (d:YYYY-MM-DD, spec/habits.md) to HabitPanel, never to this table (web Inspector does the same).
+        const filtered = raw.filter(e => skip.indexOf(e.key) < 0 && String(e.key).indexOf("wb:") !== 0
+                                      && String(e.key).indexOf("d:") !== 0)
         entries = filtered
         definedEntries = filtered.filter(e => !e.loose)
         looseEntries = filtered.filter(e => !!e.loose)
@@ -449,7 +451,7 @@ Item {
                         verticalAlignment: TextInput.AlignVCenter
                         color: (propRow.modelData.kind === "url" || propRow.isEmail || propRow.isPhone) ? Theme.dim : Theme.bodyText
                         font.underline: (propRow.modelData.kind === "url" || propRow.isEmail) && text.length > 0
-                        selectionColor: Theme.accentDim
+                        selectionColor: Theme.eleven ? Theme.selection : Theme.accentDim
                         selectedTextColor: Theme.text
                         font.family: Theme.body
                         font.pixelSize: 14

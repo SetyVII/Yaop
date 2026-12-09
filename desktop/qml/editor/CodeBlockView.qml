@@ -40,7 +40,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 2
         radius: Theme.radius
-        color: Theme.noir ? Theme.ink : Qt.rgba(0.012, 0.031, 0.118, 0.55)
+        color: (Theme.noir || Theme.eleven) ? Theme.ink : Qt.rgba(0.012, 0.031, 0.118, 0.55)
         border.color: Theme.line
         border.width: 1
         clip: true
@@ -130,7 +130,7 @@ Item {
             selectByMouse: true
             selectByKeyboard: true
             color: Theme.bodyText
-            selectionColor: Theme.accentDim
+            selectionColor: Theme.eleven ? Theme.selection : Theme.accentDim
             selectedTextColor: Theme.text
             font.family: Theme.code
             font.pixelSize: 13

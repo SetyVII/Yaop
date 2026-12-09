@@ -54,8 +54,8 @@ Rectangle {
                             width: 12; height: 12; radius: 3
                             color: future ? "transparent"
                                  : HabitMath.progress(panel.h, day) >= 1 ? Theme.ok
-                                 : HabitMath.progress(panel.h, day) > 0 ? Qt.rgba(0.53, 0.91, 0.66, 0.35)
-                                 : Qt.rgba(1, 1, 1, 0.07)
+                                 : HabitMath.progress(panel.h, day) > 0 ? (Theme.eleven ? Qt.rgba(Theme.ok.r, Theme.ok.g, Theme.ok.b, 0.35) : Qt.rgba(0.53, 0.91, 0.66, 0.35))
+                                 : (Theme.eleven ? Theme.hover : Qt.rgba(1, 1, 1, 0.07))
                             MouseArea { anchors.fill: parent; enabled: !parent.future; onClicked: HabitMath.tap(panel.h, parent.day) }
                         }
                     }

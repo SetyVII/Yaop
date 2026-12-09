@@ -16,9 +16,19 @@
 
 namespace pkm::span {
 
-// Named palette <-> dark-theme hex (block/inline colors adapt by name).
+// Named palette <-> this theme's hex (block/inline colors adapt by name). Dark shades by
+// default; setLightShades(true) for the light scheme (desktop "eleven"). paletteName reads both.
+void setLightShades(bool on);
+bool lightShades();
 QColor paletteHex(const QString &name);
 QString paletteName(const QColor &c);
+// The editor's default text colour and the chip/highlight shades of the current theme.
+QColor baseForeground();
+QColor highlightColor();
+QString mentionInk();
+QString tagInk();
+QString dateInk();
+QString dateFill();
 
 // Renders runs to the HTML subset consumed by QML TextEdit (RichText).
 QString runsToHtml(const QVector<Run> &runs, qreal basePointSize = 0);

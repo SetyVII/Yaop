@@ -123,7 +123,7 @@ Rectangle {
             return Theme.paletteTint[calloutColorName]
         if (blockColorHex.length > 0)
             return Theme.paletteSurface(blockColorName)
-        return hasBodyFocus ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+        return hasBodyFocus ? (Theme.eleven ? Theme.hover : Qt.rgba(1, 1, 1, 0.04)) : "transparent"
     }
     Behavior on color { ColorAnimation { duration: Theme.fast } }
 
@@ -135,7 +135,7 @@ Rectangle {
         visible: blockRoot.isGrouped
         anchors.fill: parent
         radius: Theme.radius
-        color: Qt.rgba(1, 1, 1, 0.03)
+        color: Theme.eleven ? Theme.hover : Qt.rgba(1, 1, 1, 0.03)
         border.width: 1
         border.color: Theme.line
         Rectangle { // crop top border when continuing a group

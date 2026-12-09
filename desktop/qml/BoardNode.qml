@@ -8,17 +8,17 @@ Rectangle {
     property var linksCanvas: null
 
     readonly property bool lime: node.kind === "sticky" && node.tone === "lime"
-    readonly property color fg: lime ? Theme.bg : Theme.text
-    readonly property color sub: lime ? "#4A4A1E" : Theme.dim
+    readonly property color fg: lime ? (Theme.eleven ? Theme.text : Theme.bg) : Theme.text
+    readonly property color sub: lime ? (Theme.eleven ? "#A16207" : "#4A4A1E") : Theme.dim
 
     x: node.x || 0
     y: node.y || 0
     width: node.w || 220
     height: node.h || 140
     radius: Theme.radiusSm
-    color: lime ? Theme.accent : Theme.panel2
+    color: lime ? (Theme.eleven ? "#FEF3C7" : Theme.accent) : (Theme.eleven ? Theme.card : Theme.panel2)
     border.width: 1
-    border.color: lime ? Theme.accent : Theme.line2
+    border.color: lime ? (Theme.eleven ? "#FDE68A" : Theme.accent) : Theme.line2
     clip: true
 
     Behavior on border.color { ColorAnimation { duration: Theme.fast } }
@@ -202,7 +202,7 @@ Rectangle {
                 height: 18
                 color: "transparent"
                 border.width: 1
-                border.color: root.lime ? "#6A6A20" : Theme.line2
+                border.color: root.lime ? (Theme.eleven ? "#D97706" : "#6A6A20") : Theme.line2
 
                 Text {
                     anchors.centerIn: parent

@@ -13,7 +13,7 @@ Rectangle {
 
     implicitWidth: row.implicitWidth + (Theme.noir ? 18 : Theme.slate ? 22 : 28)
     implicitHeight: Theme.noir ? 28 : Theme.slate ? 32 : 30
-    radius: Theme.noir ? 0 : Theme.slate ? Theme.radius : height / 2
+    radius: Theme.noir ? 0 : Theme.pill ? height / 2 : Theme.slate ? Theme.radius : height / 2
     color: active ? (Theme.noir ? Theme.accent : Theme.slate ? Theme.panel2 : Theme.panel)
          : hover.hovered ? Theme.cardHover
          : (Theme.noir ? "transparent" : Theme.slate ? Theme.card : Theme.panel)

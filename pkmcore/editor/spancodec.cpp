@@ -14,16 +14,26 @@ namespace pkm::span {
 namespace {
 struct PaletteEntry {
     const char *name;
-    const char *hex;
+    const char *hex;   // dark themes
+    const char *light; // ElevenLabs light: the hue's dark ink (web tokens.css --pal-*-ink)
 };
 const PaletteEntry kPalette[] = {
     // Palette colors (the names are the wire contract).
-    { "yellow", "#ffd666" }, { "orange", "#ffb07a" }, { "red", "#ff786e" },
-    { "pink", "#ff8fb3" },   { "purple", "#c2b2ff" }, { "blue", "#6eaaff" },
-    { "ice", "#bfe3ff" },    { "teal", "#7af0d0" },   { "green", "#7fe0a6" },
-    { "gray", "#ffffff" },
+    { "yellow", "#ffd666", "#a16207" }, { "orange", "#ffb07a", "#c2410c" }, { "red", "#ff786e", "#b91c1c" },
+    { "pink", "#ff8fb3", "#be185d" },   { "purple", "#c2b2ff", "#6d28d9" }, { "blue", "#6eaaff", "#1d4ed8" },
+    { "ice", "#bfe3ff", "#0e7490" },    { "teal", "#7af0d0", "#0f766e" },   { "green", "#7fe0a6", "#15803d" },
+    { "gray", "#ffffff", "#57534e" },
 };
 constexpr int kPaletteSize = int(sizeof(kPalette) / sizeof(PaletteEntry));
+
+bool gLight = false;
+const char *kHighlightDark = "#46568f";
+const char *kHighlightLight = "#fef08a";
+
+bool isHighlight(const QColor &c)
+{
+    return c == QColor(QLatin1String(kHighlightDark)) || c == QColor(QLatin1String(kHighlightLight));
+}
 
 QString escapeHtml(const QString &s)
 {
@@ -67,11 +77,11 @@ QString anchorFor(const Run &r)
 QString chipForeground(const Run &r)
 {
     if (!r.objectId.isEmpty())
-        return QStringLiteral("#BFE3FF");
+        return mentionInk();
     if (!r.tagId.isEmpty() || !r.tagName.isEmpty())
-        return QStringLiteral("#C9F2A6");
+        return tagInk();
     if (!r.date.isEmpty())
-        return QStringLiteral("#E8EEFF");
+        return dateInk();
     return {};
 }
 
@@ -79,7 +89,7 @@ QString chipBackground(const Run &r)
 {
     // Mentions and #tags carry no background (spec §5); dates are a surface-2 chip.
     if (!r.date.isEmpty())
-        return QStringLiteral("#2B3D7C");
+        return dateFill();
     return {};
 }
 
@@ -93,11 +103,20 @@ QString visibleLabel(const Run &r)
 
 } // namespace
 
+void setLightShades(bool on) { gLight = on; }
+bool lightShades() { return gLight; }
+QColor baseForeground() { return QColor(gLight ? "#0c0a09" : "#ffffff"); }
+QColor highlightColor() { return QColor(QLatin1String(gLight ? kHighlightLight : kHighlightDark)); }
+QString mentionInk() { return gLight ? QStringLiteral("#1D4ED8") : QStringLiteral("#BFE3FF"); }
+QString tagInk() { return gLight ? QStringLiteral("#15803D") : QStringLiteral("#C9F2A6"); }
+QString dateInk() { return gLight ? QStringLiteral("#292524") : QStringLiteral("#E8EEFF"); }
+QString dateFill() { return gLight ? QStringLiteral("#EFECE7") : QStringLiteral("#2B3D7C"); }
+
 QColor paletteHex(const QString &name)
 {
     for (int i = 0; i < kPaletteSize; ++i) {
         if (name == QLatin1String(kPalette[i].name))
-            return QColor(QLatin1String(kPalette[i].hex));
+            return QColor(QLatin1String(gLight ? kPalette[i].light : kPalette[i].hex));
     }
     return QColor(name); // direct CSS color fallback
 }
@@ -107,8 +126,9 @@ QString paletteName(const QColor &c)
     // Exact palette matching only: fuzzy hue comparison remapped near-miss
     // colors (e.g. mention chips #A78BFA) onto palette entries, drifting the
     // rendered color on every round-trip.
+    // Both shades read back to the name, so a document painted before a theme switch still saves names.
     for (int i = 0; i < kPaletteSize; ++i) {
-        if (QColor(QLatin1String(kPalette[i].hex)) == c)
+        if (QColor(QLatin1String(kPalette[i].hex)) == c || QColor(QLatin1String(kPalette[i].light)) == c)
             return QLatin1String(kPalette[i].name);
     }
     return c.name();
@@ -142,7 +162,7 @@ QString runsToHtml(const QVector<Run> &runs, qreal basePointSize)
             const QString fg = chipForeground(span);
             const QString bg = chipBackground(span);
             open += QStringLiteral("<a href=\"%1\" style=\"color:%2; background-color:%3; text-decoration:none\">")
-                        .arg(anchor, fg.isEmpty() ? QStringLiteral("#BFE3FF") : fg,
+                        .arg(anchor, fg.isEmpty() ? mentionInk() : fg,
                              bg.isEmpty() ? QStringLiteral("transparent") : bg);
             close.prepend(QStringLiteral("</a>"));
         }
@@ -151,7 +171,7 @@ QString runsToHtml(const QVector<Run> &runs, qreal basePointSize)
                                || (!span.bgColor.isEmpty() && !span.highlight);
         QString bg;
         if (span.highlight)
-            bg = QStringLiteral("#46568f");
+            bg = highlightColor().name();
         else if (!span.bgColor.isEmpty())
             bg = paletteHex(span.bgColor).name();
         QString inner;
@@ -329,7 +349,7 @@ QVector<Run> documentToRuns(const QTextDocument *doc, const QColor &baseForegrou
             if (f.hasProperty(QTextFormat::BackgroundBrush)) {
                 const QColor bg = f.background().color();
                 if (bg.isValid() && bg.alpha() > 0) {
-                    if (bg.name().toLower() == QLatin1String("#46568f"))
+                    if (isHighlight(bg))
                         r.highlight = true;
                     else
                         r.bgColor = paletteName(bg);
@@ -384,7 +404,7 @@ QTextCharFormat makeMark(Mark mark, bool on)
         break;
     case Mark::Highlight:
         if (on)
-            f.setBackground(QColor("#46568f"));
+            f.setBackground(highlightColor());
         else
             f.setBackground(Qt::transparent);
         break;
@@ -408,7 +428,7 @@ bool hasMark(const QTextCharFormat &f, Mark mark)
         return !fam.isEmpty() && isMonoFamily(fam);
     }
     case Mark::Highlight:
-        return f.background().color() == QColor("#46568f");
+        return isHighlight(f.background().color());
     }
     return false;
 }
@@ -481,7 +501,7 @@ void applyColor(QTextDocument *doc, const QString &role, const QString &colorNam
     QTextCharFormat fmt;
     if (role == QLatin1String("text")) {
         if (colorName.isEmpty())
-            fmt.setForeground(QColor("#FFFFFF"));
+            fmt.setForeground(baseForeground());
         else
             fmt.setForeground(paletteHex(colorName));
     } else if (role == QLatin1String("bg")) {
@@ -510,7 +530,7 @@ void applyLink(QTextDocument *doc, const QString &href, int from, int to)
         fmt.setAnchor(true);
         fmt.setAnchorHref(href);
         fmt.setFontUnderline(false);
-        fmt.setForeground(QColor("#BFE3FF"));
+        fmt.setForeground(QColor(mentionInk()));
     }
     const int last = qMax(0, int(doc->characterCount()) - 1);
     const int f = qBound(0, from, last);

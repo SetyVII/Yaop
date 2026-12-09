@@ -349,7 +349,7 @@ Item {
                         padding: 0
                         leftPadding: 4
                         color: Theme.dim
-                        selectionColor: Qt.rgba(0.75, 0.89, 1, 0.38)
+                        selectionColor: Theme.selection
                         selectedTextColor: Theme.text
                         font.family: Theme.body
                         font.pixelSize: 12
@@ -425,7 +425,7 @@ Item {
             padding: 0
             leftPadding: 4
             color: Theme.dim
-            selectionColor: Qt.rgba(0.75, 0.89, 1, 0.38)
+            selectionColor: Theme.selection
             selectedTextColor: Theme.text
             font.family: Theme.body
             font.pixelSize: 12

@@ -20,9 +20,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 36
         radius: Theme.radius
-        color: Theme.panel
+        color: Theme.field
         border.width: 1
-        border.color: input.activeFocus ? Theme.ice : "transparent"
+        border.color: input.activeFocus ? Theme.ice : Theme.fieldLine
 
         TextInput {
             id: input

@@ -111,7 +111,7 @@ int main(int argc, char *argv[])
                        QStringLiteral("page"), QStringLiteral("home") });
     parser.addOption({ QStringLiteral("overlay"), QStringLiteral("Initial overlay"),
                        QStringLiteral("overlay"), QString() });
-    parser.addOption({ QStringLiteral("open"), QStringLiteral("Open an object by id"),
+    parser.addOption({ QStringLiteral("open"), QStringLiteral("Open an object by id (or type:<typeId>, the first of that type)"),
                        QStringLiteral("open"), QString() });
     parser.addOption({ QStringLiteral("server"), QStringLiteral("Server base URL override"),
                        QStringLiteral("server"), QString() });
@@ -142,6 +142,8 @@ int main(int argc, char *argv[])
                        QStringLiteral("path"), QString() });
     parser.addOption({ QStringLiteral("drive-out"), QStringLiteral("Directory for --drive logs and screenshots (default /tmp)"),
                        QStringLiteral("dir"), QString() });
+    parser.addOption({ QStringLiteral("scheme"), QStringLiteral("Set the look on this device: noir | slate | sky | eleven"),
+                       QStringLiteral("name"), QString() });
     parser.addOption({ QStringLiteral("keylog"), QStringLiteral("Print every key press, where it went and which shortcut fired") });
     parser.process(app);
 
@@ -161,6 +163,9 @@ int main(int argc, char *argv[])
         QSettings().setValue(QStringLiteral("server/url"), parser.value(QStringLiteral("server")));
     if (parser.isSet(QStringLiteral("token")))
         QSettings().setValue(QStringLiteral("server/token"), parser.value(QStringLiteral("token")));
+
+    if (parser.isSet(QStringLiteral("scheme")))
+        QSettings().setValue(QStringLiteral("appearance/scheme"), parser.value(QStringLiteral("scheme")));
 
     if (parser.isSet(QStringLiteral("e2e"))) {
         pkm::Workspace workspace;
@@ -272,6 +277,9 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appLock"), &appLock);
     engine.rootContext()->setContextProperty(QStringLiteral("ws"), &workspace);
+    // Theme.qml reads the same key; the editor's C++ shades must match before the first page.
+    workspace.setLightTheme(QSettings().value(QStringLiteral("appearance/scheme")).toString()
+                            == QLatin1String("eleven"));
     engine.rootContext()->setContextProperty(QStringLiteral("captureBridge"), &captureBridge);
     engine.rootContext()->setContextProperty(QStringLiteral("keymap"), &keymap);
     engine.rootContext()->setContextProperty(QStringLiteral("keyNav"), &keyNav);
@@ -304,6 +312,14 @@ int main(int argc, char *argv[])
             engine.rootContext()->setContextProperty(QStringLiteral("initialPage"), QStringLiteral("editor"));
             engine.rootContext()->setContextProperty(QStringLiteral("initialObjectId"), id);
         }
+    }
+
+    // --open type:<typeId> opens the first object of that type (visual QA without knowing ids)
+    if (const QString open = parser.value(QStringLiteral("open")); open.startsWith(QLatin1String("type:"))) {
+        const QVariantList found = workspace.objectsByType(open.mid(5), 1);
+        engine.rootContext()->setContextProperty(QStringLiteral("initialObjectId"),
+            found.isEmpty() ? QString() : found.first().toMap().value(QStringLiteral("id")).toString());
+        engine.rootContext()->setContextProperty(QStringLiteral("initialPage"), QStringLiteral("editor"));
     }
 
     QObject::connect(&engine, &QQmlApplicationEngine::warnings,

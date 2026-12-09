@@ -209,7 +209,7 @@ Item {
         selectByMouse: true
         selectByKeyboard: true
         color: tb.struck ? Theme.muted : Theme.text
-        selectionColor: Qt.rgba(0.75, 0.89, 1, 0.38)
+        selectionColor: Theme.selection
         selectedTextColor: Theme.text
         font.family: {
             if (blockType === "quote")

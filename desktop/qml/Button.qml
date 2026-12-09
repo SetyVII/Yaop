@@ -12,7 +12,7 @@ Rectangle {
 
     implicitWidth: label.implicitWidth + (small ? 22 : 28)
     implicitHeight: small ? 30 : 36
-    radius: Theme.noir ? 0 : Theme.slate ? Theme.radius : small ? 11 : Theme.radius
+    radius: Theme.noir ? 0 : Theme.pill ? height / 2 : Theme.slate ? Theme.radius : small ? 11 : Theme.radius
     opacity: enabled ? 1 : 0.4
     color: primary
            ? (press.pressed ? Theme.accent2 : hover.hovered ? Theme.accent2 : Theme.accent)
@@ -37,7 +37,7 @@ Rectangle {
         color: root.primary ? Theme.accentInk : (root.danger ? Theme.danger : Theme.text)
         font.family: Theme.noir ? Theme.body : Theme.mono
         font.pixelSize: Theme.noir ? (root.small ? 12 : 13) : (Theme.slate ? (root.small ? 12 : 13) : (root.small ? 10.5 : 12))
-        font.letterSpacing: Theme.noir ? 0 : (root.small ? 0.8 : 1)
+        font.letterSpacing: (Theme.noir || Theme.eleven) ? 0 : (root.small ? 0.8 : 1)
         font.weight: root.primary ? Font.Medium : Font.Normal
     }
 

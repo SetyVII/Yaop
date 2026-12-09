@@ -17,7 +17,7 @@ Column {
         width: 44; height: 44
         radius: Theme.noir ? 0 : 22
         color: tile.p >= 1 ? (Theme.noir ? Theme.accent : Theme.ok)
-             : Theme.noir ? "transparent" : Qt.rgba(1, 1, 1, 0.1)
+             : Theme.noir ? "transparent" : Theme.eleven ? Theme.hoverStrong : Qt.rgba(1, 1, 1, 0.1)
         border.width: tile.p > 0 && tile.p < 1 ? (Theme.noir ? 1 : 3) : (Theme.noir ? 1 : 0)
         border.color: tile.p >= 1 ? (Theme.noir ? Theme.accent : Theme.ok)
                     : tile.p > 0 ? Theme.ok : Theme.line2

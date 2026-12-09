@@ -1220,7 +1220,7 @@ Item {
                                 wrapMode: TextEdit.WordWrap
                                 text: session ? session.title : ""
                                 color: Theme.text
-                                selectionColor: Qt.rgba(0.75, 0.89, 1, 0.38)
+                                selectionColor: Theme.selection
                                 selectedTextColor: Theme.text
                                 font.family: Theme.display
                                 font.pixelSize: editPage.webSidePanelShown ? 18 : (editPage.isWebObject ? 22 : 28)
@@ -1435,24 +1435,37 @@ Item {
                     }
 
                     // Inline property table (hidden when Book left column already shows them, or Web details collapsed)
-                    PropertyTable {
-                        id: propTable
-                        property bool allowed: !!editPage.session && !editPage.isBookLayout
-                                               && !(editPage.isWebObject && layoutPrefs.webDetailsCollapsed)
-                                               && (Theme.modern || editPage.webSidePanelShown)
-                        visible: allowed && entries.length > 0
+                    // A long table scrolls inside its box instead of drawing over what follows.
+                    Flickable {
+                        id: propScroll
+                        visible: propTable.allowed && propTable.entries.length > 0
                         Layout.fillWidth: true
                         Layout.fillHeight: false
-                        Layout.preferredHeight: visible ? Math.min(200, implicitHeight) : 0
+                        Layout.preferredHeight: visible ? Math.min(Math.max(200, editPage.height * 0.4), propTable.implicitHeight) : 0
                         Layout.minimumHeight: Layout.preferredHeight
                         Layout.leftMargin: editPage.colMargin
                         Layout.rightMargin: editPage.colMargin
                         Layout.bottomMargin: editPage.isWebObject ? 6 : 10
-                        objectId: allowed ? editPage.session.objectId : ""
-                        objectTypeId: editPage.session ? editPage.session.typeId : ""
-                        hideWebHeaderProps: editPage.isWebObject
-                        labelWidth: editPage.webSidePanelShown ? 104 : 136
-                        onOpenObjectRequested: (id) => { if (editPage.appWindow) editPage.appWindow.openObject(id) }
+                        contentWidth: width
+                        contentHeight: propTable.implicitHeight
+                        interactive: contentHeight > height
+                        boundsBehavior: Flickable.StopAtBounds
+                        clip: true
+                        ScrollBar.vertical: ScrollBar { policy: propScroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+
+                        PropertyTable {
+                            id: propTable
+                            property bool allowed: !!editPage.session && !editPage.isBookLayout
+                                                   && !(editPage.isWebObject && layoutPrefs.webDetailsCollapsed)
+                                                   && (Theme.modern || editPage.webSidePanelShown)
+                            width: propScroll.width
+                            height: implicitHeight
+                            objectId: allowed ? editPage.session.objectId : ""
+                            objectTypeId: editPage.session ? editPage.session.typeId : ""
+                            hideWebHeaderProps: editPage.isWebObject
+                            labelWidth: editPage.webSidePanelShown ? 104 : 136
+                            onOpenObjectRequested: (id) => { if (editPage.appWindow) editPage.appWindow.openObject(id) }
+                        }
                     }
 
                     Rectangle {
