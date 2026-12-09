@@ -69,7 +69,11 @@ desktop/src/
   driver.*, e2e.*, showcase.* --drive UI scenarios, headless --e2e steps, --showcase seed
   workspace*.cpp              the app's brain, split by concern:
     workspace.cpp               startup, vault keys, config, open editors
-    workspace_objects.cpp       objects, types, properties, sets, tasks, habits, journal
+    workspace_objects.cpp       object lifecycle (create, change type, trash, pin) and lists
+    workspace_types.cpp         types, properties, options, property values
+    workspace_sets.cpp          saved sets and type views (queries)
+    workspace_journal.cpp       journal, review inbox, tasks, habits
+    workspace_links.cpp         graph, block refs, unlinked mentions, tags
     workspace_search.cpp        local search, @-mentions, tags, backlinks
     workspace_weblinks.cpp      media objects, web link metadata and covers
     workspace_media.cpp         media files sealed at rest, upload/download

@@ -9,6 +9,8 @@
 #include <QLocale>
 #include <QString>
 #include <QVariantMap>
+#include <QVector>
+#include <algorithm>
 
 namespace pkm::detail {
 
@@ -139,6 +141,15 @@ inline QVariantMap objectToVariant(const Object &o, const Workspace::ObjectView 
     m.insert("lastReadPage", o.properties.value(QStringLiteral("last_read_page")).toInt());
     Q_UNUSED(localPath);
     return m;
+}
+
+// m_objects is a QHash: its order changes from run to run. Lists shown to people go through
+// this, oldest first, so rows and prev/next keep their place between launches.
+inline void sortByCreated(QVector<const Object *> &list)
+{
+    std::sort(list.begin(), list.end(), [](const Object *a, const Object *b) {
+        return a->createdAt != b->createdAt ? a->createdAt < b->createdAt : a->id < b->id;
+    });
 }
 
 } // namespace pkm::detail

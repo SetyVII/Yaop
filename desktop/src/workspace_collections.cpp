@@ -144,4 +144,35 @@ bool Workspace::applyTemplate(const QString &objectId, const QString &templateId
     return true;
 }
 
+QVariantList Workspace::collectionsForObject(const QString &objectId) const
+{
+    QVariantList out;
+    if (objectId.isEmpty())
+        return out;
+    for (const Object &o : m_objects) {
+        if (!o.trashedAt.isEmpty() || o.isTemplate() || o.typeId != TypeId::Collection)
+            continue;
+        bool has = o.propertyStringList(QStringLiteral("items")).contains(objectId);
+        if (!has) {
+            for (const Block &b : o.blocks) {
+                if (b.objectId == objectId) {
+                    has = true;
+                    break;
+                }
+                for (const Run &r : b.runs) {
+                    if (r.objectId == objectId) {
+                        has = true;
+                        break;
+                    }
+                }
+                if (has)
+                    break;
+            }
+        }
+        if (has)
+            out.append(QVariantMap{ { "id", o.id }, { "title", o.title } });
+    }
+    return out;
+}
+
 } // namespace pkm

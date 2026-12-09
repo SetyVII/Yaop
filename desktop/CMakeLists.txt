@@ -53,6 +53,10 @@ qt_add_executable(yaop-desktop
     src/workspace.cpp
     src/workspace_internal.h
     src/workspace_objects.cpp
+    src/workspace_sets.cpp
+    src/workspace_types.cpp
+    src/workspace_journal.cpp
+    src/workspace_links.cpp
     src/workspace_search.cpp
     src/workspace_weblinks.cpp
     src/workspace_history.cpp
