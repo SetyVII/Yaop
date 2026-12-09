@@ -82,7 +82,8 @@ desktop/src/
   store.*, searchindex.*      SQLCipher local DB and its search index
   outbox.*, syncclient.*      push batches and the HTTP/SSE client
   cachecrypto.*               keychain access + media sealing
-  editormodel.*               QAbstractListModel the QML editor binds to
+  editormodel*.cpp            QAbstractListModel the QML editor binds to (+ _structure,
+                              _clipboard, _inline: blocks, copy/paste, marks and chips)
   onboarding.*, applock.*     vault creation / pairing, optional lock
   texrender.*, syntaxhighlight.*, providers.*, audioplayback.*   rendering helpers
 desktop/qml/                  UI (pages, editor/ block views, Theme.qml tokens)

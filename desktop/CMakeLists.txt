@@ -67,6 +67,9 @@ qt_add_executable(yaop-desktop
     src/workspace_backup.cpp
     src/editormodel.h
     src/editormodel.cpp
+    src/editormodel_structure.cpp
+    src/editormodel_clipboard.cpp
+    src/editormodel_inline.cpp
     src/undohistory.h
     src/undohistory.cpp
     src/providers.h
