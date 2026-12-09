@@ -5,6 +5,9 @@
   (wire contracts, law for all platforms) → code. Items marked REJECTED are not built.
 - Cross-platform change = spec + fixture first, then Go reference (`server/internal/simclient`),
   Kotlin and C++. All three must pass the same fixture.
+- Any change to the JSON every app shares (`spec/fixtures/**/*.json`, e.g. `types/standard.json`):
+  tell the user explicitly in your reply which file changed and what, even when it was only a side
+  effect of the task.
 - Keep it simple: small files, pure functions for decisions, no new abstraction without a
   second user. Do not refactor what you are not changing.
 - Mobile UI rules (no literal strings, es/en resources, editor behavior): [mobile/GUIDELINES.md](mobile/GUIDELINES.md).
