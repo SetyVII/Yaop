@@ -280,7 +280,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("appLock"), &appLock);
     engine.rootContext()->setContextProperty(QStringLiteral("ws"), &workspace);
     // Theme.qml reads the same key; the editor's C++ shades must match before the first page.
-    workspace.setLightTheme(QSettings().value(QStringLiteral("appearance/scheme")).toString()
+    workspace.setLightTheme(QSettings().value(QStringLiteral("appearance/scheme"), QStringLiteral("eleven")).toString()
                             == QLatin1String("eleven"));
     engine.rootContext()->setContextProperty(QStringLiteral("captureBridge"), &captureBridge);
     engine.rootContext()->setContextProperty(QStringLiteral("keymap"), &keymap);

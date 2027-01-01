@@ -374,7 +374,7 @@ Item {
                 }
 
                 Text {
-                    text: library.filterType === "all" ? qsTr("Objects")
+                    text: library.filterType === "all" ? qsTr("All types")
                         : library.filterType === "trash" ? qsTr("Trash")
                         : (library.currentTypeInfo && library.currentTypeInfo.name ? library.currentTypeInfo.name : Theme.typeName(library.filterType))
                     id: headTitle
@@ -456,14 +456,18 @@ Item {
                 }
 
                 Button {
-                    primary: true
+                    visible: library.filterType === "all"
+                    small: true
+                    text: qsTr("Manage types")
+                    onClicked: library.openTypeManager()
+                }
+                Button {
+                    visible: library.filterType !== "all" && library.filterType !== "trash"
+                    small: true
                     text: qsTr("+ New")
                     onClicked: {
                         if (library.appWindow) {
-                            if (library.filterType !== "all" && library.filterType !== "trash")
-                                library.appWindow.openCaptureFor(library.filterType)
-                            else
-                                library.appWindow.captureOpen = true
+                            library.appWindow.openCaptureFor(library.filterType)
                         }
                     }
                 }

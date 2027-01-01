@@ -57,7 +57,7 @@ Rectangle {
         anchors.rightMargin: Theme.noir ? 1 : 0
         spacing: 0
 
-        // Brand mark + hide
+        // Brand mark + collapse
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.noir ? 56 : Theme.paneBarH
@@ -90,18 +90,12 @@ Rectangle {
             }
             Text {
                 Layout.fillWidth: true
-                text: Theme.noir ? "yaop" : "YAOP"
+                text: "yaop"
                 color: Theme.text
-                font.family: Theme.body
-                font.pixelSize: 16
-                font.weight: Font.Medium
+                font.family: Theme.display
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
                 elide: Text.ElideRight
-            }
-            IconButton {
-                implicitWidth: 30; implicitHeight: 30
-                icon: "plus"
-                onClicked: sidebar.newRequested()
-                ToolTip.visible: hovered; ToolTip.text: qsTr("New (Ctrl+N)"); ToolTip.delay: 400
             }
             IconButton {
                 implicitWidth: 30; implicitHeight: 30
@@ -111,35 +105,47 @@ Rectangle {
             }
         }
 
-        // Bordered Search trigger (AppDesktop.dc.html: Buscar · Ctrl K)
+        // Single primary black pill CTA (+ New) in the sidebar header
+        Button {
+            primary: true
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 2
+            Layout.bottomMargin: 8
+            text: "+ " + qsTr("New")
+            onClicked: sidebar.newRequested()
+            ToolTip.visible: hovered; ToolTip.text: qsTr("New (Ctrl+N)"); ToolTip.delay: 400
+        }
+
+        // Bordered Search trigger (Buscar · Ctrl K)
         Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
-            Layout.topMargin: 4
-            Layout.bottomMargin: 14
-            Layout.preferredHeight: 38
-            radius: Theme.radius
-            color: searchHover.hovered ? Theme.panel2 : "transparent"
+            Layout.bottomMargin: 12
+            Layout.preferredHeight: 34
+            radius: Theme.eleven ? 10 : Theme.radius
+            color: searchHover.hovered ? Theme.panel2 : Theme.field
             border.width: 1
-            border.color: searchHover.hovered ? Theme.line3 : Theme.line2
+            border.color: searchHover.hovered ? Theme.line3 : Theme.line
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 10
-                TintedIcon { name: "search"; size: 15; color: Theme.label }
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+                TintedIcon { name: "search"; size: 14; color: Theme.label }
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("Search")
+                    text: qsTr("Search…")
                     color: Theme.label
                     font.family: Theme.body
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                 }
                 Text {
                     text: Theme.caps("CTRL K")
-                    color: Theme.label
+                    color: Theme.faint
                     font.family: Theme.mono
                     font.pixelSize: 10
                 }
@@ -163,36 +169,11 @@ Rectangle {
                 width: parent.width - 20
                 spacing: 2
 
+                // Top block — Your day (only 3 items: Today, Tasks, To review)
                 ShellNavRow {
                     label: qsTr("Today"); icon: "journal"; keyId: "today"
                     active: sidebar.currentPage === "calendar"
                     onClicked: sidebar.navigate("calendar")
-                }
-                ShellNavRow {
-                    label: qsTr("Objects"); icon: "layout-grid"; keyId: "page.library"
-                    active: sidebar.currentPage === "library" && sidebar.libraryType === "all"
-                    onClicked: sidebar.typeSelected("all")   // all objects, not the last type picked
-                }
-                ShellNavRow {
-                    label: qsTr("To review"); icon: "inbox"
-                    count: { sidebar.dataRev; const n = ws ? ws.inbox().length : 0; return n > 0 ? String(n) : "" }
-                    active: sidebar.currentPage === "inbox"
-                    onClicked: sidebar.navigate("inbox")
-                }
-                ShellNavRow {
-                    label: qsTr("Types"); icon: "shape"; keyId: "page.types"
-                    active: sidebar.currentPage === "types"
-                    onClicked: sidebar.navigate("types")
-                }
-                ShellNavRow {
-                    label: qsTr("Sets"); icon: "filter"
-                    active: sidebar.currentPage === "sets"
-                    onClicked: sidebar.navigate("sets")
-                }
-                ShellNavRow {
-                    label: qsTr("Graph"); icon: "graph"; keyId: "page.graph"
-                    active: sidebar.currentPage === "graph"
-                    onClicked: sidebar.navigate("graph")
                 }
                 ShellNavRow {
                     label: qsTr("Tasks"); icon: "task"; keyId: "page.tasks"
@@ -205,21 +186,13 @@ Rectangle {
                     onClicked: sidebar.navigate("tasks")
                 }
                 ShellNavRow {
-                    label: qsTr("Habits"); icon: "habit"
-                    active: sidebar.currentPage === "habits"
-                    onClicked: sidebar.navigate("habits")
-                }
-                ShellNavRow {
-                    label: qsTr("Whiteboards"); icon: "whiteboard"; keyId: "page.whiteboard"
-                    active: sidebar.currentPage === "whiteboard"
-                    onClicked: sidebar.navigate("whiteboard")
-                }
-                ShellNavRow {
-                    label: qsTr("Trash"); icon: "trash"
-                    active: sidebar.currentPage === "library" && sidebar.libraryType === "trash"
-                    onClicked: sidebar.typeSelected("trash")
+                    label: qsTr("To review"); icon: "inbox"
+                    count: { sidebar.dataRev; const n = ws ? ws.inbox().length : 0; return n > 0 ? String(n) : "" }
+                    active: sidebar.currentPage === "inbox"
+                    onClicked: sidebar.navigate("inbox")
                 }
 
+                // Middle block (conditional): Pinned
                 SectionLabel { visible: pinnedRep.count > 0; text: Theme.caps(qsTr("PINNED")) }
                 Repeater {
                     id: pinnedRep
@@ -235,31 +208,41 @@ Rectangle {
                     }
                 }
 
-                // Types with active objects
-                Item {
+                // Vault — Clickable "ALL TYPES" row (replaces redundant Objects + Types buttons)
+                Rectangle {
                     Layout.fillWidth: true
-                    Layout.topMargin: 20
+                    Layout.topMargin: 18
                     Layout.bottomMargin: 4
-                    Layout.preferredHeight: 22
-                    HoverHandler { id: typesHover }
+                    Layout.preferredHeight: 28
+                    radius: Theme.radiusSm
+                    readonly property bool allActive: sidebar.currentPage === "library" && sidebar.libraryType === "all"
+                    color: allActive ? Theme.panel2 : typesHover.hovered ? Theme.hover : "transparent"
+                    HoverHandler { id: typesHover; cursorShape: Qt.PointingHandCursor }
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: 10
                         anchors.rightMargin: 4
                         spacing: 6
-                        Text {
+                        Item {
                             Layout.fillWidth: true
-                            text: Theme.caps(qsTr("ALL TYPES"))
-                            color: Theme.label
-                            font.family: Theme.mono
-                            font.pixelSize: 11
-                            font.letterSpacing: Theme.track(0.5)
+                            Layout.fillHeight: true
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Theme.caps(qsTr("ALL TYPES"))
+                                color: parent.parent.parent.allActive || typesHover.hovered ? Theme.text : Theme.label
+                                font.family: Theme.mono
+                                font.pixelSize: 11
+                                font.weight: parent.parent.parent.allActive ? Font.Medium : Font.Normal
+                                font.letterSpacing: Theme.track(0.5)
+                            }
+                            TapHandler { onTapped: sidebar.typeSelected("all") }
                         }
                         IconButton {
                             implicitWidth: 24; implicitHeight: 24
                             opacity: typesHover.hovered ? 1 : 0.45
                             icon: "plus"
                             onClicked: sidebar.newTypeRequested()
+                            ToolTip.visible: hovered; ToolTip.text: qsTr("Manage types"); ToolTip.delay: 400
                         }
                     }
                 }
@@ -270,7 +253,7 @@ Rectangle {
                         readonly property int n: sidebar.typeCounts[modelData.id] || 0
                         readonly property bool builtIn: Theme.typeIcon(modelData.id) !== "shape"
                         readonly property string rawIcon: modelData.icon ? String(modelData.icon) : ""
-                        visible: (n > 0 || modelData.id === "tag") && modelData.id !== "task"
+                        visible: (n > 0 || modelData.id === "tag" || modelData.id === "note") && modelData.id !== "task" && modelData.id !== "habit" && modelData.id !== "journal" && modelData.id !== "set"
                         active: modelData.id === "tag" ? sidebar.currentPage === "tags"
                               : sidebar.currentPage === "library" && sidebar.libraryType === modelData.id
                         label: modelData.name
@@ -287,22 +270,30 @@ Rectangle {
                         onClicked: sidebar.typeSelected(modelData.id)
                     }
                 }
+                // Queries / Sets live under All Types, never in the top day block
+                ShellNavRow {
+                    label: qsTr("Queries"); icon: "filter"
+                    tint: Theme.violet
+                    count: { const n = sidebar.typeCounts["set"] || 0; return String(n) }
+                    active: sidebar.currentPage === "sets"
+                    onClicked: sidebar.navigate("sets")
+                }
             }
         }
 
-        // Footer: sync status + settings/privacy tools
+        // Footer: E2EE sync status + discreet Graph, Trash, Privacy, Settings tools
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 46
-            Layout.leftMargin: 14
+            Layout.leftMargin: 12
             Layout.rightMargin: 8
-            spacing: 8
+            spacing: 2
 
-            // Sync state (AppDesktop.dc.html: 6px accent square + mono status)
+            // Sync state
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 6
                 Rectangle {
                     Layout.preferredWidth: 6
                     Layout.preferredHeight: 6
@@ -313,13 +304,13 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: Theme.caps(!ws || !ws.connected ? qsTr("LOCAL ONLY")
+                    text: Theme.caps(!ws || !ws.connected ? qsTr("E2EE · LOCAL")
                           : ws.syncing ? qsTr("SYNCING")
                           : ws.pendingCount > 0 ? qsTr("%1 QUEUED").arg(ws.pendingCount)
-                          : qsTr("SYNCED"))
+                          : qsTr("E2EE · SYNCED"))
                     color: Theme.label
                     font.family: Theme.mono
-                    font.pixelSize: 11
+                    font.pixelSize: 10
                     elide: Text.ElideRight
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -327,20 +318,28 @@ Rectangle {
             }
 
             IconButton {
-                implicitWidth: 30; implicitHeight: 30
+                implicitWidth: 28; implicitHeight: 28
+                icon: "graph"
+                active: sidebar.currentPage === "graph"
+                onClicked: sidebar.navigate("graph")
+                ToolTip.visible: hovered; ToolTip.text: qsTr("Graph"); ToolTip.delay: 400
+            }
+            IconButton {
+                implicitWidth: 28; implicitHeight: 28
+                icon: "trash"
+                active: sidebar.currentPage === "library" && sidebar.libraryType === "trash"
+                onClicked: sidebar.typeSelected("trash")
+                ToolTip.visible: hovered; ToolTip.text: qsTr("Trash"); ToolTip.delay: 400
+            }
+            IconButton {
+                implicitWidth: 28; implicitHeight: 28
                 icon: Privacy.active ? "eye-off" : "eye"
                 active: Privacy.active
                 onClicked: Privacy.toggle()
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Image privacy (Ctrl+Shift+H)"); ToolTip.delay: 400
             }
             IconButton {
-                implicitWidth: 30; implicitHeight: 30
-                icon: "keyboard"
-                onClicked: sidebar.shortcutsRequested()
-                ToolTip.visible: hovered; ToolTip.text: qsTr("Keyboard shortcuts (%1)").arg(keymap.keysText("shortcuts")); ToolTip.delay: 400
-            }
-            IconButton {
-                implicitWidth: 30; implicitHeight: 30
+                implicitWidth: 28; implicitHeight: 28
                 icon: "settings"
                 onClicked: sidebar.settingsRequested()
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Settings (Ctrl+,)"); ToolTip.delay: 400

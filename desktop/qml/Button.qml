@@ -8,6 +8,7 @@ Rectangle {
     property bool primary: false
     property bool small: false
     property bool danger: false
+    readonly property alias hovered: hover.hovered
     signal clicked()
 
     implicitWidth: label.implicitWidth + (small ? 22 : 28)

@@ -1128,14 +1128,76 @@ Item {
                         }
                     }
 
-                    // Inline property table (hidden when Book left column already shows them, or Web details collapsed)
-                    // A long table scrolls inside its box instead of drawing over what follows.
-                    Flickable {
-                        id: propScroll
+                    // Collapsible properties summary pill (collapsed by default to keep writing canvas clean)
+                    Item {
+                        id: propToggleRow
+                        property bool expanded: false
+                        readonly property string oid: editPage.session ? editPage.session.objectId : ""
+                        onOidChanged: expanded = false
                         visible: propTable.allowed && propTable.entries.length > 0
                         Layout.fillWidth: true
+                        Layout.preferredHeight: visible ? 32 : 0
+                        Layout.leftMargin: editPage.colMargin
+                        Layout.rightMargin: editPage.colMargin
+                        Layout.bottomMargin: expanded ? 6 : 10
+
+                        Rectangle {
+                            id: propSummaryPill
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(parent.width, propPillRow.implicitWidth + 22)
+                            height: 26
+                            radius: Theme.pill ? 13 : Theme.radiusSm
+                            color: propPillHover.hovered ? Theme.panel2 : Theme.panel
+                            border.width: 1
+                            border.color: Theme.lineSubtle
+
+                            Row {
+                                id: propPillRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: {
+                                        const parts = []
+                                        const entries = propTable.definedEntries || []
+                                        for (let i = 0; i < entries.length && parts.length < 2; i++) {
+                                            const e = entries[i]
+                                            const val = e.display || e.value
+                                            if (val && String(val).trim().length > 0 && val !== false) {
+                                                const s = val === true ? ("✓ " + e.label) : String(val).trim()
+                                                parts.push(s.length > 22 ? s.substring(0, 20) + "…" : s)
+                                            }
+                                        }
+                                        const cnt = propTable.entries.length === 1
+                                                  ? qsTr("1 property")
+                                                  : qsTr("%1 properties").arg(propTable.entries.length)
+                                        return (parts.length > 0 ? parts.join(" · ") + " · " : "") + cnt
+                                    }
+                                    color: Theme.dim
+                                    font.family: Theme.body
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: propToggleRow.expanded ? "▴" : "▾"
+                                    color: Theme.muted
+                                    font.pixelSize: 11
+                                }
+                            }
+                            HoverHandler { id: propPillHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: propToggleRow.expanded = !propToggleRow.expanded }
+                        }
+                    }
+
+                    // Inline property table (collapsed by default; bounded scroll when expanded)
+                    Flickable {
+                        id: propScroll
+                        visible: propToggleRow.expanded && propTable.allowed && propTable.entries.length > 0
+                        Layout.fillWidth: true
                         Layout.fillHeight: false
-                        Layout.preferredHeight: visible ? Math.min(Math.max(200, editPage.height * 0.4), propTable.implicitHeight) : 0
+                        Layout.preferredHeight: visible ? Math.min(Math.max(180, editPage.height * 0.34), propTable.implicitHeight) : 0
                         Layout.minimumHeight: Layout.preferredHeight
                         Layout.leftMargin: editPage.colMargin
                         Layout.rightMargin: editPage.colMargin

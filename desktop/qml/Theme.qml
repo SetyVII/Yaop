@@ -12,7 +12,7 @@ QtObject {
     //           stone ink, black pill actions, colour only in content.
     readonly property Settings store: Settings {
         category: "appearance"
-        property string scheme: "noir"
+        property string scheme: "eleven"
         property string accentHex: "#C8F04A"
         property bool reduceMotion: false
     }
@@ -121,10 +121,10 @@ QtObject {
             if (c.toUpperCase() !== c) { s = s.substring(0, i) + c.toUpperCase() + s.substring(i + 1); break }
         }
         return s
-            .replace(/\bctrl[ +]([a-z0-9])\b/g, (m, k) => "Ctrl+" + k.toUpperCase())
-            .replace(/\bctrl\b/g, "Ctrl").replace(/\bshift\b/g, "Shift").replace(/\bpin\b/g, "PIN")
-            .replace(/\be2ee\b/g, "E2EE").replace(/\bpdf\b/g, "PDF").replace(/\burl\b/g, "URL")
-            .replace(/\blatex\b/g, "LaTeX").replace(/\bqr\b/g, "QR").replace(/\bid\b/g, "ID")
+            .replace(/\bctrl[ +]([a-z0-9])\b/gi, (m, k) => "Ctrl+" + k.toUpperCase())
+            .replace(/\bctrl\b/gi, "Ctrl").replace(/\bshift\b/gi, "Shift").replace(/\bpin\b/gi, "PIN")
+            .replace(/\be2ee\b/gi, "E2EE").replace(/\bpdf\b/gi, "PDF").replace(/\burl\b/gi, "URL")
+            .replace(/\blatex\b/gi, "LaTeX").replace(/\bqr\b/gi, "QR").replace(/\bid\b/gi, "ID")
     }
     function track(n) { return slate ? 0 : noir ? Math.min(n, 0.7) : n }
 

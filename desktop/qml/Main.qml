@@ -202,7 +202,7 @@ ApplicationWindow {
                 const t = ws ? ws.typeInfo(libraryType) : null
                 return t && t.name ? t.name : Theme.typeName(libraryType)
             }
-            return qsTr("Objects")
+            return qsTr("All types")
         case "sets": return qsTr("Sets")
         case "graph": return qsTr("Graph")
         case "types": return qsTr("Types")

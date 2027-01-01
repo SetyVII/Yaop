@@ -11,6 +11,7 @@ ColumnLayout {
     property date selected: new Date()
     property int rev: 0
     property var filters: ({ note: true, tasks: true, created: true, refs: true })
+    property bool expanded: false
     signal picked(date day)
 
     // shown month (first day, noon to stay clear of DST edges)
@@ -28,34 +29,68 @@ ColumnLayout {
     ]
     readonly property int firstDow: Qt.locale().firstDayOfWeek % 7
     readonly property date gridStart: {
+        if (!expanded) {
+            const lead = (selected.getDay() - firstDow + 7) % 7
+            return new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() - lead, 12)
+        }
         const lead = (month.getDay() - firstDow + 7) % 7
         return new Date(month.getFullYear(), month.getMonth(), 1 - lead, 12)
     }
+    readonly property int cellCount: expanded ? 42 : 7
     function cell(i) { return new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i, 12) }
     function iso(d) { return Qt.formatDate(d, "yyyy-MM-dd") }
-    readonly property var marks: { rev; return ws ? ws.dayMarks(iso(cell(0)), iso(cell(41))) : ({}) }
+    readonly property var marks: { rev; return ws ? ws.dayMarks(iso(cell(0)), iso(cell(cellCount - 1))) : ({}) }
 
     spacing: 10
 
     RowLayout {
         Layout.fillWidth: true
-        Text {
+        Row {
             Layout.fillWidth: true
-            text: Qt.locale().standaloneMonthName(mm.month.getMonth()) + " " + mm.month.getFullYear()
-            color: Theme.text
-            font.family: Theme.body
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
+            spacing: 6
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: {
+                    const ref = mm.expanded ? mm.month : mm.selected
+                    return Qt.locale().standaloneMonthName(ref.getMonth()) + " " + ref.getFullYear()
+                }
+                color: Theme.text
+                font.family: Theme.body
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: mm.expanded ? "▴" : "▾"
+                color: Theme.muted
+                font.pixelSize: 12
+            }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: mm.expanded = !mm.expanded }
         }
         IconButton {
             implicitWidth: 28; implicitHeight: 28
             icon: "chevron-left"
-            onClicked: mm.month = new Date(mm.month.getFullYear(), mm.month.getMonth() - 1, 1, 12)
+            onClicked: {
+                if (mm.expanded) {
+                    mm.month = new Date(mm.month.getFullYear(), mm.month.getMonth() - 1, 1, 12)
+                } else {
+                    const prev = new Date(mm.selected.getFullYear(), mm.selected.getMonth(), mm.selected.getDate() - 7, 12)
+                    mm.picked(prev)
+                }
+            }
         }
         IconButton {
             implicitWidth: 28; implicitHeight: 28
             icon: "chevron-right"
-            onClicked: mm.month = new Date(mm.month.getFullYear(), mm.month.getMonth() + 1, 1, 12)
+            onClicked: {
+                if (mm.expanded) {
+                    mm.month = new Date(mm.month.getFullYear(), mm.month.getMonth() + 1, 1, 12)
+                } else {
+                    const next = new Date(mm.selected.getFullYear(), mm.selected.getMonth(), mm.selected.getDate() + 7, 12)
+                    mm.picked(next)
+                }
+            }
         }
     }
 
@@ -80,17 +115,17 @@ ColumnLayout {
         }
 
         Repeater {
-            model: 42
+            model: mm.cellCount
             delegate: Item {
                 id: dayCell
                 required property int index
                 readonly property date d: mm.cell(index)
                 readonly property string key: mm.iso(d)
-                readonly property bool inMonth: d.getMonth() === mm.month.getMonth()
+                readonly property bool inMonth: !mm.expanded || d.getMonth() === mm.month.getMonth()
                 readonly property bool isSelected: key === mm.iso(mm.selected)
                 readonly property bool isToday: key === mm.iso(new Date())
                 readonly property var m: mm.marks[key] || ({})
-                visible: index < 35 || mm.cell(35).getMonth() === mm.month.getMonth()
+                visible: !mm.expanded || index < 35 || mm.cell(35).getMonth() === mm.month.getMonth()
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 38
@@ -141,8 +176,9 @@ ColumnLayout {
         }
     }
 
-    // legend (sharp colored squares in noir — Calendar.dc.html)
+    // legend (only shown when full month is expanded)
     Flow {
+        visible: mm.expanded
         Layout.fillWidth: true
         spacing: 12
         Repeater {
