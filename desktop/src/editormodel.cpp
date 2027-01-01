@@ -3,6 +3,7 @@
 #include "editormodel.h"
 #include "blockops.h"
 #include "workspace.h"
+#include <QJsonDocument>
 
 namespace pkm {
 
