@@ -20,9 +20,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -80,6 +85,7 @@ fun DailyCreatedGalleryView(
     modifier: Modifier = Modifier,
 ) {
     var activeFilter by remember { mutableStateOf(CreatedFilter.ALL) }
+    var inlineQuery by remember(selectedDate) { mutableStateOf("") }
     val untitledLabel = stringResource(R.string.untitled_object)
 
     val mediaObjects = remember(createdObjects) {
@@ -101,22 +107,72 @@ fun DailyCreatedGalleryView(
         }
     }
 
-    val filteredList = remember(createdObjects, activeFilter) {
-        when (activeFilter) {
+    val filteredList = remember(createdObjects, activeFilter, inlineQuery) {
+        val base = when (activeFilter) {
             CreatedFilter.ALL -> createdObjects
             CreatedFilter.MEDIA -> mediaObjects
             CreatedFilter.NOTES -> noteObjects
             CreatedFilter.TASKS -> taskObjects
             CreatedFilter.OTHER -> otherObjects
         }
+        val needle = inlineQuery.trim()
+        if (needle.isEmpty()) base
+        else base.filter { it.plainTitle.contains(needle, ignoreCase = true) }
     }
-    var showAll by remember(createdObjects, activeFilter) { mutableStateOf(false) }
+    var showAll by remember(createdObjects, activeFilter, inlineQuery) { mutableStateOf(false) }
     val displayedList = if (showAll) filteredList else filteredList.take(20)
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (createdObjects.size > 6) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.Surface, RoundedCornerShape(12.dp))
+                    .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = AppColors.TextTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+                BasicTextField(
+                    value = inlineQuery,
+                    onValueChange = { inlineQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 13.sp, color = AppColors.TextPrimary),
+                    cursorBrush = SolidColor(AppColors.Accent),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (inlineQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.filter_inline_placeholder),
+                                fontSize = 13.sp,
+                                color = AppColors.TextTertiary,
+                            )
+                        }
+                        inner()
+                    },
+                )
+                if (inlineQuery.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = AppColors.TextTertiary,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { inlineQuery = "" },
+                    )
+                }
+            }
+        }
         // Filter pills
         Row(
             modifier = Modifier

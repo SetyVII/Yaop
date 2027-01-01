@@ -823,4 +823,22 @@
     <string name="habit_skip">Día de descanso</string>
     <string name="habit_clear">Borrar</string>
     <string name="habit_save">Guardar</string>
+    <string name="tab_connections">Conexiones</string>
+    <string name="tab_connections_count">Conexiones · %1$d</string>
+    <string name="properties_summary_one">1 propiedad</string>
+    <string name="properties_summary_count">%1$d propiedades</string>
+    <string name="task_quick_edit_title">Edición rápida</string>
+    <string name="task_open_full_editor">Abrir editor completo →</string>
+    <string name="task_status_label">Estado</string>
+    <string name="task_priority_label">Prioridad</string>
+    <string name="task_due_label">Vence</string>
+    <string name="task_due_today">Hoy</string>
+    <string name="task_due_tomorrow">Mañana</string>
+    <string name="task_due_next_week">+1 semana</string>
+    <string name="task_due_clear">Sin fecha</string>
+    <string name="search_section_recent">Recientes</string>
+    <string name="search_section_queries">Consultas</string>
+    <string name="search_section_types">Tipos</string>
+    <string name="search_manage_types">Gestionar</string>
+    <string name="filter_inline_placeholder">Filtrar…</string>
 </resources>

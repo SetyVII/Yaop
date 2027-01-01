@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import org.yaop.ui.common.SubtleSwipeActionBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -183,19 +188,77 @@ fun DailyReferencesView(
     modifier: Modifier = Modifier,
 ) {
     var activeFilter by remember { mutableStateOf(ReferencesFilter.ALL) }
+    var inlineQuery by remember(selectedDate) { mutableStateOf("") }
     val untitledLabel = stringResource(R.string.untitled_object)
 
-    val tasksList = remember(relatedTasks) { relatedTasks }
-    val mentionsList = remember(relatedObjectsAndTags) { relatedObjectsAndTags }
-    val datesList = remember(relatedDates) { relatedDates }
+    val needle = inlineQuery.trim()
+    val tasksList = remember(relatedTasks, needle) {
+        if (needle.isEmpty()) relatedTasks else relatedTasks.filter { it.plainTitle.contains(needle, ignoreCase = true) }
+    }
+    val mentionsList = remember(relatedObjectsAndTags, needle) {
+        if (needle.isEmpty()) relatedObjectsAndTags else relatedObjectsAndTags.filter { it.plainTitle.contains(needle, ignoreCase = true) }
+    }
+    val datesList = remember(relatedDates, needle) {
+        if (needle.isEmpty()) relatedDates else relatedDates.filter { it.plainTitle.contains(needle, ignoreCase = true) }
+    }
+    val unfilteredTotal = remember(relatedTasks, relatedObjectsAndTags, relatedDates) {
+        (relatedTasks + relatedObjectsAndTags + relatedDates).distinctBy { it.id }.size
+    }
     val totalCount = remember(tasksList, mentionsList, datesList) {
         (tasksList + mentionsList + datesList).distinctBy { it.id }.size
     }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (unfilteredTotal > 6) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.Surface, RoundedCornerShape(12.dp))
+                    .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = AppColors.TextTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+                BasicTextField(
+                    value = inlineQuery,
+                    onValueChange = { inlineQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 13.sp, color = AppColors.TextPrimary),
+                    cursorBrush = SolidColor(AppColors.Accent),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (inlineQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.filter_inline_placeholder),
+                                fontSize = 13.sp,
+                                color = AppColors.TextTertiary,
+                            )
+                        }
+                        inner()
+                    },
+                )
+                if (inlineQuery.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = AppColors.TextTertiary,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { inlineQuery = "" },
+                    )
+                }
+            }
+        }
         // Filter pills
         Row(
             modifier = Modifier

@@ -549,17 +549,11 @@ private fun WhiteboardTopBar(
                     WhiteboardPillTab(
                         title = stringResource(R.string.tab_content),
                         icon = Icons.AutoMirrored.Filled.Notes,
-                        isSelected = activeTab == ObjectDetailTab.CONTENT,
+                        isSelected = activeTab == ObjectDetailTab.CONTENT || activeTab == ObjectDetailTab.PROPERTIES,
                         onClick = { onTabSelected(ObjectDetailTab.CONTENT) },
                     )
                     WhiteboardPillTab(
-                        title = stringResource(R.string.tab_properties),
-                        icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                        isSelected = activeTab == ObjectDetailTab.PROPERTIES,
-                        onClick = { onTabSelected(ObjectDetailTab.PROPERTIES) },
-                    )
-                    WhiteboardPillTab(
-                        title = stringResource(R.string.tab_references),
+                        title = stringResource(R.string.tab_connections),
                         icon = Icons.Default.Link,
                         isSelected = activeTab == ObjectDetailTab.REFERENCES,
                         onClick = { onTabSelected(ObjectDetailTab.REFERENCES) },

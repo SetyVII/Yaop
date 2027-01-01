@@ -60,7 +60,9 @@ import org.yaop.core.model.Block
 import org.yaop.core.model.PkmObject
 import org.yaop.core.model.InlineSpan
 import org.yaop.core.model.ObjectType
+import org.yaop.core.model.PropertyDefinition
 import org.yaop.core.model.PropertyValue
+import org.yaop.core.model.toPlainText
 import org.yaop.core.model.toTextSpan
 import org.yaop.core.repository.PkmRepository
 import org.yaop.ui.common.TypeBadge
@@ -84,6 +86,11 @@ import java.util.UUID
 internal fun ObjectContentTab(
     obj: PkmObject,
     currentType: ObjectType?,
+    propertyDefs: List<PropertyDefinition> = emptyList(),
+    propertiesExpanded: Boolean = false,
+    onToggleProperties: () -> Unit = {},
+    onPropertyChange: (String, PropertyValue) -> Unit = { _, _ -> },
+    onAddCustomProperty: (PropertyDefinition) -> Unit = {},
     objectAssets: List<AssetMeta> = emptyList(),
     repository: PkmRepository,
     toolbarController: EditorToolbarController,
@@ -519,7 +526,80 @@ internal fun ObjectContentTab(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            val visiblePropertyDefs = remember(propertyDefs) {
+                propertyDefs.filter { it.id != "tags" && it.id != "blocks" }
+            }
+            if (visiblePropertyDefs.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val summaryParts = remember(visiblePropertyDefs, obj.properties) {
+                    val parts = mutableListOf<String>()
+                    for (def in visiblePropertyDefs) {
+                        if (parts.size >= 2) break
+                        val v = obj.properties[def.id] ?: obj.properties["prop_${def.id}"] ?: continue
+                        val label = when (v) {
+                            is PropertyValue.Select -> v.selectedOptionId?.let { id ->
+                                def.options.find { it.id == id }?.label ?: id
+                            }.orEmpty()
+                            is PropertyValue.Checkbox -> if (v.checked) "✓ ${def.name}" else ""
+                            is PropertyValue.DateRange -> v.startDate.take(10)
+                            is PropertyValue.RichText -> v.spans.toPlainText().trim().take(20)
+                            is PropertyValue.Number -> v.value?.let { num ->
+                                if (num % 1.0 == 0.0) num.toLong().toString() else num.toString()
+                            }.orEmpty()
+                            is PropertyValue.Url -> v.url.removePrefix("https://").removePrefix("http://").take(20)
+                            is PropertyValue.MultiSelect -> v.selectedOptionIds.firstOrNull()?.let { id ->
+                                def.options.find { it.id == id }?.label ?: id
+                            }.orEmpty()
+                            else -> ""
+                        }
+                        if (label.isNotBlank()) parts.add(label)
+                    }
+                    parts
+                }
+                val countLabel = if (visiblePropertyDefs.size == 1) {
+                    stringResource(R.string.properties_summary_one)
+                } else {
+                    stringResource(R.string.properties_summary_count, visiblePropertyDefs.size)
+                }
+                val pillText = buildString {
+                    if (summaryParts.isNotEmpty()) {
+                        append(summaryParts.joinToString(" · "))
+                        append(" · ")
+                    }
+                    append(countLabel)
+                    append(if (propertiesExpanded) " ▴" else " ▾")
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(AppColors.Surface, RoundedCornerShape(50))
+                        .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(50))
+                        .clickable(onClick = onToggleProperties)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = pillText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = AppColors.TextSecondary,
+                        maxLines = 1,
+                    )
+                }
+
+                if (propertiesExpanded) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PropertiesSection(
+                        propertyDefs = visiblePropertyDefs,
+                        properties = obj.properties,
+                        onPropertyChange = onPropertyChange,
+                        onAddCustomProperty = onAddCustomProperty,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
         },
     )
 }

@@ -155,18 +155,17 @@ object MarkdownRenderer {
         customHex: String?,
     ) {
         if (start >= end || cleanTag.isBlank()) return
-        val textColor = TagPalette.getTextColor(cleanTag, customHex)
-        val hashColor = TagPalette.getHashColor(cleanTag, customHex)
-        val bgColor = TagPalette.getPillBackground(cleanTag, customHex)
-        val borderColor = TagPalette.getPillBorder(cleanTag, customHex)
+        // Block-level inline tags: lighter, smaller mono 1px-bordered micro-chips so they never
+        // compete visually with filled pastel object-level tags under the title.
         val accentColor = TagPalette.getAccentColor(cleanTag, customHex)
 
         builder.addStyle(
             SpanStyle(
-                color = textColor,
-                fontWeight = FontWeight.Medium,
-                fontSize = 0.90.em,
-                letterSpacing = 0.02.em,
+                color = AppColors.TextSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Normal,
+                fontSize = 0.82.em,
+                letterSpacing = 0.01.em,
             ),
             start,
             end,
@@ -174,23 +173,13 @@ object MarkdownRenderer {
         if (visibleLabel.startsWith("#") && end > start + 1) {
             builder.addStyle(
                 SpanStyle(
-                    color = hashColor,
+                    color = AppColors.TextTertiary,
+                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 0.86.em,
-                    letterSpacing = 0.035.em,
+                    fontSize = 0.80.em,
                 ),
                 start,
                 start + 1,
-            )
-            builder.addStyle(
-                SpanStyle(
-                    color = textColor,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 0.90.em,
-                    letterSpacing = 0.02.em,
-                ),
-                start + 1,
-                end,
             )
         }
 
@@ -202,8 +191,8 @@ object MarkdownRenderer {
                 kind = MarkdownPillKind.TAG,
                 label = visibleLabel,
                 target = cleanTag,
-                backgroundColor = bgColor,
-                borderColor = borderColor,
+                backgroundColor = Color.Transparent,
+                borderColor = AppColors.BorderHover,
                 accentColor = accentColor,
             ),
         )

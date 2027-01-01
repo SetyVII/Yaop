@@ -104,6 +104,7 @@ fun ObjectDetailScreen(
     val objectAssets by repository.getAssetsForObject(objectId).collectAsState(initial = emptyList())
 
     var activeTab by remember { mutableStateOf(ObjectDetailTab.CONTENT) }
+    var propertiesExpanded by remember(objectId) { mutableStateOf(false) }
     var showBottomSheet by remember { mutableStateOf(value = false) }
     var undoStack by remember { mutableStateOf<List<List<Block>>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<List<Block>>>(emptyList()) }
@@ -158,14 +159,11 @@ fun ObjectDetailScreen(
                 (base + custom).distinctBy { it.id }
             }
 
-            val outgoingObjects = remember(obj, allActiveObjects, activeTab) {
-                if (activeTab != ObjectDetailTab.REFERENCES) {
-                    emptyList()
-                } else {
-                    val outgoingObjectIds = extractOutgoingObjectIds(obj, allActiveObjects)
-                    allActiveObjects.filter { it.id in outgoingObjectIds }
-                }
+            val outgoingObjects = remember(obj, allActiveObjects) {
+                val outgoingObjectIds = extractOutgoingObjectIds(obj, allActiveObjects)
+                allActiveObjects.filter { it.id in outgoingObjectIds }
             }
+            val connectionsCount = backlinks.size + outgoingObjects.size
 
             val attachmentBlocks = remember(obj.blocks) {
                 obj.blocks.filter { it is Block.Image || it is Block.Audio || it is Block.Pdf }
@@ -287,6 +285,7 @@ fun ObjectDetailScreen(
                 ) {
                     ObjectDetailTopBar(
                         activeTab = activeTab,
+                        connectionsCount = connectionsCount,
                         onTabSelected = {
                             flushUnsavedNow()
                             activeTab = it
@@ -322,6 +321,20 @@ fun ObjectDetailScreen(
                                 ObjectContentTab(
                                     obj = displayObj,
                                     currentType = currentType,
+                                    propertyDefs = combinedPropertyDefs,
+                                    propertiesExpanded = propertiesExpanded,
+                                    onToggleProperties = { propertiesExpanded = !propertiesExpanded },
+                                    onPropertyChange = { propId, newValue ->
+                                        coroutineScope.launch {
+                                            val base = latestUnsavedObjectRef[0] ?: latestObjRef[0]
+                                            val newProps = base.properties.toMutableMap()
+                                            newProps[propId] = newValue
+                                            repository.saveObject(base.copy(properties = newProps))
+                                        }
+                                    },
+                                    onAddCustomProperty = { newDef ->
+                                        coroutineScope.launch { repository.addPropertyToType(obj.typeId, newDef) }
+                                    },
                                     objectAssets = objectAssets,
                                     repository = repository,
                                     toolbarController = toolbarController,
@@ -438,7 +451,8 @@ fun ObjectDetailScreen(
                 },
                 propertiesCount = combinedDefs.size,
                 onOpenProperties = {
-                    activeTab = ObjectDetailTab.PROPERTIES
+                    activeTab = ObjectDetailTab.CONTENT
+                    propertiesExpanded = true
                 },
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
@@ -489,6 +503,7 @@ fun ObjectDetailScreen(
 @Composable
 private fun ObjectDetailTopBar(
     activeTab: ObjectDetailTab,
+    connectionsCount: Int = 0,
     onTabSelected: (ObjectDetailTab) -> Unit,
     onBack: () -> Unit,
     onOpenOptions: () -> Unit,
@@ -617,17 +632,15 @@ private fun ObjectDetailTopBar(
                 ObjectPillTab(
                     title = stringResource(R.string.tab_content),
                     icon = Icons.AutoMirrored.Filled.Notes,
-                    isSelected = activeTab == ObjectDetailTab.CONTENT,
+                    isSelected = activeTab == ObjectDetailTab.CONTENT || activeTab == ObjectDetailTab.PROPERTIES,
                     onClick = { onTabSelected(ObjectDetailTab.CONTENT) },
                 )
                 ObjectPillTab(
-                    title = stringResource(R.string.tab_properties),
-                    icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                    isSelected = activeTab == ObjectDetailTab.PROPERTIES,
-                    onClick = { onTabSelected(ObjectDetailTab.PROPERTIES) },
-                )
-                ObjectPillTab(
-                    title = stringResource(R.string.tab_references),
+                    title = if (connectionsCount > 0) {
+                        stringResource(R.string.tab_connections_count, connectionsCount)
+                    } else {
+                        stringResource(R.string.tab_connections)
+                    },
                     icon = Icons.Default.Link,
                     isSelected = activeTab == ObjectDetailTab.REFERENCES,
                     onClick = { onTabSelected(ObjectDetailTab.REFERENCES) },

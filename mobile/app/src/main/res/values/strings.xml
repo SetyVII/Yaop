@@ -823,4 +823,22 @@
     <string name="habit_skip">Rest day</string>
     <string name="habit_clear">Clear</string>
     <string name="habit_save">Save</string>
+    <string name="tab_connections">Connections</string>
+    <string name="tab_connections_count">Connections · %1$d</string>
+    <string name="properties_summary_one">1 property</string>
+    <string name="properties_summary_count">%1$d properties</string>
+    <string name="task_quick_edit_title">Quick edit</string>
+    <string name="task_open_full_editor">Open full editor →</string>
+    <string name="task_status_label">Status</string>
+    <string name="task_priority_label">Priority</string>
+    <string name="task_due_label">Due</string>
+    <string name="task_due_today">Today</string>
+    <string name="task_due_tomorrow">Tomorrow</string>
+    <string name="task_due_next_week">+1 week</string>
+    <string name="task_due_clear">No date</string>
+    <string name="search_section_recent">Recent</string>
+    <string name="search_section_queries">Queries</string>
+    <string name="search_section_types">Types</string>
+    <string name="search_manage_types">Manage</string>
+    <string name="filter_inline_placeholder">Filter…</string>
 </resources>

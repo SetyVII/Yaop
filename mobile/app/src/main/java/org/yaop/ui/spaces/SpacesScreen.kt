@@ -398,16 +398,38 @@ fun SpacesScreen(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Segmented Switcher [ Espacio | Tipos ] + Mosaic/List Toggle (Types lives inside Search/Explore)
-            HomeTopBar(
-                sectionMode = sectionMode,
-                onSectionModeChange = { newMode ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    sectionMode = newMode
-                },
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
+            // Unified Search & Vault mode (dock slot 5) replaces rigid Space | Types | Sets tabs
+            if (!initialFocusSearch || sectionMode != HomeSectionMode.SPACE) {
+                if (initialFocusSearch) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "← " + stringResource(R.string.search_action),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = AppColors.TextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { sectionMode = HomeSectionMode.SPACE }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                } else {
+                    HomeTopBar(
+                        sectionMode = sectionMode,
+                        onSectionModeChange = { newMode ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sectionMode = newMode
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
 
             AnimatedContent(
                 targetState = if (searchQuery.isNotBlank()) HomeSectionMode.SPACE else sectionMode,
@@ -456,18 +478,25 @@ fun SpacesScreen(
                     }
 
                     HomeSectionMode.SPACE -> {
+                        val savedSets = remember(allActiveObjects) {
+                            allActiveObjects.filter { it.typeId == DefaultTypes.SET.id && !it.isTemplate }
+                        }
+                        val showUnifiedVaultHome = initialFocusSearch && searchQuery.isBlank() && selectedTypeId == null
+
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Compact Search layout: type chips live behind "Filters"
-                            Text(
-                                text = (if (showTypeFilters || selectedTypeId != null) "▾ " else "▸ ") + stringResource(R.string.search_filters),
-                                fontSize = 13.sp,
-                                color = if (selectedTypeId != null) AppColors.Ice else AppColors.TextSecondary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showTypeFilters = !showTypeFilters; if (!showTypeFilters) selectedTypeId = null }
-                                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                            )
-                            if (showTypeFilters || selectedTypeId != null) LazyRow(
+                            // Always-visible 1-row scope chips in unified Search mode
+                            if (!initialFocusSearch) {
+                                Text(
+                                    text = (if (showTypeFilters || selectedTypeId != null) "▾ " else "▸ ") + stringResource(R.string.search_filters),
+                                    fontSize = 13.sp,
+                                    color = if (selectedTypeId != null) AppColors.Ice else AppColors.TextSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showTypeFilters = !showTypeFilters; if (!showTypeFilters) selectedTypeId = null }
+                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                )
+                            }
+                            if (initialFocusSearch || showTypeFilters || selectedTypeId != null) LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -475,15 +504,15 @@ fun SpacesScreen(
                                     val isAllSelected = selectedTypeId == null
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(50))
                                             .background(
-                                                color = if (isAllSelected) AppColors.AccentSubtle else AppColors.Surface,
-                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isAllSelected) AppColors.Accent else AppColors.Surface,
+                                                shape = RoundedCornerShape(50),
                                             )
                                             .border(
                                                 width = 1.dp,
-                                                color = if (isAllSelected) AppColors.Accent.copy(alpha = 0.6f) else AppColors.BorderSubtle,
-                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isAllSelected) Color.Transparent else AppColors.BorderSubtle,
+                                                shape = RoundedCornerShape(50),
                                             )
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -499,13 +528,13 @@ fun SpacesScreen(
                                                 text = stringResource(R.string.filter_all),
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = if (isAllSelected) AppColors.Accent else AppColors.TextSecondary,
+                                                color = if (isAllSelected) AppColors.AccentInk else AppColors.TextSecondary,
                                             )
                                             Text(
                                                 text = "${allActiveObjects.size}",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isAllSelected) AppColors.Accent else AppColors.TextTertiary,
+                                                color = if (isAllSelected) AppColors.AccentInk.copy(alpha = 0.8f) else AppColors.TextTertiary,
                                             )
                                         }
                                     }
@@ -565,7 +594,204 @@ fun SpacesScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            if (selectedTypeId == TRASH_FILTER_ID) {
+                            if (showUnifiedVaultHome) {
+                                val recentItems = remember(allActiveObjects) {
+                                    allActiveObjects
+                                        .filterNot { it.isTemplate }
+                                        .sortedByDescending { it.updatedAt }
+                                        .take(5)
+                                }
+                                val vaultTypes = remember(primordialTypes, customTypes) {
+                                    (primordialTypes + customTypes).filter { it.id != DefaultTypes.SET.id }
+                                }
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    if (recentItems.isNotEmpty()) {
+                                        item(key = "vault-recent-head", contentType = "section-head") {
+                                            Text(
+                                                text = stringResource(R.string.search_section_recent).uppercase(),
+                                                style = org.yaop.ui.theme.AppLabelStyle,
+                                                color = AppColors.TextTertiary,
+                                                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+                                            )
+                                        }
+                                        items(recentItems, key = { "recent-${it.id}" }, contentType = { "recent-row" }) { obj ->
+                                            val objType = allTypes.find { it.id == obj.typeId }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(AppColors.Surface, RoundedCornerShape(14.dp))
+                                                    .clickable { openFromSpaces(obj.id) }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                TypeChip(typeId = obj.typeId, size = 28.dp)
+                                                Text(
+                                                    text = obj.plainTitle.ifBlank { stringResource(R.string.untitled_object) },
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = AppColors.TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                if (objType != null) {
+                                                    Text(
+                                                        text = objType.localizedName(),
+                                                        fontSize = 11.sp,
+                                                        color = AppColors.TextTertiary,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "vault-queries-head", contentType = "section-head") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.search_section_queries).uppercase(),
+                                                style = org.yaop.ui.theme.AppLabelStyle,
+                                                color = AppColors.TextTertiary,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.search_manage_types).uppercase(),
+                                                style = org.yaop.ui.theme.AppLabelStyle,
+                                                color = AppColors.TextSecondary,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { sectionMode = HomeSectionMode.SETS }
+                                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                    item(key = "vault-queries-strip", contentType = "queries-strip") {
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            items(savedSets, key = { it.id }) { setObj ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(AppColors.Surface, RoundedCornerShape(14.dp))
+                                                        .clickable { openFromSpaces(setObj.id) }
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    TypeChip(typeId = DefaultTypes.SET.id, size = 24.dp)
+                                                    Text(
+                                                        text = setObj.plainTitle.ifBlank { stringResource(R.string.home_tab_sets) },
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = AppColors.TextPrimary,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                            if (savedSets.isEmpty()) {
+                                                item(key = "vault-queries-open") {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(AppColors.Surface, RoundedCornerShape(14.dp))
+                                                            .clickable { sectionMode = HomeSectionMode.SETS }
+                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        Icon(Icons.Default.Add, contentDescription = null, tint = AppColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                                        Text(
+                                                            text = stringResource(R.string.home_tab_sets),
+                                                            fontSize = 13.sp,
+                                                            color = AppColors.TextSecondary,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "vault-types-head", contentType = "section-head") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.search_section_types).uppercase(),
+                                                style = org.yaop.ui.theme.AppLabelStyle,
+                                                color = AppColors.TextTertiary,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.search_manage_types).uppercase(),
+                                                style = org.yaop.ui.theme.AppLabelStyle,
+                                                color = AppColors.TextSecondary,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { sectionMode = HomeSectionMode.TYPES }
+                                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                    val typePairs = vaultTypes.chunked(2)
+                                    items(typePairs.size, key = { idx -> "type-row-$idx" }, contentType = { "type-grid-row" }) { idx ->
+                                        val pair = typePairs[idx]
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            for (t in pair) {
+                                                val cnt = typeCounts[t.id] ?: 0
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .background(AppColors.Surface, RoundedCornerShape(16.dp))
+                                                        .clickable {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            selectedTypeId = t.id
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    TypeChip(typeId = t.id, size = 32.dp)
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = t.localizedName(),
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = AppColors.TextPrimary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = "$cnt",
+                                                            fontSize = 11.sp,
+                                                            color = AppColors.TextTertiary,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            } else if (selectedTypeId == TRASH_FILTER_ID) {
                                 TrashView(
                                     trashed = trashedObjects,
                                     allTypes = allTypes,

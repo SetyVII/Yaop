@@ -46,8 +46,11 @@ import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,6 +78,7 @@ import org.yaop.core.model.DefaultTypes
 import org.yaop.core.model.PkmObject
 import org.yaop.core.model.PropertyKeys
 import org.yaop.core.model.PropertyValue
+import org.yaop.core.model.TaskPriority
 import org.yaop.core.model.TaskStatus
 import org.yaop.core.model.cycleTaskPriority
 import org.yaop.core.model.toggleTaskStatus
@@ -121,6 +125,7 @@ private data class TaskGroups(
  * (overdue / today / upcoming / no date / completed). Follows the app pattern of
  * collecting repository Flows directly, without a ViewModel.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
     repository: PkmRepository,
@@ -138,6 +143,7 @@ fun TasksScreen(
     var statusFilter by remember { mutableStateOf(TaskStatusFilter.ALL) }
     var completedExpanded by remember { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
+    var quickEditTaskId by remember { mutableStateOf<String?>(null) }
 
     val allTasks by repository.getObjectsByType(DefaultTypes.TASK.id)
         .collectAsState(initial = repository.getCachedObjectsByType(DefaultTypes.TASK.id))
@@ -158,6 +164,14 @@ fun TasksScreen(
         coroutineScope.launch {
             repository.saveObject(taskObj.cycleTaskPriority())
         }
+    }
+
+    val onOpenTaskQuickEdit: (String) -> Unit = { taskId ->
+        quickEditTaskId = taskId
+    }
+
+    val quickEditTask = remember(quickEditTaskId, allTasks) {
+        quickEditTaskId?.let { id -> allTasks.find { it.id == id } }
     }
 
     val overdueTitle = stringResource(R.string.tasks_overdue)
@@ -216,7 +230,7 @@ fun TasksScreen(
                     dateFormatter = dateFormatter,
                     onToggleStatus = onToggleStatus,
                     onCyclePriority = onCyclePriority,
-                    onNavigateToObject = onNavigateToObject,
+                    onNavigateToObject = onOpenTaskQuickEdit,
                 )
             }
 
@@ -231,7 +245,7 @@ fun TasksScreen(
                     dateFormatter = dateFormatter,
                     onToggleStatus = onToggleStatus,
                     onCyclePriority = onCyclePriority,
-                    onNavigateToObject = onNavigateToObject,
+                    onNavigateToObject = onOpenTaskQuickEdit,
                 )
             }
 
@@ -246,7 +260,7 @@ fun TasksScreen(
                     dateFormatter = dateFormatter,
                     onToggleStatus = onToggleStatus,
                     onCyclePriority = onCyclePriority,
-                    onNavigateToObject = onNavigateToObject,
+                    onNavigateToObject = onOpenTaskQuickEdit,
                 )
             }
 
@@ -261,7 +275,7 @@ fun TasksScreen(
                     dateFormatter = dateFormatter,
                     onToggleStatus = onToggleStatus,
                     onCyclePriority = onCyclePriority,
-                    onNavigateToObject = onNavigateToObject,
+                    onNavigateToObject = onOpenTaskQuickEdit,
                 )
             }
 
@@ -279,13 +293,213 @@ fun TasksScreen(
                     onToggleExpanded = { completedExpanded = !completedExpanded },
                     onToggleStatus = onToggleStatus,
                     onCyclePriority = onCyclePriority,
-                    onNavigateToObject = onNavigateToObject,
+                    onNavigateToObject = onOpenTaskQuickEdit,
                 )
             }
         }
 
         item(key = "tasks-bottom-spacer") {
             Spacer(modifier = Modifier.height(80.dp))
+        }
+    }
+
+    if (quickEditTask != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { quickEditTaskId = null },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            containerColor = AppColors.SurfaceElevated,
+        ) {
+            TaskQuickEditSheetContent(
+                task = quickEditTask,
+                today = today,
+                onSetStatus = { statusId ->
+                    coroutineScope.launch {
+                        val updated = quickEditTask.properties.toMutableMap()
+                        updated[PropertyKeys.STATUS] = PropertyValue.Select(statusId)
+                        repository.saveObject(quickEditTask.copy(properties = updated))
+                    }
+                },
+                onSetDueDate = { dateIso ->
+                    coroutineScope.launch {
+                        val updated = quickEditTask.properties.toMutableMap()
+                        if (dateIso == null) updated.remove(PropertyKeys.DUE_DATE)
+                        else updated[PropertyKeys.DUE_DATE] = PropertyValue.DateRange(dateIso)
+                        repository.saveObject(quickEditTask.copy(properties = updated))
+                    }
+                },
+                onSetPriority = { priorityId ->
+                    coroutineScope.launch {
+                        val updated = quickEditTask.properties.toMutableMap()
+                        if (priorityId == null) updated.remove(PropertyKeys.PRIORITY)
+                        else updated[PropertyKeys.PRIORITY] = PropertyValue.Select(priorityId)
+                        repository.saveObject(quickEditTask.copy(properties = updated))
+                    }
+                },
+                onOpenFullEditor = {
+                    val targetId = quickEditTask.id
+                    quickEditTaskId = null
+                    onNavigateToObject(targetId)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskQuickEditSheetContent(
+    task: PkmObject,
+    today: LocalDate,
+    onSetStatus: (String) -> Unit,
+    onSetDueDate: (String?) -> Unit,
+    onSetPriority: (String?) -> Unit,
+    onOpenFullEditor: () -> Unit,
+) {
+    val currentStatus = task.taskStatus ?: STATUS_TODO
+    val currentDue = task.dueDateOrNull()?.toString()
+    val currentPriority = task.taskPriority
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = task.displayTitle(),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = AppColors.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        // Status row
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.task_status_label).uppercase(),
+                style = org.yaop.ui.theme.AppLabelStyle,
+                color = AppColors.TextTertiary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val statuses = listOf(
+                    STATUS_TODO to stringResource(R.string.tasks_filter_todo),
+                    STATUS_IN_PROGRESS to stringResource(R.string.tasks_filter_in_progress),
+                    STATUS_DONE to stringResource(R.string.tasks_filter_done),
+                )
+                for ((id, label) in statuses) {
+                    val selected = currentStatus == id
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) AppColors.Accent else AppColors.Surface, RoundedCornerShape(50))
+                            .border(1.dp, if (selected) Color.Transparent else AppColors.BorderSubtle, RoundedCornerShape(50))
+                            .clickable { onSetStatus(id) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (selected) AppColors.AccentInk else AppColors.TextSecondary,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Due date row
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.task_due_label).uppercase(),
+                style = org.yaop.ui.theme.AppLabelStyle,
+                color = AppColors.TextTertiary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val todayIso = today.toString()
+                val tomorrowIso = today.plusDays(1).toString()
+                val nextWeekIso = today.plusDays(7).toString()
+                val dates = listOf(
+                    todayIso to stringResource(R.string.task_due_today),
+                    tomorrowIso to stringResource(R.string.task_due_tomorrow),
+                    nextWeekIso to stringResource(R.string.task_due_next_week),
+                    null to stringResource(R.string.task_due_clear),
+                )
+                for ((iso, label) in dates) {
+                    val selected = currentDue == iso
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) AppColors.Accent else AppColors.Surface, RoundedCornerShape(50))
+                            .border(1.dp, if (selected) Color.Transparent else AppColors.BorderSubtle, RoundedCornerShape(50))
+                            .clickable { onSetDueDate(iso) }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (selected) AppColors.AccentInk else AppColors.TextSecondary,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Priority row
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.task_priority_label).uppercase(),
+                style = org.yaop.ui.theme.AppLabelStyle,
+                color = AppColors.TextTertiary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val priorities = listOf(
+                    TaskPriority.LOW.id to stringResource(R.string.tasks_priority_low),
+                    TaskPriority.MEDIUM.id to stringResource(R.string.tasks_priority_medium),
+                    TaskPriority.HIGH.id to stringResource(R.string.tasks_priority_high),
+                )
+                for ((id, label) in priorities) {
+                    val selected = currentPriority == id
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) AppColors.Accent else AppColors.Surface, RoundedCornerShape(50))
+                            .border(1.dp, if (selected) Color.Transparent else AppColors.BorderSubtle, RoundedCornerShape(50))
+                            .clickable { onSetPriority(if (selected) null else id) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (selected) AppColors.AccentInk else AppColors.TextSecondary,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(AppColors.Surface, RoundedCornerShape(50))
+                .border(1.dp, AppColors.BorderSubtle, RoundedCornerShape(50))
+                .clickable(onClick = onOpenFullEditor)
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.task_open_full_editor),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AppColors.TextPrimary,
+            )
         }
     }
 }
