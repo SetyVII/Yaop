@@ -2,6 +2,7 @@
 #include "workspace.h"
 #include "standardtypes.h"
 #include "workspace_internal.h"
+#include <QJsonDocument>
 
 
 namespace pkm {
