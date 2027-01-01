@@ -1,11 +1,13 @@
 name: yaop
 
+# Downloads the prebuilt YAOP image (sync server + web UI) — no git clone or build needed.
+# Start:  docker compose up -d
+# Open:   http://localhost:8765
+# Build locally from source instead:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
 services:
   server:
-    image: yaop:local
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${YAOP_IMAGE:-ghcr.io/setyvii/yaop:latest}
     restart: unless-stopped
     ports:
       - "${YAOP_PORT:-8765}:8765" # use "127.0.0.1:8765:8765" behind a reverse proxy

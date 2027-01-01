@@ -1,0 +1,8 @@
+# Override to build the YAOP Docker image locally from this repository.
+# Usage: docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  server:
+    image: ${YAOP_IMAGE:-yaop:local}
+    build:
+      context: .
+      dockerfile: Dockerfile

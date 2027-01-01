@@ -40,12 +40,20 @@ export function LoginApprovals() {
   }, [ws]);
 
   useEffect(() => {
-    if (!sync || sync.url === '' || sync.token === '' || request !== null) return;
+    if (request !== null) return;
     let stopped = false;
     const tick = async () => {
       if (document.visibilityState !== 'visible') return;
+      // Re-read sync settings if not yet loaded (onboarding flushes them asynchronously on first boot).
+      let current = sync;
+      if (!current || current.url === '' || current.token === '') {
+        current = await loadSyncSettings(ws);
+        if (stopped) return;
+        if (current.url !== '' && current.token !== '') setSync(current);
+      }
+      if (!current || current.url === '' || current.token === '') return;
       try {
-        const pending = await listLoginRequests(sync.url, sync.token);
+        const pending = await listLoginRequests(current.url, current.token);
         const next = pending.find((item) => !seen.current.has(item.loginId));
         if (!stopped && next) setRequest(next);
       } catch {
@@ -58,7 +66,7 @@ export function LoginApprovals() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [sync, request]);
+  }, [ws, sync, request]);
 
   if (!sync || request === null) return null;
 

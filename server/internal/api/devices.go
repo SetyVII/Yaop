@@ -103,6 +103,41 @@ func requireMaster(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// POST /v1/devices/bootstrap {device_id, name} (local bundled web first-run only) → {device_id, token}.
+// Single-use: succeeds ONLY while the server has zero registered devices and no configured account,
+// and ONLY from a same-origin localhost request to the bundled web client (never behind a proxy).
+func (s *Server) handleBootstrapDevice(w http.ResponseWriter, r *http.Request) {
+	if !s.isSameOriginLocalRequest(r) {
+		writeJSONMessage(w, http.StatusForbidden, "forbidden", "local first-run bootstrap is not available here")
+		return
+	}
+	var req struct {
+		DeviceID string `json:"device_id"`
+		Name     string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSONMessage(w, http.StatusBadRequest, "error", "invalid json")
+		return
+	}
+	req.DeviceID = strings.TrimSpace(req.DeviceID)
+	if req.DeviceID == "" || len(req.DeviceID) > 200 {
+		writeJSONMessage(w, http.StatusBadRequest, "error", "device_id is required")
+		return
+	}
+	s.devices.mu.Lock()
+	defer s.devices.mu.Unlock()
+	if _, hasAccount := s.loadAccount(); len(s.devices.devices) > 0 || hasAccount {
+		writeJSONMessage(w, http.StatusConflict, "already_initialized", "server is already initialized")
+		return
+	}
+	token, err := s.mintDeviceTokenLocked(req.DeviceID, req.Name)
+	if err != nil {
+		writeJSONMessage(w, http.StatusInternalServerError, "error", err.Error())
+		return
+	}
+	writeJSONResponse(w, http.StatusOK, map[string]string{"device_id": req.DeviceID, "token": token})
+}
+
 // POST /v1/devices/enroll {device_id, name} (master) → {device_id, token}. Re-enrolling a device
 // rotates its token (the previous one stops working immediately).
 func (s *Server) handleEnrollDevice(w http.ResponseWriter, r *http.Request) {
@@ -166,12 +201,18 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, map[string]any{"devices": out, "you": r.Context().Value(ctxDevice)})
 }
 
-// DELETE /v1/devices/{id} (master) → revoke.
+// DELETE /v1/devices/{id} (master, or an enrolled device revoking another device) → revoke.
+// An enrolled device cannot revoke itself (prevents accidental lockout; master can revoke any).
 func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
-	if !requireMaster(w, r) {
-		return
-	}
 	id := r.PathValue("id")
+	role, _ := r.Context().Value(ctxRole).(string)
+	caller, _ := r.Context().Value(ctxDevice).(string)
+	if role != roleMaster {
+		if role != roleDevice || caller == "" || caller == id {
+			writeJSONMessage(w, http.StatusForbidden, "forbidden_device", "cannot revoke this device")
+			return
+		}
+	}
 	s.devices.mu.Lock()
 	defer s.devices.mu.Unlock()
 	d, ok := s.devices.devices[id]

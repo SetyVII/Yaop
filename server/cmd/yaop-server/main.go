@@ -234,6 +234,9 @@ func main() {
 	log.Printf("  Server ID:      %s", identity.ID)
 	log.Printf("  Fingerprint:    %s", tlsFingerprint)
 	log.Printf("  Listening on:   http://%s", cfg.listenAddr)
+	if cfg.webDir != "" {
+		log.Printf("  Web UI:         http://localhost:%d", extractPort(cfg.listenAddr))
+	}
 	log.Printf("==========================================================")
 
 	// Graceful shutdown handling

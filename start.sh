@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Starts YAOP (sync server + web UI) with Docker and prints the mobile setup QR.
+# Starts YAOP (sync server + web UI) with Docker.
+# Pulls the prebuilt GHCR image by default; falls back to building locally if unavailable.
+#
 # Usage:
-#   ./start.sh              Start server + web UI and print setup QR
-#   ./start.sh qr [URL]     Print the setup QR again (optional custom URL)
+#   ./start.sh              Start server + web UI (pull prebuilt image, fallback to local build)
+#   ./start.sh build        Build locally from source and start
+#   ./start.sh qr [URL]     Print the mobile setup QR again (optional custom URL)
 #   ./start.sh stop         Stop the server
 #   ./start.sh logs         Follow server logs
 set -euo pipefail
@@ -23,27 +26,56 @@ detect_lan_ip() {
   echo "${ip:-127.0.0.1}"
 }
 
-print_qr() {
+wait_ready() {
+  printf "Waiting for YAOP server..."
+  for _ in $(seq 1 40); do
+    if docker compose exec -T server /app/yaop-server -healthcheck >/dev/null 2>&1; then
+      echo " ready!"
+      return 0
+    fi
+    printf "."
+    sleep 0.5
+  done
+  echo " timed out (check ./start.sh logs)" >&2
+  return 1
+}
+
+print_info() {
   local url="${1:-}"
+  local port="${YAOP_PORT:-8765}"
   if [ -z "$url" ]; then
-    local ip port
+    local ip
     ip="$(detect_lan_ip)"
-    port="${YAOP_PORT:-8765}"
     url="http://${ip}:${port}"
   fi
-  local token
-  token="$(docker compose exec -T server cat /data/yaop/bearer.token 2>/dev/null | tr -d '[:space:]' || true)"
   echo ""
-  echo "  Web UI:      http://localhost:${YAOP_PORT:-8765}"
-  echo "  Server URL:  ${url}"
-  if [ -n "$token" ]; then
-    echo "  Setup token: ${token}   (paste this if creating your vault from the Web UI)"
-  fi
+  echo "  Web UI:      http://localhost:${port}"
+  echo "               Open it in your browser to create your single account"
+  echo "               and download your 24 recovery words (.txt or .md)."
+  echo "  LAN URL:     ${url}   (to connect Desktop / Android on your Wi-Fi)"
   echo ""
-  echo "  Scan this QR from YAOP on your phone (Create vault / Settings -> Sync -> Connect a server):"
+  echo "  Optional — scan this QR to start directly from Android instead:"
   echo ""
   docker compose exec -T server sh -c \
-    '/app/yaop-server -data-dir /data/yaop -print-setup -public-url "$1" | qrencode -t ansiutf8' _ "$url"
+    '/app/yaop-server -data-dir /data/yaop -print-setup -public-url "$1" | qrencode -t ansiutf8' _ "$url" || true
+}
+
+start_stack() {
+  local mode="$1"
+  if [ "$mode" = "build" ]; then
+    docker compose -f compose.yaml -f compose.build.yaml up -d --build
+  else
+    if docker compose pull >/dev/null 2>&1; then
+      docker compose up -d
+    elif [ -f Dockerfile ]; then
+      echo "Prebuilt image not available locally yet — building from source..."
+      docker compose -f compose.yaml -f compose.build.yaml up -d --build
+    else
+      docker compose up -d
+    fi
+  fi
+  wait_ready
+  print_info "${2:-}"
 }
 
 case "${1:-start}" in
@@ -54,23 +86,16 @@ case "${1:-start}" in
     docker compose logs -f
     ;;
   qr)
-    print_qr "${2:-}"
+    print_info "${2:-}"
+    ;;
+  build)
+    start_stack build "${2:-}"
     ;;
   start|up)
-    docker compose up -d --build
-    printf "Waiting for YAOP server..."
-    for _ in $(seq 1 30); do
-      if docker compose exec -T server /app/yaop-server -healthcheck >/dev/null 2>&1; then
-        echo " ready!"
-        break
-      fi
-      printf "."
-      sleep 0.5
-    done
-    print_qr "${2:-}"
+    start_stack pull "${2:-}"
     ;;
   *)
-    echo "Usage: ./start.sh [start|qr [URL]|stop|logs]" >&2
+    echo "Usage: ./start.sh [start|build|qr [URL]|stop|logs]" >&2
     exit 1
     ;;
 esac

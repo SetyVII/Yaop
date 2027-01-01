@@ -23,6 +23,7 @@ import { VaultDb } from '../core/storage/vaultdb';
 import { MIN_PASSWORD_LENGTH } from '../core/storage/keystore';
 import {
   PairingFlowError,
+  bootstrapLocalDevice,
   enrollFromMaster,
   joinPairing,
   newDeviceId,
@@ -39,8 +40,12 @@ import {
   browserName,
   loginWithPhrase,
   prepareLogin,
+  putAccount,
   requestLogin,
 } from './loginflow';
+import { newPassphrase, normalizeUsername, passwordOk } from '../core/crypto/login';
+import { BIP39_WORDLIST } from '../core/crypto/wordlist';
+import { extractRecoveryPhrase, formatRecoveryFile, type RecoveryFileFormat } from '../core/crypto/recoveryfile';
 import './onboarding.css';
 
 type Step = 'home' | 'create' | 'phrase' | 'confirm' | 'server' | 'restore' | 'pair' | 'pairCredentials' | 'signin';
@@ -62,10 +67,16 @@ export function Onboarding() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [wrong, setWrong] = useState<boolean[]>([]);
   const [copied, setCopied] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [createdFresh, setCreatedFresh] = useState(false);
   const [restoreText, setRestoreText] = useState('');
   const [qrText, setQrText] = useState('');
   const [code, setCode] = useState('');
   const [serverUrl, setServerUrl] = useState('');
+  const [serverNeedsSetup, setServerNeedsSetup] = useState(false);
+  const [serverHasAccount, setServerHasAccount] = useState(false);
+  const [manualServer, setManualServer] = useState(false);
   const [masterToken, setMasterToken] = useState('');
   const [pendingPhrase, setPendingPhrase] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -83,15 +94,17 @@ export function Onboarding() {
   }, [key]);
 
   // When served directly by yaop-server (-serve-web / Docker), pre-fill the server URL
-  // so connecting takes only the setup token instead of re-typing localhost:8765.
+  // and detect whether local first-run setup is available (0 devices, no account yet).
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let active = true;
     void fetch('/health')
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { protocol_version?: string } | null) => {
+      .then((data: { protocol_version?: string; needs_setup?: boolean; has_account?: boolean } | null) => {
         if (active && data?.protocol_version === '1') {
           setServerUrl((prev) => (prev === '' ? window.location.origin : prev));
+          setServerNeedsSetup(data.needs_setup === true);
+          setServerHasAccount(data.has_account === true);
         }
       })
       .catch(() => {});
@@ -104,6 +117,7 @@ export function Onboarding() {
   const clearMessages = () => {
     setError('');
     setCopied(false);
+    setDownloaded(false);
   };
 
   const goHome = () => {
@@ -115,18 +129,68 @@ export function Onboarding() {
     setPendingPhrase(null);
     setPassword('');
     setConfirmPassword('');
+    setShowPassword(false);
+    setCreatedFresh(false);
+    setManualServer(false);
     setSigninPhrase(null);
     setStep('home');
     setBusy('');
     clearMessages();
   };
 
-  const validateCredentials = (): boolean => {
+  const generateStrongPassword = () => {
+    const generated = newPassphrase(BIP39_WORDLIST);
+    setPassword(generated);
+    setConfirmPassword(generated);
+    setShowPassword(true);
+    setError('');
+  };
+
+  const downloadRecovery = (format: RecoveryFileFormat) => {
+    if (phrase === '') return;
+    const file = formatRecoveryFile(phrase, {
+      format,
+      lang: app.lang,
+      vaultName: name,
+      username,
+      serverUrl,
+    });
+    triggerDownload(file.content, file.filename, file.mime);
+    setDownloaded(true);
+    app.toast(t.onboarding.downloaded);
+  };
+
+  const loadPhraseFile = async (file: File, onLoaded: (extracted: string) => void) => {
+    clearMessages();
+    try {
+      const text = await file.text();
+      const extracted = extractRecoveryPhrase(text, BIP39_WORDLIST);
+      if (extracted === null) {
+        setError(t.onboarding.invalidPhraseFile);
+        return;
+      }
+      onLoaded(extracted);
+    } catch {
+      setError(t.onboarding.invalidPhraseFile);
+    }
+  };
+
+  const validateCredentials = (requireServerStrength = false): boolean => {
     if (username.trim() === '') {
       setError(t.onboarding.usernameRequired);
       return false;
     }
-    if (password.length < MIN_PASSWORD_LENGTH) {
+    if (requireServerStrength) {
+      const normalized = normalizeUsername(username.trim());
+      if (normalized === null) {
+        setError(t.signin.errUsername);
+        return false;
+      }
+      if (!passwordOk(password, normalized)) {
+        setError(t.signin.passwordRule);
+        return false;
+      }
+    } else if (password.length < MIN_PASSWORD_LENGTH) {
       setError(t.onboarding.passwordTooShort);
       return false;
     }
@@ -143,13 +207,14 @@ export function Onboarding() {
     event.preventDefault();
     if (busy !== '') return;
     clearMessages();
-    if (!validateCredentials()) return;
+    if (!validateCredentials(serverNeedsSetup)) return;
     setBusy('phrase');
     try {
       const fresh = newVaultKey();
       const shown = await vaultPhrase(fresh);
       setKey(fresh);
       setPhrase(shown);
+      setCreatedFresh(true);
       setStep('phrase');
     } catch (cause) {
       setError(describe(cause, t));
@@ -193,17 +258,31 @@ export function Onboarding() {
     try {
       const vk = key ?? (derived = await vaultFromPhrase(target));
       if (withServer) {
-        if (serverUrl.trim() === '' || masterToken.trim() === '') {
+        const useBootstrap = serverNeedsSetup && !manualServer && serverUrl.trim() !== '';
+        if (!useBootstrap && (serverUrl.trim() === '' || masterToken.trim() === '')) {
           setError(t.toast.error);
           return;
         }
         const deviceId = await seedDeviceId(vk);
-        const enrolled = await enrollFromMaster({
-          serverUrl: serverUrl.trim(),
-          masterToken: masterToken.trim(),
-          deviceId,
-          name: t.app.name,
-        });
+        const deviceLabel = browserName();
+        const enrolled = useBootstrap
+          ? await bootstrapLocalDevice({
+              serverUrl: serverUrl.trim(),
+              deviceId,
+              name: deviceLabel,
+            })
+          : await enrollFromMaster({
+              serverUrl: serverUrl.trim(),
+              masterToken: masterToken.trim(),
+              deviceId,
+              name: deviceLabel,
+            });
+        // Single unified account: automatically configure server password sign-in when creating
+        // a vault or initializing a fresh server and the credentials satisfy spec/auth.md.
+        const normUser = normalizeUsername(username.trim());
+        if ((useBootstrap || createdFresh) && normUser !== null && passwordOk(password, normUser)) {
+          await putAccount(enrolled.serverUrl, enrolled.token, normUser, password, vk);
+        }
         queueSetup({ serverUrl: enrolled.serverUrl, token: enrolled.token });
       }
       if (name.trim() !== '') queueSetup({ vaultName: name.trim() });
@@ -215,7 +294,7 @@ export function Onboarding() {
       setPassword('');
       setConfirmPassword('');
     } catch (cause) {
-      setError(describe(cause, t));
+      setError(signinMessage(cause, t));
     } finally {
       derived?.fill(0);
       setBusy('');
@@ -228,7 +307,7 @@ export function Onboarding() {
     event.preventDefault();
     if (busy !== '') return;
     clearMessages();
-    if (!validateCredentials()) return;
+    if (!validateCredentials(false)) return;
     setBusy('phrase');
     try {
       const typed = restoreText.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -239,6 +318,7 @@ export function Onboarding() {
         setError(t.onboarding.invalidPhrase);
         return;
       }
+      setCreatedFresh(false);
       setPendingPhrase(typed);
       setStep('server');
     } catch (cause) {
@@ -408,7 +488,9 @@ export function Onboarding() {
             <div className="onboard-paths">
               <button type="button" className="onboard-path" onClick={() => setStep('create')}>
                 <span className="onboard-path-title">{t.onboarding.create}</span>
-                <span className="onboard-path-hint">{t.onboarding.nameLabel}</span>
+                <span className="onboard-path-hint">
+                  {serverNeedsSetup ? t.onboarding.localServerHint : t.onboarding.nameLabel}
+                </span>
               </button>
               <button type="button" className="onboard-path" onClick={() => setStep('restore')}>
                 <span className="onboard-path-title">{t.onboarding.restore}</span>
@@ -416,14 +498,20 @@ export function Onboarding() {
               </button>
               <button type="button" className="onboard-path" onClick={() => setStep('signin')}>
                 <span className="onboard-path-title">{t.signin.path}</span>
-                <span className="onboard-path-hint">{t.signin.pathHint}</span>
+                <span className="onboard-path-hint">
+                  {serverHasAccount ? t.onboarding.localAccountReadyHint : t.signin.pathHint}
+                </span>
               </button>
               <button type="button" className="onboard-path" onClick={() => setStep('pair')}>
                 <span className="onboard-path-title">{t.onboarding.pair}</span>
                 <span className="onboard-path-hint">{t.onboarding.pairHint}</span>
               </button>
             </div>
-            <Pill tone="ok">{t.app.e2ee} · XChaCha20-Poly1305</Pill>
+            <div className="onboard-pills">
+              <Pill tone="ok">{t.app.e2ee} · XChaCha20-Poly1305</Pill>
+              {serverNeedsSetup ? <Pill active>{t.onboarding.localServerHint}</Pill> : null}
+              {serverHasAccount ? <Pill active>{t.onboarding.localAccountReadyHint}</Pill> : null}
+            </div>
           </section>
         ) : null}
 
@@ -459,29 +547,46 @@ export function Onboarding() {
             <div className="field-row">
               <div className="field">
                 <label htmlFor="vault-password">{t.onboarding.passwordLabel}</label>
-                <input
-                  id="vault-password"
-                  className="input"
-                  type="password"
-                  value={password}
-                  placeholder={t.onboarding.passwordPlaceholder}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
+                <div className="password-wrap">
+                  <input
+                    id="vault-password"
+                    className={showPassword ? 'input mono' : 'input'}
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    placeholder={serverNeedsSetup ? t.signin.passwordRule : t.onboarding.passwordPlaceholder}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    aria-label={showPassword ? t.onboarding.hidePassword : t.onboarding.showPassword}
+                    onClick={() => setShowPassword((value) => !value)}
+                  >
+                    <Icon name={showPassword ? 'eyeOff' : 'view'} size={15} />
+                  </button>
+                </div>
               </div>
               <div className="field">
                 <label htmlFor="vault-password-confirm">{t.onboarding.confirmPasswordLabel}</label>
                 <input
                   id="vault-password-confirm"
-                  className="input"
-                  type="password"
+                  className={showPassword ? 'input mono' : 'input'}
+                  type={showPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   autoComplete="new-password"
                 />
               </div>
             </div>
-            <p className="onboard-hint">{t.onboarding.credentialsHint}</p>
+            <div className="onboard-inline-tools">
+              <button type="button" className="button" data-variant="ghost" onClick={generateStrongPassword}>
+                {t.signin.generate}
+              </button>
+            </div>
+            <p className="onboard-hint">
+              {serverNeedsSetup ? t.onboarding.localAccountSyncHint : t.onboarding.passwordServerHint}
+            </p>
             <Actions>
               <button type="button" className="button" data-variant="ghost" onClick={goHome}>
                 {t.onboarding.back}
@@ -512,10 +617,18 @@ export function Onboarding() {
               <button type="button" className="button" data-variant="ghost" onClick={() => void copyPhrase()}>
                 {copied ? t.actions.copied : t.onboarding.copyPhrase}
               </button>
+              <button type="button" className="button" data-variant="ghost" onClick={() => downloadRecovery('txt')}>
+                {t.onboarding.downloadTxt}
+              </button>
+              <button type="button" className="button" data-variant="ghost" onClick={() => downloadRecovery('md')}>
+                {t.onboarding.downloadMd}
+              </button>
+              <span className="spacer" />
               <button type="button" className="button" onClick={askWords}>
                 {t.actions.next}
               </button>
             </Actions>
+            {downloaded ? <p className="onboard-hint" role="status">{t.onboarding.downloaded}</p> : null}
             <ErrorLine message={error} />
           </section>
         ) : null}
@@ -570,43 +683,71 @@ export function Onboarding() {
             }}
           >
             <h2>{t.settings.server}</h2>
-            <div className="field">
-              <label htmlFor="server-url">{t.onboarding.serverLabel}</label>
-              <input
-                id="server-url"
-                className="input"
-                value={serverUrl}
-                placeholder={t.onboarding.serverPlaceholder}
-                onChange={(event) => setServerUrl(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                inputMode="url"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="server-token">{t.onboarding.tokenLabel}</label>
-              <input
-                id="server-token"
-                className="input"
-                type="password"
-                value={masterToken}
-                onChange={(event) => setMasterToken(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
-            <Actions>
-              <button type="button" className="button" data-variant="ghost" onClick={() => void openVaultNow(false)}>
-                {t.onboarding.offline}
-              </button>
-              <button
-                type="submit"
-                className="button"
-                disabled={busy !== '' || serverUrl.trim() === '' || masterToken.trim() === ''}
-              >
-                {t.onboarding.connect}
-              </button>
-            </Actions>
+            {serverNeedsSetup && !manualServer ? (
+              <>
+                <div className="onboard-ready-box" role="status">
+                  <Pill tone="ok">{serverUrl}</Pill>
+                  <p className="onboard-hint">{t.onboarding.localSetupReady}</p>
+                  <p className="onboard-hint">{t.onboarding.localAccountSyncHint}</p>
+                </div>
+                <Actions>
+                  <button type="button" className="button" data-variant="ghost" onClick={() => void openVaultNow(false)}>
+                    {t.onboarding.offline}
+                  </button>
+                  <button type="submit" className="button" disabled={busy !== ''}>
+                    {t.onboarding.localSetupAction}
+                  </button>
+                </Actions>
+                <button type="button" className="onboard-link" onClick={() => setManualServer(true)}>
+                  {t.onboarding.useManualToken}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="field">
+                  <label htmlFor="server-url">{t.onboarding.serverLabel}</label>
+                  <input
+                    id="server-url"
+                    className="input"
+                    value={serverUrl}
+                    placeholder={t.onboarding.serverPlaceholder}
+                    onChange={(event) => setServerUrl(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    inputMode="url"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="server-token">{t.onboarding.tokenLabel}</label>
+                  <input
+                    id="server-token"
+                    className="input"
+                    type="password"
+                    value={masterToken}
+                    onChange={(event) => setMasterToken(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
+                <Actions>
+                  <button type="button" className="button" data-variant="ghost" onClick={() => void openVaultNow(false)}>
+                    {t.onboarding.offline}
+                  </button>
+                  <button
+                    type="submit"
+                    className="button"
+                    disabled={busy !== '' || serverUrl.trim() === '' || masterToken.trim() === ''}
+                  >
+                    {t.onboarding.connect}
+                  </button>
+                </Actions>
+                {serverNeedsSetup ? (
+                  <button type="button" className="onboard-link" onClick={() => setManualServer(false)}>
+                    {t.onboarding.useLocalBootstrap}
+                  </button>
+                ) : null}
+              </>
+            )}
             <ErrorLine message={error} />
           </form>
         ) : null}
@@ -615,7 +756,22 @@ export function Onboarding() {
           <form className="onboard-panel anim-fade-up" onSubmit={(event) => void restore(event)}>
             <h2>{t.onboarding.restoreTitle}</h2>
             <div className="field">
-              <label htmlFor="restore-phrase">{t.onboarding.restoreHint}</label>
+              <div className="field-head">
+                <label htmlFor="restore-phrase">{t.onboarding.restoreHint}</label>
+                <label className="button" data-variant="ghost">
+                  {t.onboarding.loadPhraseFile}
+                  <input
+                    type="file"
+                    accept=".txt,.md,text/plain,text/markdown"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (file) void loadPhraseFile(file, setRestoreText);
+                    }}
+                  />
+                </label>
+              </div>
               <textarea
                 id="restore-phrase"
                 className="textarea mono"
@@ -784,7 +940,23 @@ export function Onboarding() {
             </div>
             {signinPhrase !== null ? (
               <div className="field">
-                <label htmlFor="signin-phrase">{t.signin.phraseLabel}</label>
+                <div className="field-head">
+                  <label htmlFor="signin-phrase">{t.signin.phraseLabel}</label>
+                  <label className="button" data-variant="ghost">
+                    {t.onboarding.loadPhraseFile}
+                    <input
+                      type="file"
+                      accept=".txt,.md,text/plain,text/markdown"
+                      className="sr-only"
+                      disabled={busy === 'signin'}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) void loadPhraseFile(file, (extracted) => setSigninPhrase(extracted));
+                      }}
+                    />
+                  </label>
+                </div>
                 <textarea
                   id="signin-phrase"
                   className="textarea mono"
@@ -947,6 +1119,19 @@ async function seedDeviceId(vk: Uint8Array): Promise<string> {
   db.close();
   closeVault(session);
   return deviceId;
+}
+
+function triggerDownload(content: string, filename: string, mime: string): void {
+  const blob = new Blob([content], { type: mime });
+  const href = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = href;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
 /** Clipboard with the non-secure-context fallback (the web client may be served over LAN http). */

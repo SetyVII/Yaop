@@ -275,7 +275,37 @@ export async function listDevices(serverUrl: string, token: string): Promise<Dev
   }));
 }
 
-// ── First device: the setup QR ───────────────────────────────────────────────────
+/** Revokes another enrolled device (DELETE /v1/devices/{id}); returns once revoked. */
+export async function revokeDevice(serverUrl: string, token: string, deviceId: string): Promise<void> {
+  const base = checkServerUrl(serverUrl);
+  await request(base, `/v1/devices/${encodeURIComponent(deviceId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// ── First device: local first-run bootstrap & setup QR ───────────────────────────
+
+/**
+ * Local bundled-web first-run enrollment (POST /v1/devices/bootstrap): works once when the
+ * server has zero enrolled devices and no account yet, returning this browser's own device token.
+ */
+export async function bootstrapLocalDevice(options: {
+  serverUrl: string;
+  deviceId: string;
+  name: string;
+}): Promise<{ serverUrl: string; token: string }> {
+  const serverUrl = checkServerUrl(options.serverUrl);
+  const answer = await request<{ device_id?: string; token?: string }>(serverUrl, "/v1/devices/bootstrap", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device_id: options.deviceId, name: options.name }),
+  });
+  if (typeof answer.token !== "string" || answer.token === "") {
+    throw new PairingFlowError("enroll", "the server returned no token");
+  }
+  return { serverUrl, token: answer.token };
+}
 
 /**
  * The operator's setup QR holds the *master* token; the device trades it for its own and

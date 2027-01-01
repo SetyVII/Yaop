@@ -10,7 +10,17 @@ import { BIP39_WORDLIST } from '../core/crypto/wordlist';
 import { LoginFlowError, deleteAccount, getAccount, putAccount } from './loginflow';
 import { Row } from './settings/shared';
 
-export function ServerAccountRow({ ws, sync, query }: { ws: Workspace; sync: SyncSettings; query: string }) {
+export function ServerAccountRow({
+  ws,
+  sync,
+  query,
+  refreshKey = 0,
+}: {
+  ws: Workspace;
+  sync: SyncSettings;
+  query: string;
+  refreshKey?: number;
+}) {
   const app = useApp();
   const { t } = app;
   const [current, setCurrent] = useState<string | null>(null);
@@ -31,7 +41,7 @@ export function ServerAccountRow({ ws, sync, query }: { ws: Workspace; sync: Syn
     return () => {
       cancelled = true;
     };
-  }, [sync.url, sync.token, online]);
+  }, [sync.url, sync.token, online, refreshKey]);
 
   const save = async () => {
     setError('');

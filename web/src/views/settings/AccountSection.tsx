@@ -24,11 +24,16 @@ import {
   createPairing,
   isAbort,
   listDevices,
+  revokeDevice,
   sendVaultKey,
   type DeviceInfo,
   type PairingOffer,
   type PairingPeer,
 } from '../pairingflow';
+import { putAccount } from '../loginflow';
+import { newPassphrase, normalizeUsername, passwordOk } from '../../core/crypto/login';
+import { BIP39_WORDLIST } from '../../core/crypto/wordlist';
+import { formatRecoveryFile, type RecoveryFileFormat } from '../../core/crypto/recoveryfile';
 import { ServerAccountRow } from '../ServerAccountRow';
 import { Row } from './shared';
 import { blocksToMarkdown } from '../../editor/markdown';
@@ -46,11 +51,14 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
   const [loginUser, setLoginUser] = useState(app.username);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [syncServerPassword, setSyncServerPassword] = useState(true);
+  const [accountVersion, setAccountVersion] = useState(0);
   const [credError, setCredError] = useState('');
   const [phrase, setPhrase] = useState('');
   const [copied, setCopied] = useState(false);
   const [sync, setSync] = useState<SyncSettings>({ url: '', token: '' });
   const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
+  const [revokingId, setRevokingId] = useState('');
   const [deviceError, setDeviceError] = useState('');
   const [offer, setOffer] = useState<PairingOffer | null>(null);
   const [peer, setPeer] = useState<PairingPeer | null>(null);
@@ -109,7 +117,19 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
       setCredError(t.onboarding.usernameRequired);
       return;
     }
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    const online = sync.url !== '' && sync.token !== '';
+    const updateServer = online && syncServerPassword;
+    const normUser = normalizeUsername(loginUser.trim());
+    if (updateServer) {
+      if (normUser === null) {
+        setCredError(t.signin.errUsername);
+        return;
+      }
+      if (!passwordOk(newPassword, normUser)) {
+        setCredError(t.signin.passwordRule);
+        return;
+      }
+    } else if (newPassword.length < MIN_PASSWORD_LENGTH) {
       setCredError(t.onboarding.passwordTooShort);
       return;
     }
@@ -119,6 +139,10 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
     }
     setBusy('credentials');
     try {
+      if (updateServer && normUser !== null) {
+        await putAccount(sync.url, sync.token, normUser, newPassword, ws.session.vk);
+        setAccountVersion((v) => v + 1);
+      }
       await app.updateCredentials(loginUser.trim(), newPassword);
       setNewPassword('');
       setConfirmPassword('');
@@ -130,6 +154,13 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
     }
   };
 
+  const generatePassword = () => {
+    const generated = newPassphrase(BIP39_WORDLIST);
+    setNewPassword(generated);
+    setConfirmPassword(generated);
+    setCredError('');
+  };
+
   const revealPhrase = async () => {
     setPhrase(await vaultPhrase(ws.session.vk));
   };
@@ -137,6 +168,34 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
   const copyPhrase = async () => {
     if (phrase === '') return;
     setCopied(await copyText(phrase));
+  };
+
+  const downloadPhrase = (format: RecoveryFileFormat) => {
+    if (phrase === '') return;
+    const file = formatRecoveryFile(phrase, {
+      format,
+      lang: app.lang,
+      vaultName: savedName,
+      username: app.username,
+      serverUrl: sync.url,
+    });
+    download(file.content, file.filename, file.mime);
+    app.toast(t.onboarding.downloaded);
+  };
+
+  const handleRevoke = async (deviceId: string) => {
+    if (sync.url === '' || sync.token === '' || revokingId !== '') return;
+    setDeviceError('');
+    setRevokingId(deviceId);
+    try {
+      await revokeDevice(sync.url, sync.token, deviceId);
+      app.toast(t.settings.deviceRevoked);
+      await refreshDevices(sync);
+    } catch (cause) {
+      setDeviceError(pairingMessage(cause, t));
+    } finally {
+      setRevokingId('');
+    }
   };
 
   const startPairing = async () => {
@@ -285,7 +344,7 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
         </div>
       </Row>
 
-      <Row label={t.onboarding.changeCredentials} hint={t.onboarding.credentialsHint} query={query} wide>
+      <Row label={t.onboarding.changeCredentials} hint={canPair ? t.onboarding.localAccountSyncHint : t.onboarding.credentialsHint} query={query} wide>
         <div className="settings-devices">
           <div className="row settings-wrap">
             <input
@@ -299,23 +358,28 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
               spellCheck={false}
             />
             <input
-              className="input"
-              type="password"
+              className="input mono"
+              type="text"
               value={newPassword}
-              placeholder={t.onboarding.newPasswordLabel}
+              placeholder={canPair && syncServerPassword ? t.signin.passwordRule : t.onboarding.newPasswordLabel}
               aria-label={t.onboarding.newPasswordLabel}
               onChange={(event) => setNewPassword(event.target.value)}
               autoComplete="new-password"
+              spellCheck={false}
             />
             <input
-              className="input"
-              type="password"
+              className="input mono"
+              type="text"
               value={confirmPassword}
               placeholder={t.onboarding.confirmPasswordLabel}
               aria-label={t.onboarding.confirmPasswordLabel}
               onChange={(event) => setConfirmPassword(event.target.value)}
               autoComplete="new-password"
+              spellCheck={false}
             />
+            <button type="button" className="button" data-variant="ghost" onClick={generatePassword}>
+              {t.signin.generate}
+            </button>
             <button
               type="button"
               className="button"
@@ -325,6 +389,16 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
               {t.actions.save}
             </button>
           </div>
+          {canPair ? (
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={syncServerPassword}
+                onChange={(event) => setSyncServerPassword(event.target.checked)}
+              />
+              <span>{t.settings.updateServerToo}</span>
+            </label>
+          ) : null}
           {credError === '' ? null : <p className="settings-error">{credError}</p>}
         </div>
       </Row>
@@ -344,9 +418,15 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
                 </li>
               ))}
             </ol>
-            <div className="row">
+            <div className="row settings-wrap">
               <button type="button" className="button" data-variant="ghost" onClick={() => void copyPhrase()}>
                 {copied ? t.actions.copied : t.onboarding.copyPhrase}
+              </button>
+              <button type="button" className="button" data-variant="ghost" onClick={() => downloadPhrase('txt')}>
+                {t.onboarding.downloadTxt}
+              </button>
+              <button type="button" className="button" data-variant="ghost" onClick={() => downloadPhrase('md')}>
+                {t.onboarding.downloadMd}
               </button>
               <button type="button" className="button" data-variant="ghost" onClick={() => setPhrase('')}>
                 {t.actions.close}
@@ -356,7 +436,7 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
         )}
       </Row>
 
-      <ServerAccountRow ws={ws} sync={sync} query={query} />
+      <ServerAccountRow ws={ws} sync={sync} query={query} refreshKey={accountVersion} />
 
       <Row label={t.settings.devices} query={query} wide>
         <div className="settings-devices">
@@ -372,10 +452,28 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
             <ul className="settings-device-list">
               {devices.map((device) => (
                 <li key={device.deviceId} className="settings-device">
-                  <span className="settings-device-name">{device.name === '' ? device.deviceId : device.name}</span>
-                  <span className="mono settings-mono">{device.deviceId}</span>
+                  <span className="settings-device-main">
+                    <span className="settings-device-name">{device.name === '' ? device.deviceId : device.name}</span>
+                    {device.you ? <Pill tone="ok">{t.settings.thisDevice}</Pill> : null}
+                    <span className="mono settings-mono">{device.deviceId}</span>
+                    {device.lastSeen !== '' ? (
+                      <span className="settings-mono">{t.settings.lastSeen(formatSeen(device.lastSeen, app.lang))}</span>
+                    ) : null}
+                  </span>
                   <span className="spacer" />
-                  {device.revoked ? <Pill tone="danger">{t.actions.remove}</Pill> : null}
+                  {device.revoked ? (
+                    <Pill tone="danger">{t.settings.revokedDevice}</Pill>
+                  ) : !device.you ? (
+                    <button
+                      type="button"
+                      className="button"
+                      data-variant="ghost"
+                      disabled={revokingId !== ''}
+                      onClick={() => void handleRevoke(device.deviceId)}
+                    >
+                      {t.settings.revokeDevice}
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -492,6 +590,17 @@ export function AccountSection({ ws, query }: { ws: Workspace; query: string }) 
       </Row>
     </div>
   );
+}
+
+function formatSeen(iso: string, lang: 'es' | 'en'): string {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return iso;
+  return new Intl.DateTimeFormat(lang === 'es' ? 'es' : 'en', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(ts));
 }
 
 /** Closest translated message for a pairing/enrollment failure. */

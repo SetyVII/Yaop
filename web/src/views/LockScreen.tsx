@@ -10,6 +10,8 @@ import { IconButton, Segmented } from '../components/Primitives';
 import { Icon, YaopMark } from '../components/Icon';
 import { InvalidCredentialsError, MIN_PASSWORD_LENGTH } from '../core/storage/keystore';
 import { vaultFromPhrase } from '../core/vault';
+import { BIP39_WORDLIST } from '../core/crypto/wordlist';
+import { extractRecoveryPhrase } from '../core/crypto/recoveryfile';
 import './onboarding.css';
 
 type Mode = 'login' | 'recover';
@@ -69,6 +71,20 @@ export function LockScreen() {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const loadPhraseFile = async (file: File) => {
+    setError('');
+    try {
+      const extracted = extractRecoveryPhrase(await file.text(), BIP39_WORDLIST);
+      if (extracted === null) {
+        setError(t.onboarding.invalidPhraseFile);
+        return;
+      }
+      setPhrase(extracted);
+    } catch {
+      setError(t.onboarding.invalidPhraseFile);
     }
   };
 
@@ -222,7 +238,22 @@ export function LockScreen() {
             </p>
 
             <div className="field">
-              <label htmlFor="recover-phrase">{t.onboarding.passphraseTitle}</label>
+              <div className="field-head">
+                <label htmlFor="recover-phrase">{t.onboarding.passphraseTitle}</label>
+                <label className="button" data-variant="ghost">
+                  {t.onboarding.loadPhraseFile}
+                  <input
+                    type="file"
+                    accept=".txt,.md,text/plain,text/markdown"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (file) void loadPhraseFile(file);
+                    }}
+                  />
+                </label>
+              </div>
               <textarea
                 id="recover-phrase"
                 className="textarea mono"

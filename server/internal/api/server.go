@@ -116,6 +116,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Health check (public, blind: counts only, no content)
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("POST /v1/devices/bootstrap", s.handleBootstrapDevice)
 	mux.HandleFunc("POST /v1/devices/enroll", s.handleEnrollDevice)
 	mux.HandleFunc("GET /v1/devices", s.handleListDevices)
 	mux.HandleFunc("DELETE /v1/devices/{id}", s.handleRevokeDevice)
@@ -181,9 +182,9 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 
-		// CORS handling
+		// CORS handling: bootstrap is strictly same-origin and never emits cross-origin CORS headers.
 		origin := r.Header.Get("Origin")
-		if origin != "" {
+		if origin != "" && r.URL.Path != "/v1/devices/bootstrap" {
 			if len(s.allowedOrigins) > 0 && !s.allowedOrigins[origin] && !s.allowedOrigins["*"] {
 				writeJSONMessage(w, http.StatusForbidden, "forbidden", "Origin not allowed")
 				return
@@ -201,9 +202,9 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 
-		// Public surface: health and the pairing relay (the joining device has
-		// no credentials; the QR's unguessable pairing_id is its capability).
-		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/pairing") || isPublicAuth(r) || s.isLocalWebLinkPreview(r) {
+		// Public surface: health, pairing relay, public auth, local link preview, and
+		// single-use local first-run bootstrap (verified same-origin inside its handler).
+		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/pairing") || isPublicAuth(r) || s.isLocalWebLinkPreview(r) || (r.Method == http.MethodPost && r.URL.Path == "/v1/devices/bootstrap") {
 			mux.ServeHTTP(w, r)
 			return
 		}
@@ -262,7 +263,8 @@ func (s *Server) Handler() http.Handler {
 }
 
 // handleHealth is deliberately blind: no object or content counts, just the
-// protocol the binary speaks and the log size.
+// protocol the binary speaks and the log size. For direct local bundled-web
+// requests it also reports whether first-run setup is available.
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	head, _ := s.engine.Status("")
 	status := map[string]any{
@@ -270,6 +272,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"protocol_version": syncengine.ProtocolVersion,
 		"head_seq":         head.HeadSeq,
 		"api_version":      ApiVersion,
+	}
+	if s.isLocalWebRequest(r) {
+		s.devices.mu.Lock()
+		noDevices := len(s.devices.devices) == 0
+		s.devices.mu.Unlock()
+		_, hasAccount := s.loadAccount()
+		if noDevices && !hasAccount {
+			status["needs_setup"] = true
+		}
+		if hasAccount {
+			status["has_account"] = true
+		}
 	}
 	jsonResponse(w, http.StatusOK, status)
 }
@@ -299,12 +313,11 @@ func writeSyncError(w http.ResponseWriter, serr *syncengine.SyncError) {
 	jsonResponse(w, serr.Status, serr.WriteTo())
 }
 
-// isLocalWebLinkPreview allows unauthenticated /v1/link-preview calls ONLY when the
-// bundled web client is served locally (-serve-web) and the request arrives directly
-// on localhost / 127.0.0.1 (including Docker's private bridge) with no proxy headers.
-// Public or reverse-proxied servers always require a Bearer token.
-func (s *Server) isLocalWebLinkPreview(r *http.Request) bool {
-	if s.webRoot == "" || r.Method != http.MethodPost || r.URL.Path != "/v1/link-preview" {
+// isLocalWebRequest reports whether the request hits the bundled web client (-serve-web)
+// directly on localhost / 127.0.0.1 / ::1 (including Docker's private bridge) with no
+// reverse-proxy headers. Public or reverse-proxied servers always return false.
+func (s *Server) isLocalWebRequest(r *http.Request) bool {
+	if s.webRoot == "" {
 		return false
 	}
 	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "" {
@@ -324,6 +337,47 @@ func (s *Server) isLocalWebLinkPreview(r *http.Request) bool {
 	}
 	ip := net.ParseIP(strings.Trim(remoteHost, "[]"))
 	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
+}
+
+// isSameOriginLocalRequest additionally enforces same-origin headers so a third-party
+// webpage in the user's browser cannot invoke local bootstrap endpoints.
+func (s *Server) isSameOriginLocalRequest(r *http.Request) bool {
+	if !s.isLocalWebRequest(r) {
+		return false
+	}
+	if sec := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sec != "" && sec != "same-origin" && sec != "none" {
+		return false
+	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		if !sameOriginHost(origin, r.Host) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameOriginHost(origin, reqHost string) bool {
+	schemeIdx := strings.Index(origin, "://")
+	if schemeIdx <= 0 {
+		return false
+	}
+	scheme := strings.ToLower(origin[:schemeIdx])
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	rest := origin[schemeIdx+3:]
+	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+		rest = rest[:slash]
+	}
+	return strings.EqualFold(rest, reqHost)
+}
+
+// isLocalWebLinkPreview allows unauthenticated /v1/link-preview calls ONLY when the
+// bundled web client is served locally (-serve-web) and the request arrives directly
+// on localhost / 127.0.0.1 (including Docker's private bridge) with no proxy headers.
+// Public or reverse-proxied servers always require a Bearer token.
+func (s *Server) isLocalWebLinkPreview(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.Path == "/v1/link-preview" && s.isLocalWebRequest(r)
 }
 
 // writeJSONMessage is the small helper for non-engine guards (auth, CORS).
