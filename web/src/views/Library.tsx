@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useWorkspace } from '../state/app';
-import { Empty, Orb, Popover, Segmented, SplitButton, Waveform, type OrbKind } from '../components/Primitives';
+import { Empty, Orb, Segmented, Waveform, type OrbKind } from '../components/Primitives';
 import { AssetImage } from '../components/AssetImage';
 import { Icon, TypeChip, typeIconName, typeTone } from '../components/Icon';
 import { assetIdOfObject } from '../state/assets';
@@ -70,7 +70,6 @@ export function Library({ typeId }: { typeId?: string }) {
   const [groupBy, setGroupBy] = useState<string>('none');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(36);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     setLimit(36);
@@ -159,11 +158,6 @@ export function Library({ typeId }: { typeId?: string }) {
     return [...map.entries()].map(([key, bucket]) => ({ key, ...bucket }));
   }, [groupBy, filtered, selectProps, lang, t.libraryTools.ungrouped]);
 
-  const customTypes = useMemo(
-    () => [...ws.customTypes(), ...ws.standardTypes()],
-    [ws, app.version],
-  );
-
   const createObject = async (id: string) => {
     await app.requestCreate(id);
   };
@@ -196,35 +190,14 @@ export function Library({ typeId }: { typeId?: string }) {
               >
                 <Icon name="settings" size={14} /> {t.libraryTools.configureType}
               </button>
-              <SplitButton
-                label={t.nav.new}
-                icon={<Icon name="plus" size={15} />}
-                onPrimary={() => void createObject(typeId)}
-                onSecondary={(anchor) => {
-                  const rect = anchor.getBoundingClientRect();
-                  setMenu({ x: rect.left, y: rect.bottom + 6 });
-                }}
-                secondaryLabel={t.actions.more}
-              />
-              {menu ? (
-                <Popover anchor={menu} onClose={() => setMenu(null)} width={230} align="end">
-                  <div className="menu-label">{t.editor.types}</div>
-                  {customTypes.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="menu-item"
-                      onClick={() => {
-                        setMenu(null);
-                        void createObject(item.id);
-                      }}
-                    >
-                      <TypeChip typeId={item.id} size={18} />
-                      {typeLabel(item, lang)}
-                    </button>
-                  ))}
-                </Popover>
-              ) : null}
+              <button
+                type="button"
+                className="button"
+                data-variant="ghost"
+                onClick={() => void createObject(typeId)}
+              >
+                <Icon name="plus" size={14} /> {t.editor.newOfType(heading)}
+              </button>
             </>
           )}
         </div>
@@ -412,6 +385,7 @@ function Overview() {
   const ws = useWorkspace();
   const { t, lang } = app;
   const [filter, setFilter] = useState<string>('all');
+  const [view, setView] = useState<'gallery' | 'list' | 'table'>('gallery');
 
   const { all, counts, defs } = useMemo(() => {
     const skip = new Set(['tag', 'set', 'collection', 'whiteboard']);
@@ -436,14 +410,26 @@ function Overview() {
           <Icon name="library" size={20} />
         </span>
         <div className="titles">
-          <h1>{t.nav.library}</h1>
-          <span className="sub">
-            {t.views.objectsCount(all.length)} · {t.views.libraryHint}
-          </span>
+          <h1>{t.nav.allTypes}</h1>
+          <span className="sub">{t.views.objectsCount(all.length)}</span>
         </div>
         <div className="tools">
-          <button type="button" className="button" data-variant="ghost" onClick={() => app.setPalette(true)}>
-            <Icon name="search" size={14} /> {t.nav.search}
+          <Segmented
+            label={t.views.overview}
+            value={view}
+            onChange={setView}
+            options={(['gallery', 'list', 'table'] as const).map((kind) => ({
+              value: kind,
+              label: (
+                <>
+                  <Icon name={kind === 'gallery' ? 'gallery' : kind === 'list' ? 'list' : 'table'} size={14} />
+                  {kind === 'gallery' ? t.views.gallery : kind === 'list' ? t.views.list : t.views.table}
+                </>
+              ),
+            }))}
+          />
+          <button type="button" className="button" data-variant="ghost" onClick={() => app.openView('types')}>
+            <Icon name="settings" size={14} /> {t.nav.manageTypes}
           </button>
         </div>
       </header>
@@ -474,6 +460,14 @@ function Overview() {
       <div className="page-scroll">
         {shown.length === 0 ? (
           <Empty title={t.views.empty} hint={t.views.emptyHint} />
+        ) : view === 'list' ? (
+          <div className="list-stack">
+            {shown.slice(0, 100).map((object) => (
+              <ObjectRow key={object.id} object={object} />
+            ))}
+          </div>
+        ) : view === 'table' ? (
+          <ObjectTable objects={shown.slice(0, 100)} />
         ) : (
           <div className="grid-cards lib-grid" key={filter}>
             {shown.slice(0, 60).map((object) => (

@@ -115,7 +115,7 @@ export function SetsView({ setId }: { setId?: string }) {
           <span className="sub">{active?.title || t.sets.title}</span>
         </div>
         <div className="tools">
-          <button type="button" className="button" onClick={() => void createSet()}>
+          <button type="button" className="button" data-variant="ghost" onClick={() => void createSet()}>
             <Icon name="plus" size={14} /> {t.sets.newSet}
           </button>
           {active ? (

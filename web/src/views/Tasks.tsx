@@ -105,7 +105,7 @@ export function TasksView() {
             aria-label={t.nav.new}
             onChange={(event) => setDraft(event.target.value)}
           />
-          <button type="submit" className="button" disabled={draft.trim() === ''}>
+          <button type="submit" className="button" data-variant="ghost" disabled={draft.trim() === ''}>
             {t.actions.create}
           </button>
         </form>

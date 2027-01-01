@@ -89,7 +89,11 @@ function ObjectInspector({ objectId }: { objectId: string }) {
   const app = useApp();
   const ws = useWorkspace();
   const { t, lang } = app;
-  const [pane, setPane] = useState<'props' | 'links' | 'contains'>('props');
+  const [pane, setPane] = useState<'connections' | 'details'>('connections');
+  const [connQuery, setConnQuery] = useState('');
+  const [connType, setConnType] = useState<string>('all');
+  const [graphOpen, setGraphOpen] = useState(false);
+  const [containsOpen, setContainsOpen] = useState(true);
   const object = ws.get(objectId);
   if (!object) {
     return <div className="inspector-section muted">{t.editor.untitled}</div>;
@@ -106,6 +110,28 @@ function ObjectInspector({ objectId }: { objectId: string }) {
   const loose = Object.keys(object.properties)
     .filter((key) => !keys.has(key) && !SPECIAL_KEYS.has(key) && !key.startsWith('d:'))
     .sort();
+
+  const backlinkObjects = backlinks
+    .map((id) => ws.get(id))
+    .filter((item): item is WireObject => item !== undefined && item.trashed_at === '');
+  const typeCounts = new Map<string, number>();
+  for (const src of backlinkObjects) {
+    typeCounts.set(src.type_id, (typeCounts.get(src.type_id) ?? 0) + 1);
+  }
+  const needle = connQuery.trim().toLowerCase();
+  const filteredBacklinks = backlinkObjects.filter((src) => {
+    if (connType !== 'all' && src.type_id !== connType) return false;
+    if (needle !== '' && !(src.title || '').toLowerCase().includes(needle)) return false;
+    return true;
+  });
+  const filteredContains = containsIds.filter((id) => {
+    const target = ws.get(id);
+    if (!target) return false;
+    if (needle !== '' && !(target.title || '').toLowerCase().includes(needle)) return false;
+    return true;
+  });
+  const totalConnections = backlinkObjects.length + containsIds.length;
+  const wordCount = countObjectWords(object);
 
   // The last OG request of this object: shown under the button so a failure is never silent.
   const [og, setOg] = useState<{ objectId: string; outcome: EnrichOutcome | 'loading' } | null>(null);
@@ -141,19 +167,153 @@ function ObjectInspector({ objectId }: { objectId: string }) {
   return (
     <>
       <Segmented
-        label={t.editor.properties}
+        label={t.editor.connections}
         value={pane}
         onChange={setPane}
         options={[
-          { value: 'props', label: t.editor.properties },
-          { value: 'links', label: `${t.editor.links} · ${backlinks.length}` },
-          { value: 'contains', label: `${t.outlineFloat.contains} · ${containsIds.length}` },
+          {
+            value: 'connections',
+            label: totalConnections > 0 ? `${t.editor.connections} · ${totalConnections}` : t.editor.connections,
+          },
+          { value: 'details', label: t.editor.details },
         ]}
       />
 
-      {pane === 'props' ? (
-        <div className="insp-pane" key="props">
+      {pane === 'connections' ? (
+        <div className="insp-pane" key="connections">
+          <div className="insp-conn-bar">
+            <div className="insp-conn-search">
+              <Icon name="search" size={13} />
+              <input
+                className="insp-conn-input"
+                value={connQuery}
+                placeholder={t.editor.filterConnections}
+                aria-label={t.editor.filterConnections}
+                onChange={(event) => setConnQuery(event.target.value)}
+              />
+              {connQuery !== '' ? (
+                <button
+                  type="button"
+                  className="insp-conn-clear"
+                  aria-label={t.actions.close}
+                  onClick={() => setConnQuery('')}
+                >
+                  <Icon name="close" size={11} />
+                </button>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className={`icon-button insp-graph-toggle${graphOpen ? ' is-on' : ''}`}
+              aria-pressed={graphOpen}
+              aria-label={t.editor.localGraph}
+              title={t.editor.localGraph}
+              onClick={() => setGraphOpen((open) => !open)}
+            >
+              <Icon name="graph" size={14} />
+            </button>
+          </div>
+
+          {graphOpen ? (
+            <LocalMiniGraph
+              center={object}
+              backlinks={backlinkObjects}
+              contains={containsIds.map((id) => ws.get(id)).filter((o): o is WireObject => Boolean(o))}
+              onOpen={(id) => app.openObject(id)}
+            />
+          ) : null}
+
+          {typeCounts.size > 1 ? (
+            <div className="insp-type-pills" role="group" aria-label={t.actions.filter}>
+              <button
+                type="button"
+                className={`insp-type-pill${connType === 'all' ? ' is-active' : ''}`}
+                onClick={() => setConnType('all')}
+              >
+                {t.views.all} · {backlinkObjects.length}
+              </button>
+              {[...typeCounts.entries()].map(([tid, count]) => (
+                <button
+                  key={tid}
+                  type="button"
+                  className={`insp-type-pill${connType === tid ? ' is-active' : ''}`}
+                  onClick={() => setConnType(tid)}
+                >
+                  {ws.typeLabel(tid, lang)} · {count}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="insp-section-label">{`${t.dayPanel.refs} (${filteredBacklinks.length})`}</div>
+          {filteredBacklinks.length === 0 ? (
+            <p className="muted insp-empty-note">{t.person.noBacklinks}</p>
+          ) : (
+            <ul className="insp-backlinks anim-stagger">
+              {filteredBacklinks.slice(0, 40).map((source) => {
+                const snippet = mentionSnippet(source, object.title);
+                return (
+                  <li key={source.id}>
+                    <button type="button" className="insp-backlink-card" onClick={() => app.openObject(source.id)}>
+                      <span className="insp-backlink-head">
+                        <Orb kind={ORB_KIND[source.type_id] ?? 'note'} size={10} />
+                        <strong>{source.title || t.editor.untitled}</strong>
+                        <span className="insp-backlink-type">{ws.typeLabel(source.type_id, lang)}</span>
+                      </span>
+                      {snippet !== '' ? <span className="insp-snippet">{snippet}</span> : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="insp-collapsible">
+            <button
+              type="button"
+              className="insp-collapse-head"
+              aria-expanded={containsOpen}
+              onClick={() => setContainsOpen((open) => !open)}
+            >
+              <span className="insp-section-label">{`${t.outlineFloat.contains} (${filteredContains.length})`}</span>
+              <Icon name="chevron" size={12} className={`dayp-month-caret${containsOpen ? ' is-open' : ''}`} />
+            </button>
+            {containsOpen ? (
+              filteredContains.length === 0 ? (
+                <p className="muted insp-empty-note">{t.outlineFloat.noContains}</p>
+              ) : (
+                <ul className="insp-backlinks anim-stagger">
+                  {filteredContains.map((id, idx) => {
+                    const target = ws.get(id);
+                    if (!target) return null;
+                    return (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          className="insp-backlink-card"
+                          onClick={() => app.openPeek(filteredContains, idx)}
+                        >
+                          <span className="insp-backlink-head">
+                            <Orb kind={ORB_KIND[target.type_id] ?? 'note'} size={10} />
+                            <strong>{target.title || t.editor.untitled}</strong>
+                            <span className="insp-backlink-type">{ws.typeLabel(target.type_id, lang)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {pane === 'details' ? (
+        <div className="insp-pane" key="details">
           <DocumentOutline object={object} />
+
+          <div className="insp-section-label">{t.editor.properties}</div>
           <div className="insp-props">
             <div className="insp-prop">
               <span className="insp-prop-label">{t.editor.type}</span>
@@ -176,12 +336,6 @@ function ObjectInspector({ objectId }: { objectId: string }) {
                 </select>
               </span>
             </div>
-            {object.created_at ? (
-              <div className="insp-prop">
-                <span className="insp-prop-label">{t.editor.created}</span>
-                <span className="insp-prop-value">{formatDay(object.created_at.slice(0, 10), lang, { weekday: undefined })}</span>
-              </div>
-            ) : null}
             <div className="insp-prop insp-prop-tags">
               <span className="insp-prop-label">{t.nav.tags}</span>
               <span className="insp-prop-value">
@@ -239,13 +393,6 @@ function ObjectInspector({ objectId }: { objectId: string }) {
                 </span>
               </div>
             ) : null}
-            <div className="insp-prop">
-              <span className="insp-prop-label">{t.editor.state}</span>
-              <span className="insp-prop-value insp-ok">
-                <span className="insp-ok-dot" aria-hidden="true" />
-                {t.editor.encryptedLocal}
-              </span>
-            </div>
           </div>
 
           {loose.length > 0 ? (
@@ -262,69 +409,110 @@ function ObjectInspector({ objectId }: { objectId: string }) {
               </div>
             </section>
           ) : null}
-        </div>
-      ) : null}
 
-      {pane === 'contains' ? (
-        <div className="insp-pane" key="contains">
-          <div className="insp-section-label">{`${t.outlineFloat.contains} · ${containsIds.length}`}</div>
-          {containsIds.length === 0 ? (
-            <p className="muted">{t.outlineFloat.noContains}</p>
-          ) : (
-            <ul className="insp-backlinks anim-stagger">
-              {containsIds.map((id, idx) => {
-                const target = ws.get(id);
-                if (!target) return null;
-                return (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      className="insp-backlink-card"
-                      onClick={() => app.openPeek(containsIds, idx)}
-                    >
-                      <span className="insp-backlink-head">
-                        <Orb kind={ORB_KIND[target.type_id] ?? 'note'} size={10} />
-                        <strong>{target.title || t.editor.untitled}</strong>
-                        <span className="insp-backlink-type">{ws.typeLabel(target.type_id, lang)}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
-      {pane === 'links' || (pane === 'props' && backlinks.length > 0) ? (
-        <div className="insp-pane" key="links">
-          <div className="insp-section-label">{`${t.editor.backlinks} · ${backlinks.length}`}</div>
-          {backlinks.length === 0 ? (
-            <p className="muted">{t.person.noBacklinks}</p>
-          ) : (
-            <ul className="insp-backlinks anim-stagger">
-              {backlinks.slice(0, pane === 'links' ? 30 : 3).map((id) => {
-                const source = ws.get(id);
-                const snippet = source ? mentionSnippet(source, object.title) : '';
-                return (
-                  <li key={id}>
-                    <button type="button" className="insp-backlink-card" onClick={() => app.openObject(id)}>
-                      <span className="insp-backlink-head">
-                        <Orb kind={ORB_KIND[source?.type_id ?? 'note'] ?? 'note'} size={10} />
-                        <strong>{source?.title || t.editor.untitled}</strong>
-                        <span className="insp-backlink-type">{ws.typeLabel(source?.type_id ?? 'note', lang)}</span>
-                      </span>
-                      {snippet !== '' ? <span className="insp-snippet">«…{snippet}…»</span> : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <section className="inspector-section">
+            <div className="insp-section-label">{t.editor.info}</div>
+            <div className="insp-props">
+              {object.created_at ? (
+                <div className="insp-prop">
+                  <span className="insp-prop-label">{t.editor.created}</span>
+                  <span className="insp-prop-value mono">{formatDay(object.created_at.slice(0, 10), lang, { weekday: undefined })}</span>
+                </div>
+              ) : null}
+              {object.updated_at ? (
+                <div className="insp-prop">
+                  <span className="insp-prop-label">{t.editor.updated}</span>
+                  <span className="insp-prop-value mono">{formatDay(object.updated_at.slice(0, 10), lang, { weekday: undefined })}</span>
+                </div>
+              ) : null}
+              <div className="insp-prop">
+                <span className="insp-prop-label">{t.outlineFloat.words}</span>
+                <span className="insp-prop-value mono">{t.editor.words(wordCount)}</span>
+              </div>
+              <div className="insp-prop">
+                <span className="insp-prop-label">{t.editor.state}</span>
+                <span className="insp-prop-value insp-ok">
+                  <span className="insp-ok-dot" aria-hidden="true" />
+                  {t.editor.encryptedLocal}
+                </span>
+              </div>
+            </div>
+          </section>
         </div>
       ) : null}
     </>
   );
+}
+
+/** Flat warm-minimal 2D local graph of an object and its direct neighbours. */
+function LocalMiniGraph({
+  center,
+  backlinks,
+  contains,
+  onOpen,
+}: {
+  center: WireObject;
+  backlinks: WireObject[];
+  contains: WireObject[];
+  onOpen: (id: string) => void;
+}) {
+  const { t } = useApp();
+  const seen = new Set<string>([center.id]);
+  const neighbours: WireObject[] = [];
+  for (const item of [...backlinks, ...contains]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    neighbours.push(item);
+    if (neighbours.length >= 10) break;
+  }
+  const cx = 140;
+  const cy = 78;
+  const r = 56;
+
+  return (
+    <div className="insp-mini-graph" aria-label={t.editor.localGraph}>
+      <svg viewBox="0 0 280 156" className="insp-mini-graph-svg">
+        {neighbours.map((n, i) => {
+          const angle = (i / Math.max(1, neighbours.length)) * Math.PI * 2 - Math.PI / 2;
+          const x = cx + Math.cos(angle) * r;
+          const y = cy + Math.sin(angle) * (r * 0.85);
+          return <line key={`e:${n.id}`} x1={cx} y1={cy} x2={x} y2={y} className="insp-mini-edge" />;
+        })}
+        <circle cx={cx} cy={cy} r={7} className="insp-mini-center" />
+        <text x={cx} y={cy + 18} textAnchor="middle" className="insp-mini-label is-center">
+          {(center.title || t.editor.untitled).slice(0, 20)}
+        </text>
+        {neighbours.map((n, i) => {
+          const angle = (i / Math.max(1, neighbours.length)) * Math.PI * 2 - Math.PI / 2;
+          const x = cx + Math.cos(angle) * r;
+          const y = cy + Math.sin(angle) * (r * 0.85);
+          return (
+            <g key={n.id} className="insp-mini-node" onClick={() => onOpen(n.id)}>
+              <circle cx={x} cy={y} r={5} />
+              <title>{n.title || t.editor.untitled}</title>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function countObjectWords(object: WireObject): number {
+  const raw = Array.isArray(object.properties['blocks']) ? (object.properties['blocks'] as Json[]) : [];
+  let count = 0;
+  for (const block of raw) {
+    if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
+    const rec = block as JsonObject;
+    const runs = Array.isArray(rec['runs']) ? (rec['runs'] as Json[]) : [];
+    const text =
+      typeof rec['text'] === 'string' && rec['text'] !== ''
+        ? rec['text']
+        : runs.map((r) => (r && typeof r === 'object' && !Array.isArray(r) && typeof r['text'] === 'string' ? r['text'] : '')).join('');
+    const trimmed = text.trim();
+    if (trimmed !== '') count += trimmed.split(/\s+/).length;
+  }
+  return count;
 }
 
 /** The words around the mention of `title` in the first block that has it (screen 01). */
@@ -907,68 +1095,34 @@ function ExplorePanel() {
         .all()
         .filter((object) => object.trashed_at === '' && object.properties['is_template'] !== true)
         .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
-        .slice(0, 6),
+        .slice(0, 10),
     [ws, app.version],
   );
 
   return (
-    <>
-      <section className="inspector-section">
-        <h3 className="insp-title">{t.views.explore}</h3>
-        <div className="insp-cards anim-stagger">
-          <button type="button" className="insp-card" onClick={() => app.openView('graph')}>
-            <Orb kind="book" size={24} />
-            <strong>{t.nav.graph}</strong>
-            <span>{t.views.graphHint}</span>
-          </button>
-          <button type="button" className="insp-card" onClick={() => app.setPalette(true)}>
-            <Orb kind="journal" size={24} />
-            <strong>{t.nav.search}</strong>
-            <span>{t.views.searchHint}</span>
-          </button>
-        </div>
-        <div className="insp-shortcuts">
-          <button type="button" className="pill" onClick={() => app.openView('tags')}>
-            <Icon name="tags" size={13} />
-            {t.nav.tags}
-          </button>
-          <button
-            type="button"
-            className="pill"
-            onClick={() => {
-              void ws.create({ typeId: 'note' }).then((object) => app.openObject(object.id));
-            }}
-          >
-            <Icon name="plus" size={13} />
-            {t.nav.new}
-          </button>
-        </div>
-      </section>
-
-      <section className="inspector-section">
-        <div className="insp-row-head">
-          <span className="insp-subtitle">{t.views.relevant}</span>
-          <button type="button" className="insp-link" onClick={() => app.setPalette(true)}>
-            <Icon name="search" size={12} /> {t.views.findMore}
-          </button>
-        </div>
-        {recent.length === 0 ? (
-          <p className="muted">{t.views.empty}</p>
-        ) : (
-          <ul className="insp-recent anim-stagger">
-            {recent.map((object) => (
-              <li key={object.id}>
-                <button type="button" className="insp-recent-item" onClick={() => app.openObject(object.id)}>
-                  <TypeChip typeId={object.type_id} size={20} />
-                  <span>{object.title || t.editor.untitled}</span>
-                  <span className="mono">{ws.typeLabel(object.type_id, lang)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
+    <section className="inspector-section">
+      <div className="insp-row-head">
+        <span className="insp-subtitle">{t.search.recent}</span>
+        <button type="button" className="insp-link" onClick={() => app.setPalette(true)}>
+          <Icon name="search" size={12} /> {t.nav.search}
+        </button>
+      </div>
+      {recent.length === 0 ? (
+        <p className="muted">{t.views.empty}</p>
+      ) : (
+        <ul className="insp-recent anim-stagger">
+          {recent.map((object) => (
+            <li key={object.id}>
+              <button type="button" className="insp-recent-item" onClick={() => app.openObject(object.id)}>
+                <TypeChip typeId={object.type_id} size={20} />
+                <span>{object.title || t.editor.untitled}</span>
+                <span className="mono">{ws.typeLabel(object.type_id, lang)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -1061,14 +1215,13 @@ function DocumentOutline({ object }: { object: WireObject }) {
     <section className="insp-outline" aria-label={t.editor.outline}>
       <h3 className="insp-title">{t.editor.outline}</h3>
       <nav className="insp-outline-list">
-        {headings.map((h) => (
+        {headings.map((h, i) => (
           <button
             key={h.id}
             type="button"
-            className={`insp-outline-item is-h${h.level}`}
+            className={`insp-outline-item is-h${h.level}${i === 0 ? ' is-active' : ''}`}
             onClick={() => jumpTo(h.id)}
           >
-            <span className="insp-outline-badge mono">{`H${h.level}`}</span>
             <span className="insp-outline-text">{h.text}</span>
           </button>
         ))}

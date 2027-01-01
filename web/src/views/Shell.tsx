@@ -28,9 +28,7 @@ import { objectTitle } from '../i18n';
 
 const NAV = [
   { kind: 'today', key: 'home', icon: 'today', hint: 'D' },
-  { kind: 'calendar', key: 'calendar', icon: 'calendar', hint: 'C' },
   { kind: 'tasks', key: 'tasks', icon: 'tasks', hint: 'T' },
-  { kind: 'habits', key: 'habits', icon: 'habits', hint: 'H' },
   { kind: 'inbox', key: 'review', icon: 'inbox', hint: 'R' },
 ] as const satisfies ReadonlyArray<{ kind: TabKind; key: string; icon: IconName; hint: string }>;
 
@@ -67,6 +65,7 @@ export function Shell() {
   const stats = useMemo(() => {
     const counts = new Map<string, number>();
     let reviewCount = 0;
+    let openTasksCount = 0;
     let trashCount = 0;
     const pinnedList: Array<{ id: string; type_id: string; title: string; updated_at: string }> = [];
     if (ws) {
@@ -78,6 +77,13 @@ export function Shell() {
         if (object.properties['is_template'] === true) continue;
         counts.set(object.type_id, (counts.get(object.type_id) ?? 0) + 1);
         if (object.type_id === 'web' && object.properties['reviewed'] !== true) reviewCount += 1;
+        if (
+          object.type_id === 'task' &&
+          object.properties['status'] !== 'done' &&
+          object.properties['status'] !== 'completed'
+        ) {
+          openTasksCount += 1;
+        }
         if (object.properties['pinned'] === true) pinnedList.push(object);
       }
       pinnedList.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
@@ -85,6 +91,7 @@ export function Shell() {
     return {
       counts,
       reviewCount,
+      openTasksCount,
       trashCount,
       setsCount: counts.get('set') ?? 0,
       tagsCount: ws ? ws.tagIndex().size : 0,
@@ -92,7 +99,7 @@ export function Shell() {
     };
   }, [ws, app.version]);
 
-  const { reviewCount, pinned } = stats;
+  const { reviewCount, openTasksCount, pinned } = stats;
   const isView = (kind: TabKind, target?: string) =>
     active.kind === kind && (target === undefined ? !active.target : active.target === target) ? 'true' : undefined;
 
@@ -153,33 +160,36 @@ export function Shell() {
         </div>
 
         <div className="sidebar-actions">
-          <SplitButton
-            label={t.nav.new}
-            icon={<Icon name="plus" size={14} />}
-            onPrimary={() => void createObject('note')}
-            onSecondary={(anchor) => {
-              const rect = anchor.getBoundingClientRect();
-              setNewMenu({ x: rect.left - 150, y: rect.bottom + 6 });
-            }}
-            secondaryLabel={t.actions.more}
-          />
+          <div className="sidebar-cta-row">
+            <SplitButton
+              label={t.nav.new}
+              icon={<Icon name="plus" size={14} />}
+              onPrimary={() => void createObject('note')}
+              onSecondary={(anchor) => {
+                const rect = anchor.getBoundingClientRect();
+                setNewMenu({ x: rect.left - 150, y: rect.bottom + 6 });
+              }}
+              secondaryLabel={t.actions.more}
+            />
+            <button
+              type="button"
+              className="round-button"
+              aria-label={`${t.nav.quickCapture} (Alt+N)`}
+              title={`${t.nav.quickCapture} · Alt+N`}
+              onClick={() => app.setQuickCapture(true)}
+            >
+              <Icon name="spark" size={15} />
+            </button>
+          </div>
           <button
             type="button"
-            className="round-button"
-            aria-label={`${t.nav.quickCapture} (Alt+N)`}
-            title={`${t.nav.quickCapture} · Alt+N`}
-            onClick={() => app.setQuickCapture(true)}
-          >
-            <Icon name="spark" size={15} />
-          </button>
-          <button
-            type="button"
-            className="round-button"
+            className="search-field"
             aria-label={`${t.nav.search} (⌘K)`}
-            title={`${t.nav.search} · ⌘K`}
             onClick={() => app.setPalette(true)}
           >
-            <Icon name="search" size={15} />
+            <Icon name="search" size={14} />
+            <span>{t.nav.searchPlaceholder}</span>
+            <Kbd>⌘K</Kbd>
           </button>
         </div>
 
@@ -187,117 +197,160 @@ export function Shell() {
             {NAV.map((item) =>
               navButton(item.kind, t.nav[item.key], item.icon, {
                 hint: item.hint,
-                ...(item.kind === 'inbox' ? { count: reviewCount, badge: true } : {}),
+                ...(item.kind === 'inbox' && reviewCount > 0 ? { count: reviewCount, badge: true } : {}),
+                ...(item.kind === 'tasks' && openTasksCount > 0 ? { count: openTasksCount } : {}),
               }),
             )}
-            {navButton('library', t.nav.libraryAll, 'library', { hint: 'O' })}
 
-            <div className="nav-heading">
-              <span className="label">{t.nav.knowledge}</span>
-            </div>
-            {navButton('sets', t.nav.sets, 'sets', { count: stats.setsCount })}
-            {navButton('tags', t.nav.tags, 'tags', { count: stats.tagsCount })}
-            {navButton('graph', t.nav.graph, 'graph')}
-            {navButton('trash', t.nav.trash, 'trash', { count: stats.trashCount })}
+            {pinned.length > 0 ? (
+              <>
+                <div className="nav-heading">
+                  <span className="label">{t.nav.pinned}</span>
+                  <button
+                    type="button"
+                    className="nav-heading-action"
+                    aria-label={t.nav.pinned}
+                    title={t.nav.pinned}
+                    onClick={() => app.openView('library', 'pinned')}
+                  >
+                    <Icon name="open" size={13} />
+                  </button>
+                </div>
+                {pinned.map((object) => (
+                  <button
+                    key={object.id}
+                    type="button"
+                    className="nav-item nav-object"
+                    aria-current={active.kind === 'object' && active.target === object.id ? 'true' : undefined}
+                    onClick={() => app.openObject(object.id)}
+                  >
+                    {active.kind === 'object' && active.target === object.id ? (
+                      <span className="nav-active" aria-hidden="true" />
+                    ) : null}
+                    <TypeChip typeId={object.type_id} size={16} />
+                    <span className="nav-label">{objectTitle(object, app.lang, t.editor.untitled)}</span>
+                  </button>
+                ))}
+              </>
+            ) : null}
 
-            <div className="nav-heading">
-              <span className="label">{t.nav.pinned}</span>
+            <div className="nav-heading nav-heading-clickable">
               <button
                 type="button"
-                className="nav-heading-action"
-                aria-label={t.nav.pinned}
-                title={t.nav.pinned}
-                onClick={() => app.openView('library', 'pinned')}
+                className="nav-heading-btn"
+                aria-current={isView('library')}
+                onClick={() => app.openView('library')}
               >
-                <Icon name="open" size={13} />
+                <span className="label">{t.nav.allTypes}</span>
               </button>
-            </div>
-            {pinned.length === 0 ? (
-              <p className="nav-empty">{t.nav.pinnedEmpty}</p>
-            ) : (
-              pinned.map((object) => (
-                <button
-                  key={object.id}
-                  type="button"
-                  className="nav-item nav-object"
-                  aria-current={active.kind === 'object' && active.target === object.id ? 'true' : undefined}
-                  onClick={() => app.openObject(object.id)}
-                >
-                  {active.kind === 'object' && active.target === object.id ? (
-                    <span className="nav-active" aria-hidden="true" />
-                  ) : null}
-                  <TypeChip typeId={object.type_id} size={16} />
-                  <span className="nav-label">{objectTitle(object, app.lang, t.editor.untitled)}</span>
-                </button>
-              ))
-            )}
-
-            <div className="nav-heading">
-              <span className="label">{t.nav.types}</span>
               <button
                 type="button"
                 className="nav-heading-action"
-                aria-label={t.typesPage.newType}
-                title={t.typesPage.newType}
+                aria-label={t.nav.manageTypes}
+                title={t.nav.manageTypes}
                 onClick={() => app.openView('types')}
               >
                 <Icon name="plus" size={13} />
               </button>
             </div>
-            {allTypesList(ws, app.lang).map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                className="nav-item"
-                aria-current={isView('library', id)}
-                onClick={() => app.openView('library', id)}
-              >
-                {isView('library', id) ? <span className="nav-active" aria-hidden="true" /> : null}
-                <TypeChip typeId={id} size={20} />
-                <span className="nav-label">{label}</span>
-                <span className="count">{stats.counts.get(id) ?? 0}</span>
-              </button>
-            ))}
+            {allTypesList(ws, app.lang)
+              .filter(({ id }) => id !== 'task' && id !== 'habit' && id !== 'journal')
+              .map(({ id, label }) => {
+                const count = stats.counts.get(id) ?? 0;
+                if (count === 0 && !['note', 'project', 'book', 'web', 'person'].includes(id)) return null;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="nav-item nav-type-item"
+                    aria-current={isView('library', id)}
+                    onClick={() => app.openView('library', id)}
+                  >
+                    {isView('library', id) ? <span className="nav-active" aria-hidden="true" /> : null}
+                    <TypeChip typeId={id} size={18} />
+                    <span className="nav-label">{label}</span>
+                    <span className="count is-always">{count}</span>
+                  </button>
+                );
+              })}
+            <button
+              type="button"
+              className="nav-item nav-type-item"
+              aria-current={isView('tags')}
+              onClick={() => app.openView('tags')}
+            >
+              {isView('tags') ? <span className="nav-active" aria-hidden="true" /> : null}
+              <TypeChip typeId="tag" size={18} />
+              <span className="nav-label">{t.nav.tags}</span>
+              <span className="count is-always">{stats.tagsCount}</span>
+            </button>
+            <button
+              type="button"
+              className="nav-item nav-type-item"
+              aria-current={isView('sets')}
+              onClick={() => app.openView('sets')}
+            >
+              {isView('sets') ? <span className="nav-active" aria-hidden="true" /> : null}
+              <TypeChip typeId="set" size={18} />
+              <span className="nav-label">{t.nav.sets}</span>
+              <span className="count is-always">{stats.setsCount}</span>
+            </button>
           </nav>
 
         <div className="sidebar-foot">
-          <span className="foot-orb" title={app.syncing ? t.app.syncing : t.app.synced}>
-            <Orb kind="journal" size={10} live={app.syncing} />
-          </span>
-          <IconButton label={t.nav.settings} onClick={() => app.setSettings(true)}>
-            <Icon name="settings" size={15} />
-          </IconButton>
-          <IconButton
-            label={t.nav.theme}
-            onClick={() => app.setTheme(app.theme === 'light' ? 'dark' : 'light')}
-          >
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span
-                key={app.theme}
-                className="theme-glyph"
-                initial={{ rotate: -90, opacity: 0, scale: 0.6 }}
-                animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                exit={{ rotate: 90, opacity: 0, scale: 0.6 }}
-                transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
-              >
-                <Icon name={app.theme === 'light' ? 'sun' : 'moon'} size={15} />
-              </motion.span>
-            </AnimatePresence>
-          </IconButton>
-          <button
-            type="button"
-            className="e2ee-pill"
-            data-state={app.syncing ? 'syncing' : app.pending > 0 ? 'pending' : 'ok'}
-            title={`${t.app.vaultEncrypted} · XChaCha20-Poly1305 — ${t.nav.sync}`}
-            onClick={() => void app.syncNow()}
-          >
-            {app.syncing ? <Icon name="sync" size={11} className="spin" /> : null}
-            {t.app.e2ee} · {t.app.pending(app.pending)}
-          </button>
-          <span className="spacer" />
-          <IconButton label={t.app.lock} onClick={app.lock}>
-            <Icon name="logout" size={15} />
-          </IconButton>
+          <div className="sidebar-foot-row">
+            <button
+              type="button"
+              className="e2ee-pill"
+              data-state={app.syncing ? 'syncing' : app.pending > 0 ? 'pending' : 'ok'}
+              title={`${t.app.vaultEncrypted} · XChaCha20-Poly1305 — ${t.nav.sync}`}
+              onClick={() => void app.syncNow()}
+            >
+              {app.syncing ? (
+                <Icon name="sync" size={11} className="spin" />
+              ) : (
+                <Orb kind="journal" size={8} live={false} />
+              )}
+              <span>
+                {t.app.e2ee} · {app.pending > 0 ? t.app.pending(app.pending) : t.app.synced}
+              </span>
+            </button>
+            <span className="spacer" />
+            <IconButton
+              label={t.nav.graph}
+              onClick={() => app.openView('graph')}
+              className={active.kind === 'graph' ? 'is-on' : undefined}
+            >
+              <Icon name="graph" size={15} />
+            </IconButton>
+            <IconButton
+              label={stats.trashCount > 0 ? `${t.nav.trash} (${stats.trashCount})` : t.nav.trash}
+              onClick={() => app.openView('trash')}
+              className={active.kind === 'trash' ? 'is-on' : undefined}
+            >
+              <Icon name="trash" size={15} />
+            </IconButton>
+            <IconButton
+              label={t.nav.theme}
+              onClick={() => app.setTheme(app.theme === 'light' ? 'dark' : 'light')}
+            >
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={app.theme}
+                  className="theme-glyph"
+                  initial={{ rotate: -90, opacity: 0, scale: 0.6 }}
+                  animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                  exit={{ rotate: 90, opacity: 0, scale: 0.6 }}
+                  transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                >
+                  <Icon name={app.theme === 'light' ? 'sun' : 'moon'} size={15} />
+                </motion.span>
+              </AnimatePresence>
+            </IconButton>
+            <IconButton label={t.nav.settings} onClick={() => app.setSettings(true)}>
+              <Icon name="settings" size={15} />
+            </IconButton>
+          </div>
         </div>
       </aside>
 

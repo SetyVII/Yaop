@@ -10,11 +10,13 @@ import { Icon } from '../components/Icon';
 import { formatDay } from '../i18n';
 import { dailyId, localDate } from '../state/workspace';
 import { habitProgress, habitsDueOn, isMet, nextHabitValue, streakOf } from '../state/habits';
-import { createdOn, dayMarks, monthCells, noteDay, shiftMonth, taskDone, tasksDueOn, type DayMarks } from './journalday';
+import { addDays, createdOn, dayMarks, monthCells, noteDay, shiftMonth, taskDone, tasksDueOn, type DayMarks } from './journalday';
 import type { WireObject } from '../core/model/wireobject';
 import './views.css';
 
 const CREATED_PAGE = 8;
+const MAX_VISIBLE_TASKS = 5;
+const MAX_VISIBLE_HABITS = 5;
 const MARK_KINDS = ['note', 'tasks', 'created', 'refs'] as const;
 type MarkKind = (typeof MARK_KINDS)[number];
 
@@ -44,9 +46,32 @@ export function DayPanel({ day: noteIso }: { day: string }) {
   const today = localDate(new Date());
   const [day, setDay] = useState(noteIso);
   const [month, setMonth] = useState(noteIso.slice(0, 7));
+  const [monthOpen, setMonthOpen] = useState(false);
 
-  const cells = useMemo(() => monthCells(month), [month]);
+  const monthGrid = useMemo(() => monthCells(month), [month]);
+  const weekCells = useMemo(() => {
+    const idx = monthGrid.indexOf(day);
+    if (idx >= 0) {
+      const start = Math.floor(idx / 7) * 7;
+      return monthGrid.slice(start, start + 7);
+    }
+    const base = monthCells(day.slice(0, 7));
+    const at = base.indexOf(day);
+    const start = at >= 0 ? Math.floor(at / 7) * 7 : 0;
+    return base.slice(start, start + 7);
+  }, [monthGrid, day]);
+  const cells = monthOpen ? monthGrid : weekCells;
   const marks = useMemo(() => dayMarks(ws.all(), cells), [ws, app.version, cells]);
+
+  const shiftPeriod = (dir: -1 | 1) => {
+    if (monthOpen) {
+      setMonth(shiftMonth(month, dir));
+    } else {
+      const next = addDays(day, dir * 7);
+      setDay(next);
+      setMonth(next.slice(0, 7));
+    }
+  };
 
   const hasNote = (iso: string) => {
     const object = ws.get(dailyId(iso));
@@ -85,9 +110,31 @@ export function DayPanel({ day: noteIso }: { day: string }) {
     <div className="dayp">
       <section className="dayp-month" aria-label={t.views.calendar}>
         <div className="dayp-month-head">
-          <strong>{capitalize(formatDay(`${month}-01`, lang, { weekday: undefined, day: undefined, month: 'long', year: 'numeric' }))}</strong>
-          <IconButton label={t.dayPanel.prevMonth} size={26} onClick={() => setMonth(shiftMonth(month, -1))}>
-            <Icon name="back" size={15} />
+          <button
+            type="button"
+            className="dayp-month-toggle"
+            aria-expanded={monthOpen}
+            title={t.dayPanel.toggleMonth}
+            onClick={() => setMonthOpen((open) => !open)}
+          >
+            <strong>
+              {capitalize(
+                formatDay(`${(monthOpen ? month : day.slice(0, 7))}-01`, lang, {
+                  weekday: undefined,
+                  day: undefined,
+                  month: 'long',
+                  year: 'numeric',
+                }),
+              )}
+            </strong>
+            <Icon name="chevron" size={13} className={`dayp-month-caret${monthOpen ? ' is-open' : ''}`} />
+          </button>
+          <IconButton
+            label={monthOpen ? t.dayPanel.prevMonth : t.dayPanel.prevWeek}
+            size={26}
+            onClick={() => shiftPeriod(-1)}
+          >
+            <Icon name="back" size={14} />
           </IconButton>
           <button
             type="button"
@@ -97,8 +144,12 @@ export function DayPanel({ day: noteIso }: { day: string }) {
           >
             {t.actions.today}
           </button>
-          <IconButton label={t.dayPanel.nextMonth} size={26} onClick={() => setMonth(shiftMonth(month, 1))}>
-            <Icon name="forward" size={15} />
+          <IconButton
+            label={monthOpen ? t.dayPanel.nextMonth : t.dayPanel.nextWeek}
+            size={26}
+            onClick={() => shiftPeriod(1)}
+          >
+            <Icon name="forward" size={14} />
           </IconButton>
         </div>
         <div className="dayp-grid" role="grid">
@@ -116,7 +167,7 @@ export function DayPanel({ day: noteIso }: { day: string }) {
               <button
                 key={iso}
                 type="button"
-                className={`dayp-cell${iso.slice(0, 7) !== month ? ' is-outside' : ''}${iso === today ? ' is-today' : ''}${iso === day ? ' is-selected' : ''}`}
+                className={`dayp-cell${monthOpen && iso.slice(0, 7) !== month ? ' is-outside' : ''}${iso === today ? ' is-today' : ''}${iso === day ? ' is-selected' : ''}`}
                 aria-pressed={iso === day}
                 aria-label={tip ? `${label} · ${tip.replace(/\n/g, ', ')}` : label}
                 title={tip || undefined}
@@ -132,32 +183,34 @@ export function DayPanel({ day: noteIso }: { day: string }) {
             );
           })}
         </div>
-        <div className="dayp-legend" aria-hidden="true">
-          {MARK_KINDS.map((kind) => (
-            <span key={kind}>
-              <i className={`dayp-dot is-${kind}`} />
-              {markLabel[kind]}
-            </span>
-          ))}
-        </div>
-      </section>
-
-      <section className="dayp-section dayp-dayhead">
-        <span className="kicker">{kicker}</span>
-        <strong>{capitalize(formatDay(day, lang, { month: 'long' }))}</strong>
-        {day !== noteIso ? (
-          <div className="dayp-nonote">
-            <span className="muted">{t.dayPanel.noNote}</span>
-            <button type="button" className="button" onClick={startNote}>
-              <Icon name="plus" size={14} />
-              {t.dayPanel.startNote}
-            </button>
+        {monthOpen ? (
+          <div className="dayp-legend" aria-hidden="true">
+            {MARK_KINDS.map((kind) => (
+              <span key={kind}>
+                <i className={`dayp-dot is-${kind}`} />
+                {markLabel[kind]}
+              </span>
+            ))}
           </div>
         ) : null}
       </section>
 
-      <DayHabits day={day} today={today} />
+      {day !== noteIso ? (
+        <section className="dayp-section dayp-dayhead">
+          <span className="kicker">{kicker}</span>
+          <strong>{capitalize(formatDay(day, lang, { month: 'long' }))}</strong>
+          <div className="dayp-nonote">
+            <span className="muted">{t.dayPanel.noNote}</span>
+            <button type="button" className="button" data-variant="ghost" onClick={startNote}>
+              <Icon name="plus" size={14} />
+              {t.dayPanel.startNote}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <DayTasks day={day} />
+      <DayHabits day={day} today={today} />
       <DayCreated day={day} />
       <DayRefs day={day} />
     </div>
@@ -170,8 +223,19 @@ function DayHabits({ day, today }: { day: string; today: string }) {
   const { t } = app;
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
+  const [showDone, setShowDone] = useState(false);
+  const [showAllPending, setShowAllPending] = useState(false);
   const due = useMemo(() => habitsDueOn(ws.ofType('habit'), day), [ws, app.version, day]);
-  const done = due.filter((habit) => isMet(habit.properties[`d:${day}`], habit)).length;
+  const pendingHabits = useMemo(
+    () => due.filter((habit) => !isMet(habit.properties[`d:${day}`], habit)),
+    [due, day],
+  );
+  const completedHabits = useMemo(
+    () => due.filter((habit) => isMet(habit.properties[`d:${day}`], habit)),
+    [due, day],
+  );
+  const visiblePending = showAllPending ? pendingHabits : pendingHabits.slice(0, MAX_VISIBLE_HABITS);
+  const done = completedHabits.length;
   const future = day > today;
 
   const tap = (habit: WireObject) => {
@@ -194,6 +258,36 @@ function DayHabits({ day, today }: { day: string; today: string }) {
     void ws.create({ typeId: 'habit', title, properties: { habit_kind: 'check', habit_freq: 'daily' } });
   };
 
+  const renderHabitRow = (habit: WireObject) => {
+    const progress = habitProgress(habit, day);
+    const skip = habit.properties[`d:${day}`] === 'skip';
+    const met = progress >= 1 && !skip;
+    const streak = streakOf(habit, today);
+    return (
+      <li key={habit.id} className={`dayp-row${met ? ' is-done' : ''}`}>
+        <button
+          type="button"
+          className={`dayp-ring${met ? ' is-met' : ''}${skip ? ' is-skip' : ''}`}
+          disabled={future}
+          aria-pressed={met}
+          aria-label={`${habit.title || t.editor.untitled} · ${t.habits.check}`}
+          onClick={() => tap(habit)}
+        >
+          <Ring progress={skip ? 0 : progress} />
+          {met ? <Icon name="check" size={12} stroke={2.5} /> : null}
+        </button>
+        <button type="button" className="dayp-title" onClick={() => app.openObject(habit.id)}>
+          {habit.title || t.editor.untitled}
+        </button>
+        {streak > 0 ? (
+          <span className="dayp-streak" title={t.habits.streak}>
+            {t.habits.days(streak)}
+          </span>
+        ) : null}
+      </li>
+    );
+  };
+
   return (
     <section className="dayp-section" aria-label={t.habits.title}>
       <div className="dayp-head">
@@ -202,41 +296,30 @@ function DayHabits({ day, today }: { day: string; today: string }) {
         {due.length > 0 ? <span className="dayp-count">{`${done}/${due.length}`}</span> : null}
         <span className="spacer" />
         <button type="button" className="insp-link" onClick={() => app.openView('habits')}>
-          {t.dayPanel.allHabits}
+          {t.dayPanel.allHabits} →
         </button>
       </div>
       {due.length === 0 ? <p className="dayp-empty">{t.dayPanel.noHabits}</p> : null}
-      <ul className="dayp-list">
-        {due.map((habit) => {
-          const progress = habitProgress(habit, day);
-          const skip = habit.properties[`d:${day}`] === 'skip';
-          const met = progress >= 1 && !skip;
-          const streak = streakOf(habit, today);
-          return (
-            <li key={habit.id} className="dayp-row">
-              <button
-                type="button"
-                className={`dayp-ring${met ? ' is-met' : ''}${skip ? ' is-skip' : ''}`}
-                disabled={future}
-                aria-pressed={met}
-                aria-label={`${habit.title || t.editor.untitled} · ${t.habits.check}`}
-                onClick={() => tap(habit)}
-              >
-                <Ring progress={skip ? 0 : progress} />
-                {met ? <Icon name="check" size={12} stroke={2.5} /> : null}
-              </button>
-              <button type="button" className="dayp-title" onClick={() => app.openObject(habit.id)}>
-                {habit.title || t.editor.untitled}
-              </button>
-              {streak > 0 ? (
-                <span className="dayp-streak" title={t.habits.streak}>
-                  {t.habits.days(streak)}
-                </span>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+      {visiblePending.length > 0 ? <ul className="dayp-list">{visiblePending.map(renderHabitRow)}</ul> : null}
+      {pendingHabits.length > MAX_VISIBLE_HABITS && !showAllPending ? (
+        <button type="button" className="dayp-collapse-btn" onClick={() => setShowAllPending(true)}>
+          +{pendingHabits.length - MAX_VISIBLE_HABITS} {t.views.seeAll.toLowerCase()}
+        </button>
+      ) : null}
+      {completedHabits.length > 0 ? (
+        <div className="dayp-done-group">
+          <button
+            type="button"
+            className="dayp-collapse-btn"
+            aria-expanded={showDone}
+            onClick={() => setShowDone((open) => !open)}
+          >
+            <span>{t.dayPanel.completedCount(completedHabits.length)}</span>
+            <Icon name="chevron" size={11} className={`dayp-month-caret${showDone ? ' is-open' : ''}`} />
+          </button>
+          {showDone ? <ul className="dayp-list">{completedHabits.map(renderHabitRow)}</ul> : null}
+        </div>
+      ) : null}
       {adding ? (
         <form
           className="dayp-add"
@@ -320,10 +403,14 @@ function DayTasks({ day }: { day: string }) {
         <Icon name="tasks" size={15} />
         <h3>{t.dayPanel.tasksDue}</h3>
         {tasks.length > 0 ? <span className="dayp-count">{tasks.length}</span> : null}
+        <span className="spacer" />
+        <button type="button" className="insp-link" onClick={() => app.openView('tasks')}>
+          {t.dayPanel.allTasks} →
+        </button>
       </div>
       {tasks.length === 0 ? <p className="dayp-empty">{t.dayPanel.noTasks}</p> : null}
       <ul className="dayp-list">
-        {tasks.map((task) => {
+        {tasks.slice(0, MAX_VISIBLE_TASKS).map((task) => {
           const done = taskDone(task);
           return (
             <li key={task.id} className={`dayp-row${done ? ' is-done' : ''}`}>
@@ -343,6 +430,11 @@ function DayTasks({ day }: { day: string }) {
           );
         })}
       </ul>
+      {tasks.length > MAX_VISIBLE_TASKS ? (
+        <button type="button" className="dayp-collapse-btn" onClick={() => app.openView('tasks')}>
+          +{tasks.length - MAX_VISIBLE_TASKS} · {t.dayPanel.allTasks} →
+        </button>
+      ) : null}
       <form
         className="dayp-add"
         onSubmit={(event) => {
@@ -367,7 +459,13 @@ function DayCreated({ day }: { day: string }) {
   const ws = useWorkspace();
   const { t } = app;
   const [limit, setLimit] = useState(CREATED_PAGE);
+  const [filter, setFilter] = useState('');
   const created = useMemo(() => createdOn(ws.all(), day), [ws, app.version, day]);
+  const needle = filter.trim().toLowerCase();
+  const filtered = useMemo(
+    () => (needle === '' ? created : created.filter((o) => (o.title || '').toLowerCase().includes(needle))),
+    [created, needle],
+  );
   return (
     <section className="dayp-section" aria-label={t.dayPanel.createdDay}>
       <div className="dayp-head">
@@ -375,11 +473,20 @@ function DayCreated({ day }: { day: string }) {
         <h3>{t.dayPanel.createdDay}</h3>
         {created.length > 0 ? <span className="dayp-count">{created.length}</span> : null}
       </div>
-      {created.length === 0 ? <p className="dayp-empty">{t.dayPanel.noCreated}</p> : null}
-      <ObjectList objects={created.slice(0, limit)} />
-      {created.length > limit ? (
-        <button type="button" className="dayp-new" onClick={() => setLimit(created.length)}>
-          {t.views.seeAll}
+      {created.length > 6 ? (
+        <input
+          className="input dayp-filter"
+          value={filter}
+          placeholder={t.dayPanel.filterItems}
+          aria-label={t.dayPanel.filterItems}
+          onChange={(event) => setFilter(event.target.value)}
+        />
+      ) : null}
+      {filtered.length === 0 ? <p className="dayp-empty">{t.dayPanel.noCreated}</p> : null}
+      <ObjectList objects={filtered.slice(0, limit)} />
+      {filtered.length > limit ? (
+        <button type="button" className="dayp-new" onClick={() => setLimit(filtered.length)}>
+          {t.views.seeAll} ({filtered.length})
         </button>
       ) : null}
     </section>

@@ -172,13 +172,36 @@ export function PropertyHeader({
   const ws = useWorkspace();
   const { t, lang } = app;
   const def = ws.typeDef(object.type_id);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   const props = (def?.properties ?? []).filter(
     (p) => p.key !== 'blocks' && p.key !== 'tags' && p.key !== 'cover_image' && p.key !== 'thumbnail_url' && p.key !== 'favicon_url',
   );
 
   if (props.length === 0) return null;
+
+  const summaryParts: string[] = [];
+  for (const prop of props) {
+    if (summaryParts.length >= 2) break;
+    const raw = object.properties[prop.key];
+    if (raw === undefined || raw === null || raw === '') continue;
+    if (prop.kind === 'checkbox') {
+      if (raw === true) summaryParts.push(`✓ ${propertyLabel(prop, lang)}`);
+    } else if (prop.kind === 'select' && typeof raw === 'string') {
+      const opt = (prop.options ?? []).find((o) => o.id === raw);
+      summaryParts.push(opt ? (opt.labels[lang] ?? opt.labels['en'] ?? opt.id) : raw);
+    } else if (prop.kind === 'object') {
+      const firstId = Array.isArray(raw) ? asString(raw[0]) : asString(raw);
+      const target = firstId ? ws.get(firstId) : undefined;
+      if (target) summaryParts.push(`@${target.title || t.editor.untitled}`);
+    } else if (prop.kind === 'date') {
+      const d = typeof raw === 'string' ? raw.slice(0, 10) : '';
+      if (d) summaryParts.push(d);
+    } else if (typeof raw === 'string' || typeof raw === 'number') {
+      const text = String(raw).trim();
+      if (text) summaryParts.push(text.length > 22 ? `${text.slice(0, 20)}…` : text);
+    }
+  }
 
   const write = (key: string, value: Json | undefined) => {
     if (readOnly) return;
@@ -211,16 +234,21 @@ export function PropertyHeader({
   };
 
   return (
-    <section className="prop-header" aria-label={t.editor.properties}>
+    <section className={`prop-header${collapsed ? ' is-collapsed' : ''}`} aria-label={t.editor.properties}>
       <button
         type="button"
-        className="prop-header-toggle"
+        className="prop-header-pill"
+        aria-expanded={!collapsed}
         onClick={() => setCollapsed((c) => !c)}
       >
-        <Icon name={collapsed ? 'chevron' : 'toggle'} size={12} />
-        <span>
-          {t.editor.properties} · {props.length}
-        </span>
+        {summaryParts.length > 0 ? (
+          <>
+            <span className="prop-summary-vals">{summaryParts.join(' · ')}</span>
+            <span className="prop-summary-sep" aria-hidden="true">·</span>
+          </>
+        ) : null}
+        <span className="prop-summary-count">{t.editor.propertiesCount(props.length)}</span>
+        <Icon name="chevron" size={12} className={`prop-summary-caret${collapsed ? '' : ' is-open'}`} />
       </button>
 
       {!collapsed ? (
